@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Create a new GitHub repository using the github-actions-pipelines skill's
+# bootstrap scripts. Runs a preview by default; set "create" to true to make
+# the repository. Creation needs:
+#   - a REPO_CREATOR_TOKEN secret: a fine-grained token (or GitHub App token)
+#     allowed to create repositories under the target owner, with
+#     Administration: read/write and Contents: read/write.
+#   - a "repo-creation" Environment, ideally with required reviewers.
+name: Create GitHub repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner:
+        description: "GitHub user or organization (e.g. kabiliravi or github.com/my-org)"
+        required: true
+        type: string
+      name:
+        description: "Repository name (lowercase-hyphenated)"
+        required: true
+        type: string
+      purpose:
+        description: "What the repository is for (used for the README overview)"
+        required: true
+        type: string
+      archetype:
+        description: "Folder structure"
+        required: true
+        default: generic
+        type: choice
+        options:
+          - generic
+          - python-service
+          - node-service
+          - terraform-module
+          - terraform-live
+          - ansible
+          - helm-chart
+          - kubernetes-gitops
+          - docker-image
+          - agent-skills
+          - docs-site
+      visibility:
+        description: "Visibility"
+        required: true
+        default: private
+        type: choice
+        options: [private, internal, public]
+      license:
+        description: "SPDX license key (e.g. gpl-3.0, mit, apache-2.0); empty for none"
+        required: false
+        default: gpl-3.0
+        type: string
+      topics:
+        description: "Comma-separated topics (optional)"
+        required: false
+        type: string
+      create:
+        description: "Create the repository (leave unchecked for a preview)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: create-repo-${{ inputs.owner }}-${{ inputs.name }}
+  cancel-in-progress: false
+
+env:
+  SKILL_DIR: skills/cicd/github-actions-pipelines
+  IN_OWNER: ${{ inputs.owner }}
+  IN_NAME: ${{ inputs.name }}
+  IN_PURPOSE: ${{ inputs.purpose }}
+  IN_ARCHETYPE: ${{ inputs.archetype }}
+  IN_VISIBILITY: ${{ inputs.visibility }}
+  IN_LICENSE: ${{ inputs.license }}
+  IN_TOPICS: ${{ inputs.topics }}
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check name availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$SKILL_DIR/scripts/check_names.sh" "$IN_OWNER" "$IN_NAME"
+      - name: Scaffold and preview
+        run: |
+          python3 "$SKILL_DIR/scripts/scaffold_repo.py" \
+            --name "$IN_NAME" --owner "$IN_OWNER" --purpose "$IN_PURPOSE" \
+            --archetype "$IN_ARCHETYPE" --license "$IN_LICENSE" --out "$RUNNER_TEMP/scaffold"
+          topic_args=()
+          IFS=',' read -ra raw_topics <<<"$IN_TOPICS"
+          for t in "${raw_topics[@]}"; do t="$(echo "$t" | xargs)"; [[ -n "$t" ]] && topic_args+=(--topic "$t"); done
+          bash "$SKILL_DIR/scripts/create_repo.sh" --owner "$IN_OWNER" --name "$IN_NAME" \
+            --source "$RUNNER_TEMP/scaffold" --visibility "$IN_VISIBILITY" \
+            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}"
+          {
+            echo "## Preview: $IN_OWNER/$IN_NAME"
+            echo
+            echo '```text'
+            (cd "$RUNNER_TEMP/scaffold" && find . -type f | sort)
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  create:
+    needs: preview
+    if: ${{ inputs.create }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: repo-creation
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Create repository
+        env:
+          GH_TOKEN: ${{ secrets.REPO_CREATOR_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::REPO_CREATOR_TOKEN secret is not set. GITHUB_TOKEN cannot create repositories."
+            exit 1
+          fi
+          python3 "$SKILL_DIR/scripts/scaffold_repo.py" \
+            --name "$IN_NAME" --owner "$IN_OWNER" --purpose "$IN_PURPOSE" \
+            --archetype "$IN_ARCHETYPE" --license "$IN_LICENSE" --out "$RUNNER_TEMP/scaffold"
+          topic_args=()
+          IFS=',' read -ra raw_topics <<<"$IN_TOPICS"
+          for t in "${raw_topics[@]}"; do t="$(echo "$t" | xargs)"; [[ -n "$t" ]] && topic_args+=(--topic "$t"); done
+          bash "$SKILL_DIR/scripts/create_repo.sh" --owner "$IN_OWNER" --name "$IN_NAME" \
+            --source "$RUNNER_TEMP/scaffold" --visibility "$IN_VISIBILITY" \
+            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}" --yes
+          echo "Created https://github.com/$IN_OWNER/$IN_NAME" >>"$GITHUB_STEP_SUMMARY"

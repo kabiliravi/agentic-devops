@@ -1,21 +1,35 @@
 ---
 name: github-actions-pipelines
-description: Build and troubleshoot GitHub Actions pipelines with least-privilege permissions, immutable dependencies, and short-lived deployment credentials. Use for pull-request checks, artifact promotion, and gated deployments.
+description: Bootstrap new GitHub repositories (owner check, name suggestions, purpose-based folder structure, README, starter CI) and build or troubleshoot GitHub Actions pipelines with least-privilege permissions and short-lived credentials. Use when creating a repo under a GitHub user or organization, or for PR checks, artifact promotion, and gated deployments.
 ---
 
 # GitHub Actions pipelines
 
+SPDX-License-Identifier: GPL-3.0-or-later
+
 ## When to use
 
-Create or repair repository workflows, improve build isolation, or replace long-lived cloud credentials with OIDC.
+This skill has two workflows:
+
+- **Repository bootstrap:** the user wants a new GitHub repository under their personal account or an organization. Ask for the owner and the purpose, suggest names, scaffold a fitting folder structure and README, then create and push the repo. Follow the [Repository bootstrap](#repository-bootstrap) steps and [references/repo-bootstrap.md](references/repo-bootstrap.md).
+- **Pipelines:** create or repair repository workflows, improve build isolation, or replace long-lived cloud credentials with OIDC. Follow the pipeline [Steps](#steps).
 
 ## Prerequisites
 
+- For repository bootstrap: Git, Python 3.9+, and GitHub CLI 2.40+ signed in (`gh auth login`) with permission to create repositories under the target owner. For organizations, the org must allow members to create repositories, or the account must be an owner.
 - Repository access, Git, and an existing project build/test command; use the repository's existing tooling.
 - For deployment: an approved GitHub Environment, a cloud-side OIDC trust relationship, and an authorized operator.
 - Identify the repository, workflow/ref, environment, cloud account/project/subscription, region, and cluster/host target first. Verify the destination using a read-only cloud identity/context query appropriate to the provider.
 
 ## Inputs to gather
+
+For repository bootstrap (ask the user; never guess the owner):
+
+- **Owner path:** a personal account or organization, given as `octocat`, `github.com/my-org` or `https://github.com/my-org`.
+- **Purpose:** a few sentences on what the repository is for, its main language or tooling, and who uses it.
+- Visibility (default `private`), license (SPDX key such as `gpl-3.0`, `mit`, `apache-2.0`, or none), and optional topics.
+
+For pipelines:
 
 - Trigger events, supported runtimes, dependency lockfiles, required status checks, and runner architecture.
 - Artifact retention, deployment destination, approval owners, health checks, and known-good release identifier.
@@ -35,8 +49,23 @@ Commands in this skill are illustrative and unverified against your environment.
 8. Use a concurrency group scoped to the deployment target. Avoid canceling an in-progress migration; choose cancellation behavior based on application safety. Put timeouts on jobs.
 9. Run the existing tests locally first. Review the diff, then run non-production CI with approved credentials only where required. Apply production deployment only after explicit user confirmation and required Environment approval.
 
+## Repository bootstrap
+
+Uses the [GitHub CLI](https://cli.github.com/) (`gh`) and Python 3 from [scripts/](scripts/). Full procedure, naming rules and archetypes: [references/repo-bootstrap.md](references/repo-bootstrap.md).
+
+1. **Verify identity and owner (read-only).** Run `scripts/check_owner.sh <owner>`. It reports the signed-in account, whether the owner is a User or Organization, and whether the account can create repositories there. Stop if the owner is ambiguous or creation is not permitted.
+2. **Suggest names.** From the purpose, propose 3 to 5 names (lowercase, hyphenated, 2 to 4 words, no owner name repeated), each with a one-line rationale. Run `scripts/check_names.sh <owner> <name>...` and mark which are free. Let the user pick or supply their own.
+3. **Choose a structure.** Pick the closest archetype from `scripts/scaffold_repo.py --list`, or write a custom JSON spec (see [assets/custom-spec.example.json](assets/custom-spec.example.json)). Show the user the proposed tree before writing anything.
+4. **Scaffold locally.** Run `scripts/scaffold_repo.py --name <name> --owner <owner> --purpose "<purpose>" --archetype <archetype> --out <dir>`. It refuses to write into a non-empty directory. Rewrite the generated README overview so it explains the purpose in the user's terms, and remove sections that do not apply.
+5. **Preview the creation.** Run `scripts/create_repo.sh --owner <owner> --name <name> --source <dir> [--visibility private] [--license gpl-3.0] [--topic t]...` without `--yes`. It prints the exact plan and changes nothing.
+6. **Create only after explicit confirmation.** Show the owner, name, visibility and license, and ask the user to confirm. Then rerun the same command with `--yes`. It creates the remote, adds the license if requested, makes the initial commit on `main` and pushes.
+
+From GitHub instead of a terminal, use the repository's `.github/workflows/create-repo.yml` (Actions → Create GitHub repository → Run workflow). It runs the same scripts, previews by default, and needs a `REPO_CREATOR_TOKEN` secret plus `repo-creation` Environment approval; see the reference.
+
 ## Verification
 
+- Bootstrap: `gh repo view <owner>/<name>` shows the expected visibility, description and default branch `main`, and the README renders with the purpose explained.
+- Bootstrap: the pushed tree matches the scaffold (`gh api repos/<owner>/<name>/contents`), and no secrets, `.env` files or credentials were committed.
 - Confirm PR checks execute without write tokens or deployment secrets, including fork behavior.
 - Inspect the effective job permissions and verify cloud audit events show the expected federated identity and target.
 - Confirm locked dependency installation, expected artifact digest, and required checks pass.
@@ -44,12 +73,17 @@ Commands in this skill are illustrative and unverified against your environment.
 
 ## Rollback
 
+- Bootstrap: the local scaffold is a plain folder; delete it if unwanted. If the remote was created by mistake, prefer `gh repo archive <owner>/<name>` or rename it. Deleting is irreversible, needs the `delete_repo` token scope, and requires explicit user confirmation: `gh repo delete <owner>/<name>`.
+
 - Disable or revert the faulty workflow change through the normal review process; cancel only jobs whose interruption is safe.
 - After explicit confirmation for production changes, redeploy the recorded known-good immutable artifact.
 - Review database compatibility before reverting an application. Restore data only from a tested backup plan; destructive migrations and lost data are not automatically reversible.
 - Revoke unexpected cloud sessions where supported and tighten OIDC trust if an unintended identity was accepted.
 
 ## Safety notes
+
+- Bootstrap: creating a repository is visible to the owner's members (and to everyone if public). Default to `private`; never create a public repo or one under an organization without the user confirming that exact owner, name and visibility.
+- Bootstrap: never pass tokens on the command line or write them into the scaffold. `gh` uses its own credential store or `GH_TOKEN` from a secret.
 
 - Never print, log, or commit secrets, OIDC tokens, or credential-bearing configuration. Masking is a secondary defense, not permission to emit secrets.
 - No universal workflow deployment dry-run exists. Use read-only inspection, project-specific plan modes, and isolated non-production validation instead.

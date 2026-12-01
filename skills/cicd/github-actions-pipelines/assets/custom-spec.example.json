@@ -1,0 +1,20 @@
+{
+  "archetype": "terraform-live",
+  "summary": "Hybrid lab: Proxmox on-prem plus AWS, managed with Terraform and Ansible",
+  "directories": {
+    "ansible/roles": "Ansible roles for host configuration",
+    "ansible/inventories/lab": "Lab inventory",
+    "packer": "Golden image templates",
+    "environments/onprem-lab": "Proxmox root module"
+  },
+  "files": {
+    "environments/onprem-lab/main.tf": "# Proxmox lab for {{name}}\n",
+    "scripts/ci.sh": "#!/usr/bin/env bash\nset -euo pipefail\nterraform fmt -check -recursive\n"
+  },
+  "gitignore": ["", "# Packer", "packer_cache/", "output-*/"],
+  "getting_started": [
+    "cd environments/onprem-lab",
+    "terraform init",
+    "terraform plan"
+  ]
+}

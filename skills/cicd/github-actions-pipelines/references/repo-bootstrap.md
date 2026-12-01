@@ -123,6 +123,13 @@ One-time setup by a repository admin:
 
 Then: Actions → **Create GitHub repository** → Run workflow. Leave **create** unchecked to get a preview in the run summary; check it to create. The default `GITHUB_TOKEN` cannot create repositories, which is why the separate secret is required.
 
+## Windows (Git Bash)
+
+- Run shell scripts with `bash scripts/<script>.sh` and the scaffolder with `python scripts/scaffold_repo.py` (or `py -3`); `python3` is often the Microsoft Store stub on Windows.
+- The repository's `.gitattributes` keeps scripts at LF line endings. If you see `$'\r': command not found`, re-clone, or run `git rm --cached -r . && git reset --hard` in the clone.
+- `ln -s` in Git Bash copies instead of linking unless Windows Developer Mode is on. Copy the skill folder into the agent's skills directory, or create a junction with `cmd //c mklink /J <link> <target>`.
+- Pass paths relative to the current folder (for example `--out ./my-repo`) to avoid path conversion surprises between Git Bash and native Windows tools.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -131,4 +138,6 @@ Then: Actions → **Create GitHub repository** → Run workflow. Leave **create*
 | `Name already exists on this account` | A private or renamed repository holds the name | Pick another name |
 | `gh: not logged in` | No credentials | `gh auth login`, or set `GH_TOKEN` from a secret store |
 | Push rejected after create | Git is not using gh's credentials | `gh auth setup-git`, then `git -C <dir> push -u origin main` |
+| `$'\r': command not found` | Scripts were checked out with CRLF line endings | Re-clone with the repository's `.gitattributes`, or `dos2unix scripts/*.sh` |
+| `python3: command not found` or the Microsoft Store opens | Windows uses `python` / `py` | Run `python scripts/scaffold_repo.py` |
 | `internal` visibility rejected | Only available in GitHub Enterprise Cloud organizations | Use `private` |

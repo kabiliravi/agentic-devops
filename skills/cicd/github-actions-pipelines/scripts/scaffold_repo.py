@@ -481,13 +481,15 @@ def main():
         path = out / directory
         path.mkdir(parents=True, exist_ok=True)
         if not any(path.iterdir()) and not any(f.startswith(directory + "/") for f in files):
-            (path / ".gitkeep").write_text("", encoding="utf-8")
+            (path / ".gitkeep").write_bytes(b"")
     for rel, content in files.items():
         path = (out / rel).resolve()
         if out.resolve() not in path.parents:
             sys.exit(f"error: refusing to write outside the output directory: {rel}")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        # Always LF, also on Windows, so scripts and YAML work everywhere.
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
     print(f"Scaffolded {len(files)} files and {len(directories)} directories in {out}")
     return 0
 

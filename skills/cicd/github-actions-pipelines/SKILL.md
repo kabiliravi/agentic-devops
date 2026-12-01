@@ -17,6 +17,7 @@ This skill has two workflows:
 ## Prerequisites
 
 - For repository bootstrap: Git, Python 3.9+, and GitHub CLI 2.40+ signed in (`gh auth login`) with permission to create repositories under the target owner. For organizations, the org must allow members to create repositories, or the account must be an owner.
+- On Windows, run the bootstrap scripts from Git Bash or WSL: call shell scripts as `bash scripts/<script>.sh` and the Python script as `python scripts/scaffold_repo.py` (or `py -3`), because `python3` and shebangs often do not resolve there.
 - Repository access, Git, and an existing project build/test command; use the repository's existing tooling.
 - For deployment: an approved GitHub Environment, a cloud-side OIDC trust relationship, and an authorized operator.
 - Identify the repository, workflow/ref, environment, cloud account/project/subscription, region, and cluster/host target first. Verify the destination using a read-only cloud identity/context query appropriate to the provider.

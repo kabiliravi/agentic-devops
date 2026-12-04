@@ -73,6 +73,7 @@ Map the purpose to an archetype:
 | Python app, API, CLI | `python-service` |
 | Node.js / TypeScript | `node-service` |
 | container image only | `docker-image` |
+| algorithms, data structures, multi-language exercises | `algorithms` |
 | agent skills, prompts | `agent-skills` |
 | documentation, runbooks | `docs-site` |
 | none of the above or mixed | `generic`, or a custom spec |
@@ -91,6 +92,26 @@ scripts/scaffold_repo.py --name payments-api --owner my-org --purpose "..." \
 The generated `README.md` contains: title, one-line description, overview (the purpose), a structure tree and table explaining each folder, getting-started commands, contributing steps, and license. Edit the overview so it reads naturally: who it is for, what it does, how it fits with related systems. Remove the `TODO` comment when done.
 
 Python and Node archetypes include `.github/workflows/ci.yml` with `contents: read` permissions and SHA-pinned actions; `generic` runs `scripts/ci.sh` if present. Pass `--no-ci` to skip it.
+
+## Optional: GitHub wiki
+
+Ask whether the repository needs a wiki. If it does, set it up with the [github-wiki-sync](../../github-wiki-sync/SKILL.md) skill before creating the repository:
+
+```bash
+python ../github-wiki-sync/scripts/init_wiki.py --repo-dir ./learning-algorithms \
+  --title "Learning Algorithms" --description "Algorithms in six languages." --template algorithms
+```
+
+This writes the wiki source in `docs/wiki/` (Home, sidebar, footer), a page template in `docs/templates/`, `.wiki-sync.json`, and the **Wiki sync** and **Wiki drift** workflows. Then pass `--wiki` to `create_repo.sh`.
+
+Common mistakes this avoids:
+
+- A top-level `wiki/` folder that is never published. GitHub wikis live in a separate repository, `<name>.wiki.git`.
+- Links such as `[Page](Page.md)` that work on the Code tab but not on the wiki. The sync converts them.
+- Templates or READMEs published as wiki pages.
+- Wrong URLs: the wiki is `https://github.com/<owner>/<name>/wiki`; `https://github.com/<owner>/<name>.wiki` is a 404.
+
+GitHub creates the wiki repository only after the first page is saved on the website. After creating the repository, ask the user to open the wiki, click **Create the first page**, save, and re-run the **Wiki sync** workflow.
 
 ## 6. Preview, confirm, create
 

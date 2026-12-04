@@ -6,15 +6,16 @@
 # Usage:
 #   create_repo.sh --owner <owner> --name <name> --source <dir>
 #                  [--visibility private|internal|public] [--description "..."]
-#                  [--license <spdx-key>] [--topic <topic>]... [--yes]
+#                  [--license <spdx-key>] [--topic <topic>]... [--wiki] [--yes]
+#   --wiki  enable the Wikis feature and print how to initialize the wiki
 set -euo pipefail
 
 usage() {
-  sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
 
-owner="" name="" source_dir="" visibility="private" description="" license="" confirm=false
+owner="" name="" source_dir="" visibility="private" description="" license="" confirm=false wiki=false
 topics=()
 
 while [[ $# -gt 0 ]]; do
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     --description) description="${2:-}"; shift 2 ;;
     --license) license="${2:-}"; shift 2 ;;
     --topic) topics+=("${2:-}"); shift 2 ;;
+    --wiki) wiki=true; shift ;;
     --yes) confirm=true; shift ;;
     -h|--help) usage ;;
     *) echo "error: unknown argument: $1" >&2; usage ;;
@@ -66,6 +68,11 @@ echo "  description: $description"
 echo "  license:     ${license:-none}"
 echo "  topics:      ${topics[*]:-none}"
 echo "  source:      $source_dir ($(find "$source_dir" -path "$source_dir/.git" -prune -o -type f -print | wc -l | tr -d ' ') files)"
+if [[ "$wiki" == true ]]; then
+  echo "  wiki:        enabled (source: docs/wiki)"
+else
+  echo "  wiki:        GitHub default, not set up"
+fi
 echo "  branch:      main"
 
 if [[ "$confirm" != true ]]; then
@@ -120,5 +127,18 @@ for t in "${topics[@]+"${topics[@]}"}"; do
 done
 
 echo
+if [[ "$wiki" == true ]]; then
+  gh repo edit "$owner/$name" --enable-wiki >/dev/null || echo "warning: could not enable Wikis (private repositories need a paid plan)" >&2
+fi
+
+echo
 echo "Created https://github.com/$owner/$name"
 gh repo view "$owner/$name" --json nameWithOwner,visibility,defaultBranchRef --jq '"verified: \(.nameWithOwner) \(.visibility) default=\(.defaultBranchRef.name)"'
+
+if [[ "$wiki" == true ]]; then
+  echo
+  echo "Wiki: GitHub creates the wiki only after its first page is saved on the website."
+  echo "  1. Open https://github.com/$owner/$name/wiki and click 'Create the first page', then Save."
+  echo "  2. Re-run Actions > Wiki sync (https://github.com/$owner/$name/actions/workflows/wiki-sync.yml)."
+  echo "  Wiki git URL: https://github.com/$owner/$name.wiki.git"
+fi

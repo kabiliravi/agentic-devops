@@ -26,6 +26,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [docker-build](skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
 | [kubernetes-ops](skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
 | [github-actions-pipelines](skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
+| [github-wiki-sync](skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Publish __WIKI_SOURCE__/ to this repository's GitHub wiki when it changes on
+# __BRANCH__, and check wiki pages and links in pull requests.
+# Installed by the github-wiki-sync agent skill. Scripts: .github/wiki-sync/
+name: Wiki sync
+
+on:
+  push:
+    branches: [__BRANCH__]
+    paths:
+      - "__WIKI_SOURCE__/**"
+      - ".wiki-sync.json"
+      - ".github/wiki-sync/**"
+      - ".github/workflows/wiki-sync.yml"
+  pull_request:
+    paths:
+      - "__WIKI_SOURCE__/**"
+      - ".wiki-sync.json"
+      - ".github/wiki-sync/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check wiki pages and links
+        run: python3 .github/wiki-sync/wiki_sync.py --repo-dir .
+      - name: Check page index
+        run: python3 .github/wiki-sync/wiki_index.py --repo-dir . --check
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/__BRANCH__'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Publish to the wiki
+        env:
+          # GITHUB_TOKEN can push to this repository's wiki with contents: write.
+          # If your organization blocks that, add a WIKI_TOKEN secret instead.
+          GH_TOKEN: ${{ secrets.WIKI_TOKEN || github.token }}
+        run: |
+          gh auth setup-git
+          set +e
+          bash .github/wiki-sync/publish_wiki.sh --repo-dir . --yes
+          rc=$?
+          set -e
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning title=Wiki not initialized::Open https://github.com/${GITHUB_REPOSITORY}/wiki, click 'Create the first page', Save, then re-run this workflow."
+            exit 0
+          fi
+          if [ "$rc" -eq 4 ]; then
+            echo "::error title=Wiki edited on the website::Copy those edits into __WIKI_SOURCE__/ (see the log), or run publish_wiki.sh --force."
+          fi
+          exit "$rc"

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# After code is merged to __BRANCH__, list the wiki pages that may need an
+# update. Read-only: it writes a job summary and a warning, nothing else.
+# Ask your agent to run the github-wiki-sync skill to update the pages.
+name: Wiki drift
+
+on:
+  push:
+    branches: [__BRANCH__]
+    paths-ignore:
+      - "__WIKI_SOURCE__/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: List pages affected since the last wiki review
+        run: |
+          python3 .github/wiki-sync/wiki_changes.py --repo-dir . > report.txt
+          {
+            echo "## Wiki pages to review"
+            echo
+            echo '```text'
+            cat report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q "^  (none)$" report.txt; then
+            echo "::warning title=Wiki may be out of date::Code changed since the wiki was last reviewed. See the job summary for the pages."
+          fi

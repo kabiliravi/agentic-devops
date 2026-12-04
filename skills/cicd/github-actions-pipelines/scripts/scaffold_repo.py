@@ -299,6 +299,35 @@ ARCHETYPES = {
         "getting_started": ["Copy templates/SKILL.template.md to skills/<category>/<skill>/SKILL.md"],
         "gitignore": [],
     },
+    "algorithms": {
+        "summary": "Algorithms and data structures, one folder per topic with an implementation per language",
+        "directories": {
+            "algorithms": "One folder per topic: `algorithms/CATEGORY/TOPIC/LANGUAGE/` with source and tests",
+            "data-structures": "One folder per data structure: `data-structures/CATEGORY/TOPIC/LANGUAGE/`",
+            "docs": "Documentation (a GitHub wiki source goes in `docs/wiki`)",
+        },
+        "files": {
+            "algorithms/README.md": (
+                "# Algorithms\n\nOne folder per topic, grouped by category, for example\n"
+                "`searching/binary-search/`. Inside a topic, one folder per language\n"
+                "(`python/`, `go/`, ...) holding the implementation, its tests and a short\n"
+                "README with the commands to run them.\n"
+            ),
+            "data-structures/README.md": (
+                "# Data structures\n\nOne folder per data structure, grouped by category, with one\n"
+                "folder per language. Document the complexity of each operation where it differs.\n"
+            ),
+        },
+        "getting_started": [
+            "git clone https://github.com/{{owner}}/{{name}}.git",
+            "cd {{name}}",
+            "# add algorithms/CATEGORY/TOPIC/LANGUAGE/ and run that language's tests",
+        ],
+        "gitignore": [
+            "", "# Build output", "__pycache__/", ".pytest_cache/", ".venv/", "node_modules/",
+            "target/", "build/", "out/", "bin/", "*.class", "*.o", "*.exe",
+        ],
+    },
     "docs-site": {
         "summary": "Documentation or knowledge base in Markdown",
         "directories": {"docs": "Documentation pages", "docs/assets": "Images and diagrams"},

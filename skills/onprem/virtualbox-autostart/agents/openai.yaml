@@ -1,0 +1,4 @@
+interface:
+  display_name: "VirtualBox boot service"
+  short_description: "Check Debian VM startup and graceful shutdown"
+  default_prompt: "Use $virtualbox-autostart to check whether my selected VirtualBox VM starts headless at boot."

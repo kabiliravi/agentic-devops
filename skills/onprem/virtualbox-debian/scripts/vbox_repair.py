@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Interactive VirtualBox host checks. No password storage or guest changes."""
 import os,sys,re,json,subprocess as sp,time,shutil,xml.etree.ElementTree as ET
+from lifecycle import lifecycle, offer
 from pathlib import Path as P
 from datetime import datetime
 os.umask(0o077)
@@ -238,9 +239,15 @@ n  Offline NIC trial, change one bridged adapter to VirtIO
 r  Offline rollback of the pending trial
 a  Keep the tested change and archive its rollback record
 g  Guided diagnostics and optional guest service tools
+s  Request graceful ACPI shutdown and wait (root-owned VM)
+h  Start this VM headless in the background (root-owned VM)
+b  Optional Debian startup service after successful testing
+d  Disable the managed boot service without stopping this VM
 Enter quits. Run again for each step. No automatic reboot or IP changes.""")
     a=input('Action: ').lower().strip()
-    if a=='g':
+    if a in ('s','h','b','d'):
+        lifecycle(uid,folder,a)
+    elif a=='g':
         from session import guided
         guided(uid,d,folder)
     elif a=='1':report(d,15)
@@ -253,6 +260,7 @@ Enter quits. Run again for each step. No automatic reboot or IP changes.""")
         check(input('Only after testing. Type KEEP to retire one-click rollback: ')=='KEEP','Cancelled')
         f.rename(folder/(str(time.time_ns())+'.accepted.json'))
         print('Trial accepted. Archived record retained.')
+        if os.geteuid()==0:offer(uid,folder)
 if __name__=='__main__':
     try:main()
     except (ValueError,OSError,KeyError,sp.TimeoutExpired,sp.CalledProcessError,EOFError,KeyboardInterrupt,ET.ParseError) as e:

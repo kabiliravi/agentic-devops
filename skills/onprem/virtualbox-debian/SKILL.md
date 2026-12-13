@@ -1,6 +1,6 @@
 ---
 name: virtualbox-debian
-description: Diagnose slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, and reversible vCPU, VirtIO, NAT and Webmin trials.
+description: Diagnose slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, reversible CPU and NIC trials, graceful ACPI shutdown, root-owned headless start and optional systemd autostart.
 ---
 
 # VirtualBox on Debian
@@ -35,13 +35,15 @@ Use the VM owner's terminal on the physical host with Bash, Python 3.9+, Virtual
 4. Report evidence and uncertainty. Compare TCP setup separately from SSH greeting and authentication. Slow guest loopback points to guest or virtualization delays. Compare pressure and disk waits over the same interval. Timer warnings alone neither measure wall-clock drift nor establish a cause.
 5. Explain target, scope, cost, downtime, failure modes and recovery limits. Obtain explicit approval before any production-affecting action. Change one setting at a time. With a clean shutdown and console ready, `c` tests fewer vCPUs and `n` tests VirtIO on one bridged NIC. Confirm guest driver support first. Neither starts the VM.
 
+6. For lifecycle requests read [the operator guide](README.md#headless-start-graceful-shutdown-and-debian-boot). Verify the root registration and console access. Obtain approval for the specified start or shutdown separately from enabling a boot service. Use `h` to start headless or `s` to request ACPI shutdown. Never force power off on timeout. Offer `b` only after the operator has verified workload recovery. The default skips boot installation.
+
 ## Verification
 
-Start normally in the original session. Verify MAC, address, route, SSH and application access from an actual client. Compare repeated samples under similar load. Check timeouts even when the script exits successfully. Use `a` only after acceptance to retire automatic rollback. The host tools are designed for VirtualBox 7.x. Automated tests use simulated changes. Live mutations require validation on the target platform.
+Use the original registration. Check actual VM state separately from the oneshot service status. Verify MAC, address, route, SSH and application access from an actual client. Compare repeated samples under similar load. Check timeouts even when the script exits successfully. Use `a` only after acceptance to retire automatic rollback. The host tools are designed for VirtualBox 7.x. Automated tests use simulated changes. Live mutations require validation on the target platform.
 
 ## Rollback
 
-Obtain approval to revert. Shut down cleanly, select the same UUID and choose `r` to restore the pending CPU or NIC trial. Verify restored settings and boot from the console. If the recorded state no longer matches, inspect the original XML and JSON records before manual recovery. XML cannot restore guest disks, jobs or data. For service and temporary NAT rollback use the workflow notes.
+Obtain approval to revert. Action `d` disables future boot starts without interrupting the guest. Shut down cleanly, select the same UUID and choose `r` to restore the pending CPU or NIC trial. Verify restored settings and boot from the console. If the recorded state no longer matches, inspect the original XML and JSON records before manual recovery. XML cannot restore guest disks, jobs or data. For service and temporary NAT rollback use the workflow notes.
 
 ## Safety notes
 

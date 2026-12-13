@@ -117,6 +117,19 @@ VBoxManage list runningvms
 
 Use `d` and type `DISABLE` to prevent future boot starts. This leaves the installed files and any active guest in place. For downtime, request shutdown separately via `s`. To re-enable, choose `b`. The companion skill `virtualbox-autostart` provides a separate read-only audit.
 
+## Before rebooting a Debian host
+
+Use [the pre-reboot launcher](scripts/003-pre-reboot.sh) from an administrator shell in this skill directory. It expects a persistent startup service installed by this skill, a file-backed guest, and the host utilities runuser and fuser. Use a direct connection to the physical host with recovery access.
+
+```bash
+./scripts/003-pre-reboot.sh
+```
+
+1. Confirm the physical hostname, enter the VM owner's Linux login and select the guest UUID. The script checks the registered configuration and boot service before requesting downtime.
+2. After confirming backups, console access and a maintenance window, enter `SHUTDOWN`. An active managed unit uses its stop action. For a manually started VM the launcher requests ACPI shutdown under the selected owner. It never forces power off or reboots the host.
+3. Wait for `PRE-REBOOT PASS`. The script checks the powered-off state, disk release, inactive but enabled service and remaining VirtualBox guest processes. An already-off guest skips the shutdown request. On failure, inspect the guest console and unit status. If the VM stopped but the maintenance is cancelled, use the owner-aware launcher to start it again after verifying the state.
+4. Check other host workloads separately. When ready, the operator can reboot the physical machine. Reconnect after boot, use the companion boot audit and verify actual guest connectivity before declaring success. Never launch a duplicate instance if service and VM states disagree.
+
 ## Verify and undo changes
 
 Before changing a production VM, confirm approval, a working backup, a maintenance window and console access. The XML backup excludes disk data. The CPU and NIC actions leave shutdown and startup to the operator.

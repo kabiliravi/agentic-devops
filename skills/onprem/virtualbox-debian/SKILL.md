@@ -41,6 +41,8 @@ For an approved automated trial after a manual change, use [the owner-aware laun
 
 For a writable virtual disk warning, use [the permission workflow](README.md#protect-a-vm-disk-without-stopping-the-guest). Confirm the VM file owner and backup requirements. Action `p` previews the modes. Require explicit approval for disk-only or dedicated directory changes. Recheck access from the VM owner. Action `u` can restore the recorded modes after approval, potentially reopening access.
 
+For host maintenance with an installed startup unit, follow [the pre-reboot procedure](README.md#before-rebooting-a-debian-host). Use the [dedicated launcher](scripts/003-pre-reboot.sh) after confirming scope. Stop on any failed check. A VM shutdown approval does not authorize rebooting the physical host.
+
 ## Verification
 
 Use the original registration. Check actual VM state separately from the oneshot service status. Verify MAC, address, route, SSH and application access from an actual client. Compare repeated samples under similar load. Check timeouts even when the script exits successfully. Use `a` only after acceptance to retire automatic rollback. The host tools are designed for VirtualBox 7.x. Automated tests use simulated changes. Live mutations require validation on the target platform.

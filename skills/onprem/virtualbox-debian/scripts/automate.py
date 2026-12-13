@@ -198,7 +198,52 @@ def workflow(uid,cfg,account,folder):
         ctl.install(uid,check_config(uid,cfg,account),account.pw_dir)
 
 
+def boot_check(uid,account):
+    unit=service_check(uid,account)
+    require(unit is not None,"No managed startup unit. Resolve boot readiness before shutdown.")
+    _,helper=ctl.paths(uid)
+    require(helper.is_file() and not helper.is_symlink() and helper.stat().st_uid==0
+            and not helper.stat().st_mode & 0o022, "Missing or unsafe startup helper.")
+    ctl.command(*ctl.owner_command(account,"/usr/bin/test","-r",str(helper)))
+    require(ctl.command(ctl.CTL,"is-enabled",unit.name)=="enabled","Persistent startup is not enabled.")
+    props=ctl.command(ctl.CTL,"show",unit.name,"-p","LoadState","-p","ActiveState",
+                      "-p","User","-p","NeedDaemonReload")
+    fields=dict(line.split("=",1) for line in props.splitlines() if "=" in line)
+    require(fields.get("LoadState")=="loaded" and fields.get("NeedDaemonReload")=="no"
+            and fields.get("User") in (str(account.pw_uid),account.pw_name),
+            "Check loaded unit, effective user and daemon reload status.")
+    state=fields.get("ActiveState")
+    require(state in ("active","inactive"),"Unexpected systemd state. Review the service first.")
+    print("Boot unit",unit.name,"enabled, currently",state)
+    return state
+
+
+def pre_reboot(uid,cfg,account):
+    data=check_config(uid,cfg,account)
+    require(data["VMState"] in ("running","poweroff"),"Unexpected VM state. Inspect the guest console.")
+    state=boot_check(uid,account)
+    if data["VMState"]=="running":
+        print("This will interrupt services on the selected guest. The host will stay on.")
+        print("Stop method:", "systemd ExecStop" if state=="active" else "direct ACPI as the selected owner")
+        require(input("Confirm backup, maintenance window and console access. Type SHUTDOWN: ")=="SHUTDOWN",
+                "Cancelled. No shutdown requested.")
+        transition(uid,cfg,account,"stop")
+    require(ctl.check_state(uid,str(cfg))["VMState"]=="poweroff","Power-off not verified.")
+    disk_check(cfg,account)
+    require(boot_check(uid,account)=="inactive","Unit still active. Review before rebooting.")
+    require(not ctl.command(ctl.VBOX,"list","runningvms").strip(),"Other guests are running under this account.")
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            process=(proc/"comm").read_text().strip()
+        except (FileNotFoundError,ProcessLookupError):
+            continue
+        require(process not in ("VirtualBoxVM","VBoxHeadless","VBoxSDL"),
+                "A VirtualBox guest process remains. Review all host accounts before rebooting.")
+    print("PRE-REBOOT PASS: guest powered off, disks released, startup enabled. Host reboot left to operator.")
+
+
 def main():
+    require(sys.argv[1:] in ([],["--pre-reboot"]),"Unexpected launcher arguments")
     ctl.root_owner()
     host=socket.gethostname()
     print("Debian host",host)
@@ -226,7 +271,10 @@ def main():
         require(root[uid]==cfg,"Same UUID but different root configuration. Resolve before continuing.")
         print("Shared registration with UID 0. Use only the selected account. Do not launch from another session.")
     require(cfg.is_file(),"VM file unavailable")
-    workflow(uid,cfg,account,folder)
+    if sys.argv[1:]:
+        pre_reboot(uid,cfg,account)
+    else:
+        workflow(uid,cfg,account,folder)
 
 
 if __name__=="__main__":

@@ -2,6 +2,28 @@
 
 Start with **action 1** on the physical host while the guest is running slowly. This checks the host network adapter and VirtualBox timing logs. Run **action 2** next to compare SSH through the bridge with SSH inside the guest. Both checks leave VM settings unchanged.
 
+## One run after a manual CPU change
+
+Use [the owner-aware launcher](scripts/002-auto.sh) on the Debian host when the VM was edited in another user's GUI or when you want to automate a trial. Start a host administrator shell.
+
+```bash
+sudo -i
+```
+
+In the root shell, run the following command from the repository root.
+
+```bash
+./skills/onprem/virtualbox-debian/scripts/002-auto.sh
+```
+
+1. Confirm the physical hostname, enter the Linux account that saved the settings, and select the VM by UUID. This account is independent of the guest SSH login. The controller checks both the selected and root registries. It runs VirtualBox under the selected account and keeps administrative work in the root shell.
+2. Compare the saved, previous and live vCPU counts. Press Enter for audit only, or choose `t` and enter the expected vCPU count. If it already matches, the launcher leaves it alone. If higher, it offers a backed-up reduction. An increase is never automatic. The previous XML is historical evidence only.
+3. Approve any necessary clean shutdown, edit and headless start separately. A running VM with the correct CPU count stays running. Confirm `START` to boot a stopped guest. After the bridge sample, wait for guest boot before accepting the SSH comparison.
+4. Confirm application performance from your normal client. Decline acceptance if unsure. Use `v` later to repeat verification. Only accept a script-managed trial with `KEEP` after testing. Select automatic startup only if you want it. Systemd runs the VM under the selected UID. The default skips installation.
+5. On separate runs use `s` for shutdown, `n` for a VirtIO trial, `r` for rollback of a script-managed change or `d` to disable future boot. Manual edits have no automatic rollback record. Keep the original backup. An aborted trial may leave the guest off.
+
+This workflow assumes the standard per-user VirtualBox registry and a file-backed VM. It requires runuser and fuser on the host. Close stale GUI sessions before making changes. Never run the same UUID from two accounts. An owner, file, device, disk-use or state conflict stops the operation. No registration, permissions, kernel modules or IP addresses are changed automatically. Use this launcher consistently for non-root guests. Reports are kept in the administrator's state directory.
+
 ## Run from the terminal
 
 Use the Linux account that registered the VM. VirtualBox keeps a separate inventory for each user. You need Bash, Python 3.9 or later, VirtualBox 7.x and iproute2 on the host.
@@ -56,7 +78,7 @@ read -r -p 'Absolute path to the .vbox file: ' VM_CONFIG
 
 ## Headless start, graceful shutdown and Debian boot
 
-Use a root login on the physical host **only for VMs already registered to that account**. These actions use the standard root VirtualBox registry. If the VM belongs to another account, return to that account and avoid registering a duplicate. Keep a tested backup and an independent guest console available.
+For the original `001-start.sh` lifecycle actions, use a root login on the physical host **only for VMs already registered to that account**. Use `002-auto.sh` above for an alternate owner. These actions use the standard root VirtualBox registry. If the VM belongs to another account, return to that account and avoid registering a duplicate. Keep a tested backup and an independent guest console available.
 
 1. Run `./scripts/001-start.sh`, confirm the physical hostname and select the guest by UUID. If it is already off, skip shutdown.
 2. To shut down, choose `s` and type `SHUTDOWN`. The [lifecycle helper](scripts/lifecycle.py) sends one ACPI power button event and checks for poweroff for up to about three minutes. A guest may ignore the button or display a prompt. On timeout inspect the console. Do not proceed with offline edits until the VM is off.

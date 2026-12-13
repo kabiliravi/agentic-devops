@@ -29,7 +29,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-autostart](skills/onprem/virtualbox-autostart/SKILL.md) | onprem | Audit headless VirtualBox boot services and graceful shutdown on Debian. |
-| [virtualbox-debian](skills/onprem/virtualbox-debian/SKILL.md) | onprem | Diagnose VirtualBox guests, test CPU and NIC changes, and manage headless startup on Debian. |
+| [virtualbox-debian](skills/onprem/virtualbox-debian/SKILL.md) | onprem | Verify VM ownership, automate CPU and NIC trials, and manage headless startup on Debian. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
 | [linux-server-admin](skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
 | [monitoring-logging](skills/observability/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |

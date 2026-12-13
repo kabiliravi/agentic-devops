@@ -1,4 +1,4 @@
-"""Root-owned VirtualBox lifecycle and optional per-VM Debian boot unit."""
+"""Account-aware VirtualBox lifecycle and optional per-VM Debian boot unit."""
 import os
 import pwd
 import re
@@ -20,8 +20,21 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+# Only the interactive root launcher selects another account. Installed
+# systemd helpers already run with the configured numeric UID.
+owner = None
+
+
+def owner_command(account, *argv):
+    return ("/usr/sbin/runuser", "-u", account.pw_name, "--", "/usr/bin/env", "-i",
+            "HOME="+account.pw_dir, "USER="+account.pw_name, "LOGNAME="+account.pw_name,
+            "LC_ALL=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", *argv)
+
+
 def command(*args, timeout=30):
-    proc = subprocess.run(args, text=True, capture_output=True, timeout=timeout)
+    if args[0] == VBOX and owner is not None and owner.pw_uid != os.geteuid():
+        args = owner_command(owner, *args)
+    proc = subprocess.run(args, text=True, capture_output=True, timeout=timeout, cwd="/")
     require(proc.returncode == 0, proc.stderr.strip() or proc.stdout.strip() or "Command failed")
     return proc.stdout.strip()
 
@@ -64,6 +77,8 @@ def check_state(uid, expected=None):
                 args = (p/"cmdline").read_bytes().decode(errors="replace").split("\0")
                 require(uid not in " ".join(args).lower() and data["name"] not in args,
                         "Active VM process despite poweroff. Resolve the session before proceeding.")
+            except PermissionError:
+                raise ValueError("Cannot verify other VM processes. Inspect the host before starting.")
             except (FileNotFoundError, ProcessLookupError):
                 continue
     return data
@@ -93,7 +108,7 @@ def operate(uid, action, cfg):
     raise ValueError("State not confirmed in time. Check the console. No forced power-off requested.")
 
 
-def unit_text(uid, cfg, home):
+def unit_text(uid, cfg, home, account_uid=0):
     stem = name(uid)
     # Restrict values interpolated into unit directives and command lines.
     for path in (cfg, home):
@@ -109,7 +124,7 @@ RequiresMountsFor="{Path(cfg).parent}" "{home}" "{helper.parent}"
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-User=0
+User={int(account_uid)}
 Environment="HOME={home}"
 UMask=0077
 ExecStart=/usr/bin/python3 -I {helper} start {uid} "{cfg}"
@@ -145,7 +160,8 @@ def secure_directory(directory):
 
 def install(uid, data, home):
     unit, helper = paths(uid)
-    text = unit_text(uid, data["CfgFile"], home)
+    account_uid = owner.pw_uid if owner is not None else 0
+    text = unit_text(uid, data["CfgFile"], home, account_uid)
     require(all(data.get(k,"off").lower() not in ("on","true","1","enabled") for k in ("autostart-enabled","autostartenabled","AutostartEnabled")),
             "VirtualBox autostart already enabled. Avoid competing owners.")
     if managed(unit,uid):
@@ -159,7 +175,7 @@ def install(uid, data, home):
     require(not os.path.lexists(helper) and not os.path.lexists(unit), "Existing files found. Refusing overwrite.")
     require(command(CTL,"show","-p","LoadState","--value",unit.name)=="not-found",
             "A unit with this name already exists.")
-    print("Host boot will start this UUID headless as UID 0. Host shutdown will request ACPI shutdown.")
+    print(f"Host boot will start this UUID headless as UID {account_uid}. Host shutdown will request ACPI shutdown.")
     print("Files:", unit, helper)
     print("No immediate start. Boot needs mounted storage, working drivers and no competing autostart.")
     print("Confirm recovery console, backup and guest ACPI support. A hanging guest may delay shutdown.")
@@ -172,7 +188,7 @@ def install(uid, data, home):
     created = []
     enabled = False
     try:
-        for dest, content, mode in ((helper, Path(__file__).read_text(), 0o700),(unit,text,0o644)):
+        for dest, content, mode in ((helper, Path(__file__).read_text(), 0o755 if account_uid else 0o700),(unit,text,0o644)):
             with dest.open("x") as stream:
                 created.append(dest)
                 stream.write(content)
@@ -243,7 +259,7 @@ def lifecycle(uid, folder, action):
 
 
 if __name__=="__main__":
-    root_owner()
+    require(os.environ.get("HOME")==pwd.getpwuid(os.geteuid()).pw_dir, "Wrong account home")
     require(len(sys.argv)==4 and Path(__file__).resolve()==paths(sys.argv[2])[1],
             "Use the interactive skill launcher.")
     operate(sys.argv[2],sys.argv[1],sys.argv[3])

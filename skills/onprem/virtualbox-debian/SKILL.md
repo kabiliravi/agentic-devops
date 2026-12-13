@@ -1,6 +1,6 @@
 ---
 name: virtualbox-debian
-description: Diagnose slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, reversible CPU and NIC trials, graceful ACPI shutdown, root-owned headless start and optional systemd autostart.
+description: Diagnose slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, reversible CPU and NIC trials, graceful ACPI shutdown, owner-aware headless start and optional systemd autostart.
 ---
 
 # VirtualBox on Debian
@@ -22,6 +22,8 @@ Use the VM owner's terminal on the physical host with Bash, Python 3.9+, Virtual
 - Identify the slow operation, normal load, downtime tolerance, recovery access and tested backup. Get the exact change scope before acting.
 
 ## Steps
+
+For an approved automated trial after a manual change, use [the owner-aware launcher](scripts/002-auto.sh) and [its workflow](README.md#one-run-after-a-manual-cpu-change). The operator enters the host account that saved the VM, distinct from guest credentials. Compare previous, current XML and live counts. Refuse mismatched ownership, concurrent sessions or a busy disk. Keep VirtualBox and the boot unit under the selected account. The original launcher below remains available for individual actions.
 
 1. Start the [interactive launcher](scripts/001-start.sh) from this skill directory on the host. For read-only XML inventory, use the second example with an operator-supplied file path.
 

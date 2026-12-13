@@ -2,6 +2,7 @@
 """Interactive VirtualBox host checks. No password storage or guest changes."""
 import os,sys,re,json,subprocess as sp,time,shutil,xml.etree.ElementTree as ET
 from lifecycle import lifecycle, offer
+import lifecycle as control
 from pathlib import Path as P
 from datetime import datetime
 os.umask(0o077)
@@ -17,7 +18,7 @@ def run(*args,timeout=25):
     r=sp.run(args,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=timeout)
     check(r.returncode==0,r.stderr.strip() or 'Command failed: '+args[0])
     return r.stdout
-def vb(*a):return run('VBoxManage',*a)
+def vb(*a):return control.command(control.VBOX,*a)
 def info(uid):
     d={}
     for line in vb('showvminfo',uid,'--machinereadable').splitlines():
@@ -34,6 +35,7 @@ def xmlinfo(path):
     machine=ET.parse(path).find('{*}Machine')
     hw=machine.find('{*}Hardware')
     cpu=hw.find('{*}CPU')
+    if cpu is None:cpu=hw.find('.//{*}CPU')
     d={'CfgFile':str(path),'name':machine.get('name'),'cpus':cpu.get('count','1') if cpu is not None else '1','VMState':'offline inventory only'}
     for nic in hw.findall('{*}Network/{*}Adapter'):
         if nic.get('enabled')!='true':continue
@@ -160,7 +162,7 @@ def offline(uid):
     return d
 def identity(d):
     return {k:v for k,v in d.items() if re.fullmatch(r'(nic|bridgeadapter|macaddress)\d+',k)}
-def change(uid,folder,action):
+def change(uid,folder,action,requested=None):
     d=offline(uid)
     pending=folder/'pending.json'
     if action=='r':
@@ -174,7 +176,7 @@ def change(uid,folder,action):
             key='cpus'; old=d[key]
             check(int(old)>1 and d.get('cpuhotplug','off')!='on','CPU trial needs multiple vCPUs and hotplug off.')
             print('Reducing vCPUs may help scheduling on older hardware but can reduce throughput. Verify guest workload capacity.')
-            new=str(int(input('Trial vCPU count (smaller than '+old+'): ')))
+            new=str(requested if requested is not None else int(input('Trial vCPU count (smaller than '+old+'): ')))
             check(1<=int(new)<int(old),'Only reductions are supported.')
         else:
             choices=slots(d)
@@ -203,7 +205,15 @@ def change(uid,folder,action):
     after=info(uid)
     check(after.get(key)==new and identity(after)==identity(d),'Verification failed. Inspect VM settings before boot.')
     if action=='r':pending.rename(folder/(str(time.time_ns())+'.restored.json'))
-    print('Verified',key,new,'. Start the VM normally from its original session. Repeat diagnostics under the same workload.')
+    print('Verified',key,new,'. Repeat diagnostics under the same workload.')
+def accept(uid,folder,d):
+    f=folder/'pending.json'
+    rec=json.loads(f.read_text())
+    check(rec['uuid']==uid and d.get(rec['key'])==rec['new'] and identity(d)==rec['network'],'Current settings do not match trial')
+    check(input('Only after testing. Type KEEP to retire one-click rollback: ')=='KEEP','Cancelled')
+    f.rename(folder/(str(time.time_ns())+'.accepted.json'))
+    print('Trial accepted. Archived record retained.')
+
 def main():
     import socket
     local=socket.gethostname()
@@ -254,12 +264,7 @@ Enter quits. Run again for each step. No automatic reboot or IP changes.""")
     elif a=='2':compare(d)
     elif a in ('c','n','r'):change(uid,folder,a)
     elif a=='a':
-        f=folder/'pending.json'
-        rec=json.loads(f.read_text())
-        check(d.get(rec['key'])==rec['new'] and identity(d)==rec['network'],'Current settings do not match trial')
-        check(input('Only after testing. Type KEEP to retire one-click rollback: ')=='KEEP','Cancelled')
-        f.rename(folder/(str(time.time_ns())+'.accepted.json'))
-        print('Trial accepted. Archived record retained.')
+        accept(uid,folder,d)
         if os.geteuid()==0:offer(uid,folder)
 if __name__=='__main__':
     try:main()

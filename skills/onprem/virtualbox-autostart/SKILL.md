@@ -1,6 +1,6 @@
 ---
 name: virtualbox-autostart
-description: Verify Debian systemd boot services for root-owned VirtualBox VMs, investigate missed headless starts and plan graceful ACPI shutdown. Use with virtualbox-debian for interactive installation.
+description: Verify Debian systemd boot services for VirtualBox VMs registered to a selected account, investigate missed headless starts and plan graceful ACPI shutdown. Use with virtualbox-debian for interactive installation.
 ---
 
 # VirtualBox boot service
@@ -13,7 +13,7 @@ Use for headless startup, boot readiness and shutdown recovery on Debian hosts w
 
 ## Prerequisites
 
-Use the actual Debian host with systemd, Bash, VBoxManage and the root account that owns the registered VM. Ensure console access, a tested backup, available storage and guest ACPI support. Do not register a second copy under another account.
+Use the actual Debian host with systemd, Bash, VBoxManage and the Linux account that owns the registered VM. Ensure console access, a tested backup, available storage and guest ACPI support. Do not register a second copy under another account.
 
 ## Inputs to gather
 
@@ -23,8 +23,8 @@ Confirm the physical hostname, VM name and UUID, current owner, guest availabili
 
 1. Run `./scripts/check-boot.sh` in this skill folder. The [read-only audit](scripts/check-boot.sh) asks for the local hostname and UUID. Compare the unit state with the running VM list. Stop on mismatches.
 2. Check for competing desktop sessions, cron jobs and native VirtualBox autostart. On a failed boot, check driver readiness, filesystem mounts and competing hypervisors. Do not unload KVM modules automatically.
-3. Explain root privileges, guest downtime, service files, resource use and the recovery limits. Obtain explicit approval before changes. In virtualbox-debian run `./scripts/001-start.sh` and select the same UUID. Choose `s` for a graceful stop or `h` for background start. Wait for verified state before further changes.
-4. After verifying workload recovery, choose `b` or accept the end-of-workflow invitation. Confirm only if the per-VM unit should run at future host boots. The installer verifies the unit and enables it without immediately starting it.
+3. Explain administrator privileges, guest downtime, service files, resource use and the recovery limits. Obtain explicit approval before changes. For a non-root registration, use the virtualbox-debian administrator launcher `./scripts/002-auto.sh`, select the actual owner and verify the service UID. Use `t` for a verified start or `v` for a running guest. For a root-owned registration in virtualbox-debian run `./scripts/001-start.sh` and select the same UUID. Choose `s` for a graceful stop or `h` for background start. Wait for verified state before further changes.
+4. After verifying workload recovery, choose `b` in the original launcher or accept the end-of-workflow invitation. Confirm only if the per-VM unit should run at future host boots. The installer verifies the unit and enables it without immediately starting it.
 
 ## Verification
 

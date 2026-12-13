@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+mkdir -p results
+target=@@TARGET@@
+
+[[ $target == "@@TARGET@@" ]] || exit 1
+file="results/live-$(date +%Y%m%d-%H%M%S).log"
+echo "Saving to $(realpath -m "$file")"
+echo 'Keep the slow Webmin page open until prompted. Use a direct SSH terminal on the host.'
+guest=$(cat <<'PY'
+import glob,time,os,socket
+from pathlib import Path
+def snapshot():
+    usage={}
+    for f in glob.glob('/sys/fs/cgroup/system.slice/*/cpu.stat')+glob.glob('/sys/fs/cgroup/*.slice/cpu.stat'):
+        try:
+            usage[Path(f).parent.name]=int(dict(x.split() for x in open(f))['usage_usec'])
+        except (OSError,KeyError): pass
+    return time.monotonic(),usage
+def sample(label):
+    print(label,time.ctime(),flush=True)
+    start,a=snapshot()
+    for _ in range(2):
+        t=time.monotonic()
+        try:
+            with socket.create_connection(('@@LOOP@@',22),timeout=8) as s:
+                s.settimeout(8)
+                banner=s.recv(80)
+                print('Local SSH first response %.3fs'%(time.monotonic()-t), 'greeting' if banner.startswith(b'SSH-') else 'unexpected response')
+        except OSError as e: print('Local SSH:',e)
+        time.sleep(6)
+    end,b=snapshot()
+    print('Average CPU cores over %.1fs. Slice totals include their services.'%(end-start))
+    rows=sorted([((v-a[k])/1e6/(end-start),k) for k,v in b.items() if k in a],reverse=True)
+    for i,(v,k) in enumerate(rows):
+        if i<10 or k=='webmin.service': print('%6.3f'%v,k)
+    if 'webmin.service' not in a.keys() & b.keys(): print('No continuous Webmin cgroup available')
+    print('CPU pressure',open('/proc/pressure/cpu').readline().strip(),flush=True)
+sample('A: current workload')
+print('Close all Webmin tabs now. Leave SSH open. Waiting 45 seconds.',flush=True)
+time.sleep(45)
+sample('B: tabs closed')
+PY
+)
+exec > >(tee "$file") 2>&1
+date -Is
+ssh -T -o ConnectTimeout=120 "$target" python3 -u - <<<"$guest"
+date -Is
+echo 'Comparison complete. No services or settings changed.'

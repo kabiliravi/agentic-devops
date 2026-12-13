@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Interactive VirtualBox host checks. No password storage or guest changes."""
+import os,sys,re,json,subprocess as sp,time,shutil,xml.etree.ElementTree as ET
+from pathlib import Path as P
+from datetime import datetime
+os.umask(0o077)
+os.environ['LC_ALL']='C'
+base=P(os.environ.get('XDG_STATE_HOME') or P.home()/'.local/state')/'vbox-repair'
+
+def check(ok,msg):
+    if not ok: raise ValueError(msg)
+def read(path):
+    try:return P(path).read_text(errors='replace').strip()
+    except OSError:return '?'
+def run(*args,timeout=25):
+    r=sp.run(args,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=timeout)
+    check(r.returncode==0,r.stderr.strip() or 'Command failed: '+args[0])
+    return r.stdout
+def vb(*a):return run('VBoxManage',*a)
+def info(uid):
+    d={}
+    for line in vb('showvminfo',uid,'--machinereadable').splitlines():
+        k,sep,v=line.partition('=')
+        if sep:d[k.strip('"')]=v.strip('"')
+    return d
+def select(items):
+    check(items,'No entries found. Run as the account which owns the VirtualBox VM.')
+    for i,v in enumerate(items,1):print(i,v)
+    n=int(input('Select number: '))
+    check(1<=n<=len(items),'Invalid selection')
+    return n-1
+def xmlinfo(path):
+    machine=ET.parse(path).find('{*}Machine')
+    hw=machine.find('{*}Hardware')
+    cpu=hw.find('{*}CPU')
+    d={'CfgFile':str(path),'name':machine.get('name'),'cpus':cpu.get('count','1') if cpu is not None else '1','VMState':'offline inventory only'}
+    for nic in hw.findall('{*}Network/{*}Adapter'):
+        if nic.get('enabled')!='true':continue
+        i=str(int(nic.get('slot'))+1)
+        bridge=nic.find('{*}BridgedInterface')
+        d['nic'+i]='bridged' if bridge is not None else 'other'
+        d['bridgeadapter'+i]=bridge.get('name') if bridge is not None else ''
+        d['nictype'+i]=nic.get('type','?')
+        d['macaddress'+i]=nic.get('MACAddress','?')
+    return machine.get('uuid').strip('{}'),d
+def slots(d):return sorted(k[3:] for k in d if re.fullmatch('nic[0-9]+',k) and d[k]=='bridged')
+def logpath(d):
+    return P(d.get('LogFldr') or P(d['CfgFile']).parent/'Logs')/'VBox.log'
+def counters(dev):
+    check(dev and '/' not in dev and dev not in ('.','..'),'Bad interface name')
+    root=P('/sys/class/net')/dev
+    keys='rx_packets tx_packets rx_errors tx_errors rx_dropped tx_dropped rx_missed_errors rx_crc_errors'.split()
+    return {k:int(v) for k in keys if (v:=read(root/'statistics'/k)).isdigit()}
+def procnums():
+    return {l.split()[0]:int(l.split()[1]) for l in read('/proc/stat').splitlines() if l.startswith(('ctxt ','intr '))}
+def report(d,seconds=5):
+    print('VM',d.get('name'),d.get('VMState'),'vCPUs',d.get('cpus'),'provider',d.get('paravirtprovider','see log'))
+    print('Model',read('/sys/class/dmi/id/product_name'),'online logical CPUs',os.cpu_count())
+    c=read('/proc/cpuinfo').split('\n\n')[0]
+    print(next((l for l in c.splitlines() if l.startswith('model name')),'CPU model unavailable'))
+    print('CPU flags present:',sorted({'vmx','svm','ept','npt','constant_tsc'} & set(c.split())))
+    print('Clocksource',read('/sys/devices/system/clocksource/clocksource0/current_clocksource'))
+    lp=logpath(d)
+    text=read(lp)
+    if text=='?':print('VM log unavailable:',lp)
+    for l in text.splitlines():
+        if re.search(r'VirtualBox VM [0-9]|HM: Enabled VMX|HM:   EPT |Extended Page Tables + = |Switching TSC mode|Enabled nested paging|Process ID:',l):print(l[:220])
+    warnings=[l for l in text.splitlines() if 'Giving up catch-up' in l]
+    print('Catch-up warnings in current log:',len(warnings))
+    if warnings:print('Latest:',warnings[-1])
+    first={}
+    for i in slots(d):
+        dev=d['bridgeadapter'+i]
+        root=P('/sys/class/net')/dev
+        print('Bridged slot',i,dev,d.get('nictype'+i),d.get('macaddress'+i),*[read(root/f) for f in ('operstate','speed','duplex')])
+        first[dev]=counters(dev)
+        print('Host counters',first[dev] or 'unavailable')
+    if not first:print('No bridged NIC. VirtIO bridge trial unavailable.')
+    a=procnums(); t=time.monotonic(); time.sleep(seconds)
+    b=procnums(); elapsed=time.monotonic()-t
+    print('Host-wide rates per second', {k:round((b[k]-a[k])/elapsed) for k in a if k in b})
+    for dev,v in first.items():
+        w=counters(dev)
+        print(dev,'delta over %.1fs'%elapsed,{k:w[k]-v[k] for k in v if k in w})
+    print('New catch-up warnings during sample:',read(lp).count('Giving up catch-up')-len(warnings))
+    if warnings:print('Timer lag observed. Compare the rate under the same workload after a single change.')
+    print('Physical counters cannot exclude guest drops or bridge delays.')
+def compare(d):
+    import ipaddress
+    dev=slots(d)
+    check(dev,'Select a bridged VM for this test.')
+    slot=dev[select(['NIC '+i+' '+d['bridgeadapter'+i] for i in dev])]
+    mac=d['macaddress'+slot].lower().replace(':','')
+    check(re.fullmatch('[0-9a-f]{12}',mac),'No valid guest MAC')
+    ip=str(ipaddress.IPv4Address(input('Guest IPv4 address for SSH: ').strip()))
+    host=input('Expected guest short hostname: ').strip()
+    check(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9-]*',host),'Invalid guest hostname')
+    loop=ipaddress.IPv4Address(input('Guest loopback IPv4 address: ').strip())
+    check(loop.is_loopback,'Local comparison requires a loopback address')
+    user=input('Guest SSH username: ').strip()
+    check(re.fullmatch('[a-zA-Z_][a-zA-Z0-9_.-]*',user),'Invalid user')
+    route=run('ip','route','get',ip).strip()
+    print(route)
+    check(' dev '+d['bridgeadapter'+slot]+' ' in ' '+route+' ','Route uses a different interface. Verify routing.')
+    probe="""import socket,time,sys
+for _ in range(2):
+    t=time.monotonic()
+    try:
+        with socket.create_connection((sys.argv[1],22),timeout=15) as s:
+            connected=time.monotonic()
+            s.settimeout(25)
+            print('TCP %.3fs'%(connected-t),flush=True)
+            data=s.recv(128)
+            print('SSH greeting wait %.3fs'%(time.monotonic()-connected) if data.startswith(b'SSH-') else 'No SSH greeting')
+    except OSError as e:print('SSH timing error',e)
+"""
+    remote="""import pathlib,subprocess
+p=pathlib.Path('/sys/class/net')
+nic=next((x for x in p.iterdir() if (x/'address').read_text().strip().replace(':','')==%r),None)
+if not nic:raise SystemExit('Guest MAC mismatch. Verify address.')
+print('Matched guest NIC',nic.name,flush=True)
+subprocess.run(['ip','-s','link','show',nic.name])
+print('virtio_net available:',any(pathlib.Path('/lib/modules',__import__('os').uname().release).rglob('virtio_net.ko*')) or pathlib.Path('/sys/module/virtio_net').exists())
+print('Guest loopback')
+"""%mac
+    print('Host through bridge')
+    print(run(sys.executable,'-c',probe,ip,timeout=95))
+    print('Sign in to compare guest loopback. SSH uses port 22. No guest sudo required.',flush=True)
+    remote="import socket,sys\nif socket.gethostname().split('.')[0] != "+repr(host)+": sys.exit('Guest hostname mismatch')\n"+remote
+    remote+=probe+"""
+import subprocess
+print('Guest timing check. Compare elapsed and CPU seconds for 30 short processes with the host.')
+"""
+    work="""import time,subprocess,resource
+z=resource.getrusage(resource.RUSAGE_CHILDREN)
+t=time.monotonic()
+for _ in range(30):subprocess.run(['/bin/true'],check=True)
+u=resource.getrusage(resource.RUSAGE_CHILDREN)
+print('30 process launches: %.3fs elapsed, %.3fs child CPU'%(time.monotonic()-t,u.ru_utime+u.ru_stime-z.ru_utime-z.ru_stime))
+"""
+    print('Host',run(sys.executable,'-c',work))
+    r=sp.run(['ssh','-T' ,'-o','ConnectTimeout=90',user+'@'+ip,'python3 -u - '+str(loop)],input=remote+work,text=True,stdout=sp.PIPE,timeout=240)
+    print(r.stdout)
+    check(r.returncode==0,'SSH comparison incomplete')
+    print('If both paths are slow, investigate guest CPU and virtualization first. A bridge-only delay warrants a NIC trial.')
+def offline(uid):
+    d=info(uid)
+    check(d.get('VMState')=='poweroff','Shut down cleanly first. Saved or running VMs cannot be edited.')
+    check(uid not in vb('list','runningvms'),'VM is listed as running')
+    check(d.get('UUID','').strip('{}')==uid,'VM identity mismatch')
+    check(P('/dev/vboxdrv').exists(),'Cannot verify the host VirtualBox driver')
+    check(P(d['CfgFile']).is_file(),'VM configuration unavailable')
+    log=read(logpath(d))
+    pid=re.search(r'Process ID:\s*(\d+)',log)
+    for p in P('/proc').glob('[0-9]*'):
+        if read(p/'comm') not in ['VirtualBoxVM','VBoxHeadless','VBoxSDL']:continue
+        args=read(p/'cmdline')
+        check(args!='?' and uid not in args and d['name'] not in args and not(pid and p.name==pid[1]),'Possible active VM process '+p.name+'. Resolve the owner/session discrepancy before editing.')
+    return d
+def identity(d):
+    return {k:v for k,v in d.items() if re.fullmatch(r'(nic|bridgeadapter|macaddress)\d+',k)}
+def change(uid,folder,action):
+    d=offline(uid)
+    pending=folder/'pending.json'
+    if action=='r':
+        check(pending.exists(),'No pending trial for this VM.')
+        rec=json.loads(pending.read_text())
+        key=rec['key']; old=rec['new']; new=rec['old']
+        check(rec['uuid']==uid and rec['network']==identity(d) and d.get(key)==old,'Configuration changed since trial. Inspect manually.')
+    else:
+        check(not pending.exists(),'Restore or accept the last trial before changing a second setting.')
+        if action=='c':
+            key='cpus'; old=d[key]
+            check(int(old)>1 and d.get('cpuhotplug','off')!='on','CPU trial needs multiple vCPUs and hotplug off.')
+            print('Reducing vCPUs may help scheduling on older hardware but can reduce throughput. Verify guest workload capacity.')
+            new=str(int(input('Trial vCPU count (smaller than '+old+'): ')))
+            check(1<=int(new)<int(old),'Only reductions are supported.')
+        else:
+            choices=slots(d)
+            i=choices[select(['NIC '+i+' '+d['bridgeadapter'+i] for i in choices])]
+            key='nictype'+i; old=d[key]; new='virtio'
+            check(old.lower() in ['82540em','82543gc','82545em','am79c970a','am79c973'],'Only supported emulated adapters can be switched.')
+            print('VirtIO keeps bridge and MAC. Guest naming or driver changes may break remote access.')
+            check(input('After checking guest VirtIO driver support and console access, type DRIVER: ')=='DRIVER','Cancelled')
+        rec=dict(uuid=uid,key=key,old=old,new=new,network=identity(d))
+    check(key=='cpus' or re.fullmatch('nictype[0-9]+',key),'Unknown setting')
+    print('VM:',d['name'],uid,'change',key,old,'->',new)
+    check(input('Confirm backup, console access and shutdown. Type APPLY: ')=='APPLY','Cancelled')
+    now=offline(uid)
+    check(now.get(key)==old and identity(now)==identity(d),'Settings changed, cancelled.')
+    dest=folder/(str(time.time_ns())+'.vbox.backup')
+    shutil.copyfile(d['CfgFile'],dest)
+    print('XML backup (does not include disks):',dest)
+    if action!='r':
+        with pending.open('x') as file:json.dump(rec,file)
+    opt='--cpus' if key=='cpus' else '--nictype'+key[7:]
+    try:
+        vb('modifyvm',uid,opt,new)
+    except (ValueError,sp.TimeoutExpired):
+        if action!='r' and info(uid).get(key)==old:pending.unlink()
+        raise
+    after=info(uid)
+    check(after.get(key)==new and identity(after)==identity(d),'Verification failed. Inspect VM settings before boot.')
+    if action=='r':pending.rename(folder/(str(time.time_ns())+'.restored.json'))
+    print('Verified',key,new,'. Start the VM normally from its original session. Repeat diagnostics under the same workload.')
+def main():
+    import socket
+    local=socket.gethostname()
+    print('Running on',local)
+    check(input('Confirm local hypervisor hostname: ').strip()==local,'Wrong host or cancelled')
+    readonly=len(sys.argv)==3 and sys.argv[1]=='--inventory'
+    if readonly:
+        uid,d=xmlinfo(P(sys.argv[2]).resolve())
+    else:
+        check(len(sys.argv)==1,'Use no arguments or --inventory /path/to/VM.vbox')
+        print('Run as the VM owner. VirtualBox',vb('--version').strip())
+        entries=re.findall(r'^"(.*)" \{([0-9a-fA-F-]+)\}$',vb('list','vms'),re.M)
+        uid=entries[select([n+' '+u for n,u in entries])][1]
+        d=info(uid)
+    check(re.fullmatch('[a-fA-F0-9-]{36}',uid),'Invalid UUID')
+    folder=base/uid
+    folder.mkdir(parents=True,exist_ok=True)
+    logfile=folder/(datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+str(os.getpid())+'.log')
+    print('Report:',logfile)
+    class Tee:
+        def write(self,s):
+            sys.__stdout__.write(s)
+            with logfile.open('a') as f:f.write(s)
+        def flush(self):sys.__stdout__.flush()
+    sys.stdout=Tee()
+    print('Selected',d['name'],uid,d['VMState'])
+    if readonly:report(d);return
+    if (folder/'pending.json').exists():print('Pending trial:',(folder/'pending.json').read_text())
+    print("""1  Host bridge counters, hardware, VirtualBox timing (read only)
+2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)
+c  Offline hypervisor trial, reduce vCPU count
+n  Offline NIC trial, change one bridged adapter to VirtIO
+r  Offline rollback of the pending trial
+a  Keep the tested change and archive its rollback record
+g  Guided diagnostics and optional guest service tools
+Enter quits. Run again for each step. No automatic reboot or IP changes.""")
+    a=input('Action: ').lower().strip()
+    if a=='g':
+        from session import guided
+        guided(uid,d,folder)
+    elif a=='1':report(d,15)
+    elif a=='2':compare(d)
+    elif a in ('c','n','r'):change(uid,folder,a)
+    elif a=='a':
+        f=folder/'pending.json'
+        rec=json.loads(f.read_text())
+        check(d.get(rec['key'])==rec['new'] and identity(d)==rec['network'],'Current settings do not match trial')
+        check(input('Only after testing. Type KEEP to retire one-click rollback: ')=='KEEP','Cancelled')
+        f.rename(folder/(str(time.time_ns())+'.accepted.json'))
+        print('Trial accepted. Archived record retained.')
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,KeyError,sp.TimeoutExpired,sp.CalledProcessError,EOFError,KeyboardInterrupt,ET.ParseError) as e:
+        print('Stopped:',e,file=sys.stderr);sys.exit(1)

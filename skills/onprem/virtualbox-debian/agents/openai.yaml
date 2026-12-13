@@ -1,0 +1,4 @@
+interface:
+  display_name: "VirtualBox on Debian"
+  short_description: "Diagnose guest latency and test reversible changes"
+  default_prompt: "Use $virtualbox-debian to compare the guest and host under load, then propose one reversible change."

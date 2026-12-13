@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+info
+confirm ENABLE
+testnic
+grep -Fxq 'VMState="running"' <<<"$data" || die 'Use the running VirtualBox session.'
+# Set a temporary IP without a gateway before connecting the virtual cable.
+guest=$(cat <<'GUEST'
+set -eu
+[ "$(hostname -s)" = "@@HOST@@" ] || exit 1
+dev=
+for f in /sys/class/net/*/address; do
+  if [ "$(cat "$f")" = @@TESTCOLON@@ ]; then dev=$(basename "$(dirname "$f")"); fi
+done
+[ -n "$dev" ] || exit 1
+[ "$(cat /sys/class/net/@@NIC@@/address)" = @@COLON@@ ] || exit 1
+ip -4 route show default | grep -q 'via @@GW@@ dev @@NIC@@' || exit 1
+if ip -4 route show | grep '^@@NETRE@@ ' | grep -v "dev $dev "; then echo 'Conflicting subnet'; exit 1; fi
+if systemctl is-active --quiet NetworkManager; then nmcli device set "$dev" managed no; fi
+if systemctl is-active --quiet systemd-networkd; then
+  mkdir -p /run/systemd/network
+  printf '[Match]\nMACAddress=@@TESTCOLON@@\n[Link]\nUnmanaged=yes\n' > /run/systemd/network/00-vmnettest.network
+  networkctl reload
+fi
+ip link set "$dev" up
+ip addr replace @@NAT@@/24 dev "$dev"
+ip -br addr show "$dev"
+GUEST
+)
+payload=$(printf '%s\n' "$guest" | base64 -w0)
+ssh -t "$target" "sudo bash -c 'echo $payload | base64 -d | bash -e'"
+VBoxManage controlvm "$vm" setlinkstate2 on
+trap 'VBoxManage controlvm "$vm" setlinkstate2 off' ERR
+sleep 3
+ssh "$target" 'ip -4 route; test "$(ip -4 route show default | wc -l)" -eq 1 && ip -4 route show default | grep -q "via @@GW@@ dev @@NIC@@" && ip -4 addr | grep -q "@@NAT@@/24"'
+trap - ERR
+echo 'Run 003-compare.sh. Repeat 002-enable-test.sh after a reboot if the test adapter is still installed.'

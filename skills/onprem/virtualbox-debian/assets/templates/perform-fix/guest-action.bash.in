@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C SYSTEMD_PAGER=cat SYSTEMD_COLORS=0
+fail(){ echo "Stopped: $*" >&2; exit 1; }
+[[ $(hostname -s) == @@HOST@@ ]] || fail 'Unexpected hostname'
+[[ $(cat /sys/class/net/@@NIC@@/address) == @@COLON@@ ]] || fail 'Unexpected primary MAC'
+ip -o -4 addr show @@NIC@@ | grep -Fq ' @@IP@@/@@PREFIX@@ ' || fail 'Unexpected guest address'
+[[ $EUID == 0 ]] || fail 'Guest sudo required'
+unit=webmin.service
+[[ $(systemctl show -p LoadState --value "$unit") == loaded ]] || fail 'Webmin unit unavailable'
+dir=/etc/systemd/system/webmin.service.d
+file=$dir/95-fixing-vm-weight.conf
+content(){ printf '%s\n' '# Managed by fixing-vm/perform-fix' '[Service]' 'CPUWeight=25'; }
+status_report(){
+  systemctl show "$unit" -p ActiveState -p SubState -p MainPID -p CPUWeight -p TasksCurrent
+  ss -lnt 'sport = :10000'
+}
+sample(){
+  echo "--- $1 ---"
+  date -Is
+  status_report
+  python3 - <<'PY'
+import time,socket
+def stats():
+    values=list(map(int,open('/proc/stat').readline().split()[1:9]))
+    pressure=int(open('/proc/pressure/cpu').readline().split('total=')[1])
+    return values,pressure,time.monotonic()
+a,p,t=stats()
+for i in range(2):
+    try:
+        start=time.monotonic()
+        with socket.create_connection(('@@LOOP@@',22),timeout=6) as s:
+            s.settimeout(6)
+            data=s.recv(128)
+            print('SSH first bytes %.3fs'%(time.monotonic()-start), 'SSH greeting' if data.startswith(b'SSH-') else 'check greeting')
+    except OSError as e: print('SSH probe:',e)
+    time.sleep(4)
+b,q,u=stats()
+d=[y-x for x,y in zip(a,b)]
+total=max(1,sum(d))
+print('Sample %.1fs | idle %.1f%% | kernel %.1f%% | IO wait %.1f%% | CPU pressure %.1f%%'%(u-t,100*d[3]/total,100*(d[2]+d[5]+d[6])/total,100*d[4]/total,(q-p)/max(1,u-t)/10000))
+PY
+}
+date -Is
+echo "Verified guest $(hostname -s)"
+case "$1" in
+1) sample 'Current performance' ;;
+2)
+  systemctl is-active --quiet "$unit" || fail 'Webmin already inactive. Use option 5 only if it should be running.'
+  sample 'Before'
+  if [[ ! -t 2 ]]; then fail 'Interactive SSH terminal required'; fi
+  printf 'Ready to interrupt Webmin now? Type STOP to continue: ' >/dev/tty
+  read -r ok </dev/tty
+  [[ $ok == STOP ]] || fail 'Cancelled before stopping Webmin'
+  systemctl is-active --quiet "$unit" || fail 'Webmin state changed'
+  timer=fixing-vm-recover-$$
+  systemd-run --unit="$timer" --on-active=180s --timer-property=AccuracySec=1s /usr/bin/systemctl start "$unit"
+  systemctl is-active --quiet "$timer.timer" || fail 'Recovery timer unavailable'
+  restore(){
+    echo 'Starting Webmin and checking the listener.'
+    systemctl start "$unit" || return 1
+    for i in {1..30}; do
+      if systemctl is-active --quiet "$unit" && [[ -n $(ss -H -lnt 'sport = :10000') ]]; then
+        if systemctl is-active --quiet "$timer.timer"; then
+          systemctl stop "$timer.timer" || echo 'Timer cleanup could not be confirmed.'
+        else
+          echo 'Recovery timer is no longer active. Check the journal with option 6.'
+        fi
+        echo 'Webmin active and TCP port 10000 listening.'
+        return 0
+      fi
+      sleep 1
+    done
+    echo 'Listener not confirmed. Check guest console and option 5.' >&2
+    return 1
+  }
+  trap 'restore || echo "Recovery not confirmed. Check guest console." >&2' EXIT
+  trap 'exit 130' HUP TERM INT
+  date -Is
+  started=$SECONDS
+  systemctl stop --no-block "$unit"
+  previous=unknown
+  while true; do
+    state=$(systemctl show -p ActiveState --value "$unit")
+    if [[ $state != "$previous" ]]; then
+      echo "Webmin state $state after $((SECONDS-started)) seconds"
+      previous=$state
+    fi
+    if (( SECONDS-started >= 45 )); then fail 'Stop verification exceeded 45 seconds. Use option 6.'; fi
+    [[ $state == inactive ]] && break
+    [[ $state != failed ]] || fail 'Webmin exited with a failure status during stop. Restoring now without waiting for inactive.'
+    sleep 1
+  done
+  sleep 3
+  systemctl is-active --quiet "$timer.timer" || fail 'Recovery timer no longer armed'
+  sample 'Webmin stopped'
+  [[ $(systemctl show -p ActiveState --value "$unit") == inactive ]] || fail 'Sample interrupted by service activation'
+  restore || fail 'Unable to confirm recovery'
+  trap - EXIT HUP TERM INT
+  sleep 8
+  sample 'After restart'
+  echo 'Compare idle CPU, pressure and SSH seconds across the three samples. If still slow while stopped, skip option 3.'
+  ;;
+3)
+  systemctl is-active --quiet "$unit" || fail 'Webmin must be running'
+  [[ -f /sys/fs/cgroup/cgroup.controllers ]] || fail 'Requires cgroup v2'
+  group=$(systemctl show -p ControlGroup --value "$unit")
+  weight=/sys/fs/cgroup$group/cpu.weight
+  [[ -n $group && -r $weight && $(cat "$weight") == 100 ]] || fail 'CPU controller unavailable or weight already customized'
+  [[ ! -e $file && ! -L $file ]] || fail 'Drop-in already exists'
+  mkdir -p "$dir"
+  (set -C; content >"$file")
+  if systemctl daemon-reload && [[ $(cat "$weight") == 25 ]]; then
+    echo 'Verified live Webmin CPU weight 25. Option 4 restores previous settings.'
+  else
+    echo 'Live adjustment not confirmed. Reverting our drop-in.'
+    cmp -s "$file" <(content) && rm -- "$file"
+    systemctl daemon-reload
+    fail 'CPU weight change could not be verified'
+  fi
+  status_report ;;
+4)
+  [[ -f $file && ! -L $file ]] && cmp -s "$file" <(content) || fail 'No matching managed file. Nothing removed.'
+  rm -- "$file"
+  systemctl daemon-reload
+  status_report
+  group=$(systemctl show -p ControlGroup --value "$unit")
+  if [[ -n $group && -r /sys/fs/cgroup$group/cpu.weight ]]; then
+    echo "Live CPU weight after undo: $(cat "/sys/fs/cgroup$group/cpu.weight")"
+  fi ;;
+5) systemctl start "$unit"; sleep 3; status_report; systemctl is-active --quiet "$unit" && [[ -n $(ss -H -lnt 'sport = :10000') ]] || fail 'Check Webmin status in the guest console' ;;
+6)
+  echo 'Recent Webmin and recovery events on this boot (guest local time)'
+  journalctl -b -u webmin.service -u 'fixing-vm-recover-*.service' -u 'fixing-vm-recover-*.timer' --no-pager -n 70 -o short-iso | grep -Eo '^[^ ]+ .*systemd\[1\]: (Starting|Started|Stopped|Stopping|Failed|webmin.service: (Failed|Consumed|Main process exited))' || true
+  systemctl show "$unit" -p ActiveEnterTimestamp -p InactiveEnterTimestamp -p TimeoutStopUSec -p Result -p NRestarts
+  sample 'Current performance, no restart'
+  ;;
+*) fail 'Unknown selection'  ;;
+esac

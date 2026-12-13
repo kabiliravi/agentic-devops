@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record cpu
+date -Is
+echo 'Leave Webmin tabs closed. Sampling guest CPU without requesting any Webmin pages.'
+ssh -T -o ConnectTimeout=120 "$target" python3 -u - <<'PY'
+import os,time,collections
+def snap():
+    procs={}
+    for p in os.listdir('/proc'):
+        if not p.isdigit(): continue
+        try:
+            line=open('/proc/'+p+'/stat').read()
+            name,tail=line.rsplit(')',1)
+            fields=tail.split()
+            procs[(p,fields[19])]=(int(fields[11])+int(fields[12]),name.split('(',1)[1],fields[1],fields[0])
+        except (OSError,IndexError,ValueError): pass
+    return procs
+a=snap()
+start=time.monotonic()
+for _ in range(3):
+    time.sleep(6)
+    b=snap()
+    end=time.monotonic()
+    print(time.ctime(),os.getloadavg(),open('/proc/pressure/cpu').readline().strip())
+    print('PID PPID state CPU% (100 = one vCPU) process')
+    rows=[]
+    for k,(ticks,name,parent,state) in b.items():
+        diff=ticks-a.get(k,(0,))[0]
+        if diff>0: rows.append((100*diff/os.sysconf('SC_CLK_TCK')/(end-start),k[0],parent,state,name))
+    for cpu,p,parent,state,name in sorted(rows,reverse=True)[:20]:
+        print(p,parent,state,round(cpu,1),repr(name))
+    print('Frequent process names',collections.Counter(v[1] for v in b.values()).most_common(12))
+    a,start=b,end
+PY

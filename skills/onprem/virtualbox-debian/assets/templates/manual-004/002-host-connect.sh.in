@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+
+target=@@TARGET@@
+[[ $target == "@@TARGET@@" ]] || exit 2
+ssh -t "$target" 'cd "$HOME/fixing-vm/manual-004" || exit 1
+hostname
+echo "Inside the VM run ./003-vm-run.sh then source ./004-vm-return.sh"
+exec bash --norc -i'
+echo 'Back on the host. After a successful VM test choose workflow 11'

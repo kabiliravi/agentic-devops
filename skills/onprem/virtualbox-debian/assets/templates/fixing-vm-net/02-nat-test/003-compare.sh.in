@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+bash individual-checks/006-https.sh
+bash individual-checks/005-timing.sh

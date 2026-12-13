@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+target=@@TARGET@@
+
+[[ $target == "@@TARGET@@" ]] || exit 2
+mkdir -p results
+tmp=$(mktemp results/guest-$(date +%Y%m%d-%H%M%S)-XXXXXX)
+trap 'rm -f -- "$tmp"' EXIT
+ssh -T "$target" 'bash -s' > "$tmp" <<'REMOTE'
+set -eu
+best=
+for file in "$HOME/fixing-vm/manual-004/guest-results.log" "$HOME/guest-results.log" ; do
+  if [[ -f $file && -r $file && ( -z $best || $file -nt $best ) ]] && grep -qx "Guest checks complete" "$file"; then best=$file; fi
+done
+[[ -n $best ]] || { echo "No readable completed guest log found." >&2; exit 1; }
+echo "Fetching $best" >&2
+cat "$best"
+REMOTE
+grep -qx 'Guest checks complete' "$tmp"
+mv "$tmp" "$tmp.log"
+echo "Saved $(realpath "$tmp.log")"

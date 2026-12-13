@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record preflight
+date -Is
+ip -br addr
+ip route get @@IP@@
+ps -C VirtualBoxVM -C VBoxHeadless -o user,pid,etime,pcpu,comm || true
+VBoxManage list runningvms
+info
+grep -E '^(VMState|nic[12]|nictype[12]|bridgeadapter1|macaddress[12]|Forwarding)' <<<"$data"
+ss -lntp '( sport = :11000 or sport = :10000 )'
+ssh "$target" 'hostname; ip -br link; ip -4 route; ip -4 addr show @@NIC@@; cat /sys/class/net/@@NIC@@/address; command -v curl; /usr/sbin/modinfo -F filename virtio_net || true'
+ip neigh show @@IP@@
+echo 'Verify the guest MAC is @@COLON@@. If VMState disagrees with SSH, resolve the VirtualBox session before changing settings.'

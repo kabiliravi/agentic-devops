@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+offline intel
+grep -Fxq 'nictype1="virtio"' <<<"$data" || die 'Primary NIC is not VirtIO.'
+confirm RESTORE
+VBoxManage modifyvm "$vm" --nic-type1=82540EM
+info
+echo 'Original Intel adapter type restored. Start normally.'

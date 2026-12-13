@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+runner=(bash)
+if (( EUID != 0 )); then
+  if command -v sudo >/dev/null && sudo -v; then
+    runner=(sudo bash)
+  else
+    echo 'Running with limited log access because sudo is unavailable.'
+  fi
+fi
+log=$(mktemp guest-results.XXXXXXXX)
+echo 'Refresh the slow Webmin page now while diagnostics run.'
+"${runner[@]}" ./004-guest-diagnostics.sh 2>&1 | tee "$log"
+grep -qx 'Guest checks complete' "$log"
+mv -f "$log" guest-results.log
+echo 'Run source ./004-vm-return.sh to return to the host.'

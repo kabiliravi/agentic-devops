@@ -36,6 +36,10 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [secrets-management](skills/security/secrets-management/SKILL.md) | security | Manage Vault, SOPS, and cloud secret stores without exposing values. |
 | [infra-security-scanning](skills/security/infra-security-scanning/SKILL.md) | security | Triage infrastructure and image findings with Trivy, Checkov, and tfsec. |
 
+## Medium articles
+
+- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox diagnostics and autostart skills.
+
 ## Use with coding agents
 
 Choose a skill's **leaf folder**, not its category folder. Native discovery paths

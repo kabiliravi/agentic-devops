@@ -22,7 +22,22 @@ In the root shell, run the following command from the repository root.
 4. Confirm application performance from your normal client. Decline acceptance if unsure. Use `v` later to repeat verification. Only accept a script-managed trial with `KEEP` after testing. Select automatic startup only if you want it. Systemd runs the VM under the selected UID. The default skips installation.
 5. On separate runs use `s` for shutdown, `n` for a VirtIO trial, `r` for rollback of a script-managed change or `d` to disable future boot. Manual edits have no automatic rollback record. Keep the original backup. An aborted trial may leave the guest off.
 
+If the state is `aborted`, the launcher offers a separate recovery prompt before the ordinary menu. Confirm the selected owner, saved CPU count, console access and a usable disk backup. Type `RECOVER` to check for active processes, a busy disk or conflicting service, save a private XML copy, and request a single headless start. The guest may replay filesystem journals. This path never discards saved state, changes adapters or enables boot services. If startup fails, inspect the latest VirtualBox log before retrying. Once healthy, use `v` to finish verification.
+
 This workflow assumes the standard per-user VirtualBox registry and a file-backed VM. It requires runuser and fuser on the host. Close stale GUI sessions before making changes. Never run the same UUID from two accounts. An owner, file, device, disk-use or state conflict stops the operation. No registration, permissions, kernel modules or IP addresses are changed automatically. Use this launcher consistently for non-root guests. Reports are kept in the administrator's state directory.
+
+## Protect a VM disk without stopping the guest
+
+Run `./scripts/002-auto.sh` from a host administrator terminal. Select the account that owns the VM and confirm the UUID. Choose `p` to see a preview. Press Enter for an audit only. After confirming a usable backup and checking that no other accounts need access, choose one of these actions.
+
+| Confirmation | Effect |
+| --- | --- |
+| `DISK` | Set the attached private VDI files to 0600. Only the owner and privileged processes retain normal access. |
+| `PRIVATE` | Also set the VM's dedicated directory to 0700. Other users may lose access to all files below it. |
+
+The [permissions helper](scripts/permissions.py) only changes modes. It does not recursively modify files, edit ACLs, change ownership or stop the VM. It checks for ordinary local VDI attachments in the configuration directory and rejects mismatches, symlinks, hard links and extended ACLs. Access through existing open handles can continue. Keep shared disks and backup workflows outside this operation.
+
+The tool records the old modes under the VM's private state directory and verifies the result. Repeat `p` to inspect the modes. To undo a change, run the same launcher and select `u`. Review the previous modes carefully before typing `RESTORE`. This may restore public disk access. The tool refuses rollback if file identity or permissions have changed.
 
 ## Run from the terminal
 

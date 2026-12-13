@@ -53,7 +53,7 @@ def name(uid):
     return "vbox-debian-" + uid
 
 
-def check_state(uid, expected=None):
+def check_state(uid, expected=None, *, allow_aborted=False):
     name(uid)
     raw = command(VBOX, "showvminfo", uid, "--machinereadable")
     data = {}
@@ -66,7 +66,7 @@ def check_state(uid, expected=None):
     if expected:
         require(str(cfg) == expected, "VM settings moved. Review the boot service.")
     state = data["VMState"]
-    require(state in ("running", "poweroff"), "Unexpected state "+state+". Inspect the console.")
+    require(state in ("running", "poweroff") or (allow_aborted and state=="aborted"), "Unexpected state "+state+". Inspect the console.")
     running = uid in command(VBOX, "list", "runningvms").lower()
     require(running == (state == "running"), "VirtualBox state mismatch. Check the VM owner/session.")
     if not running:
@@ -76,7 +76,7 @@ def check_state(uid, expected=None):
                     continue
                 args = (p/"cmdline").read_bytes().decode(errors="replace").split("\0")
                 require(uid not in " ".join(args).lower() and data["name"] not in args,
-                        "Active VM process despite poweroff. Resolve the session before proceeding.")
+                        "Active VM process despite offline state. Resolve the session before proceeding.")
             except PermissionError:
                 raise ValueError("Cannot verify other VM processes. Inspect the host before starting.")
             except (FileNotFoundError, ProcessLookupError):
@@ -84,8 +84,10 @@ def check_state(uid, expected=None):
     return data
 
 
-def operate(uid, action, cfg):
-    data = check_state(uid, cfg)
+def operate(uid, action, cfg, *, recovery=False):
+    data = check_state(uid, cfg, allow_aborted=recovery)
+    if recovery:
+        require(action=="start" and data["VMState"]=="aborted", "State changed before recovery. Recheck VM.")
     want = {"start":"running","stop":"poweroff"}[action]
     if data["VMState"] == want:
         print("Already", want)
@@ -98,6 +100,8 @@ def operate(uid, action, cfg):
     while time.monotonic() < deadline:
         time.sleep(2)
         raw = command(VBOX, "showvminfo", uid, "--machinereadable")
+        if action=="start" and 'VMState="aborted"' in raw.splitlines():
+            raise ValueError("Startup returned to aborted. Inspect the newest VBox.log before retrying.")
         if 'VMState="'+want+'"' in raw.splitlines():
             try:
                 if check_state(uid, cfg)["VMState"] == want:

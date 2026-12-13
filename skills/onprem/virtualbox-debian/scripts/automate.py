@@ -48,7 +48,7 @@ def check_config(uid, cfg, account):
     print("Saved vCPUs",saved["cpus"],"previous XML",prior(cfg,uid) or "unknown")
     require(st.st_uid == account.pw_uid, "Config owner differs. No ownership changes made. Verify which account last saved it.")
     require(Path("/dev/vboxdrv").is_char_device(), "No host VirtualBox device. Run in the host terminal.")
-    data = ctl.check_state(uid, str(cfg))
+    data = ctl.check_state(uid, str(cfg), allow_aborted=True)
     require(saved["cpus"] == data["cpus"], "Saved and live CPU counts disagree. Close stale GUI sessions.")
     for slot in v.slots(saved):
         for field in ("macaddress","bridgeadapter","nictype","nic"):
@@ -102,12 +102,46 @@ def transition(uid, cfg, account, action):
     return data
 
 
+def recover(uid, cfg, account, folder, data):
+    print("VirtualBox reports aborted. No settings will be changed. A boot can trigger guest filesystem recovery.")
+    print("A configuration backup does not protect disk contents. Confirm a usable backup and console access.")
+    if input("Type RECOVER for one headless start under the selected owner or Enter to cancel: ") != "RECOVER":
+        return
+    require(not service_check(uid,account),"Managed unit exists. Inspect its state and journal first.")
+    current=check_config(uid,cfg,account)
+    require(current["VMState"]=="aborted" and current["cpus"]==data["cpus"]
+            and v.identity(current)==v.identity(data), "Settings changed. Recheck the VM.")
+    disk_check(cfg,account)
+    with cfg.open("rb") as src:
+        st=os.fstat(src.fileno())
+        require(st.st_uid==account.pw_uid and st.st_size<16*1024*1024,"Check configuration ownership or size.")
+        dest=folder/(str(time.time_ns())+".pre-recovery.vbox.backup")
+        with dest.open("xb") as out:
+            out.write(src.read())
+    print("Private XML backup",dest)
+    ctl.operate(uid,"start",str(cfg),recovery=True)
+    booted=check_config(uid,cfg,account)
+    require(booted["VMState"]=="running" and booted["cpus"]==data["cpus"]
+            and v.identity(booted)==v.identity(data),"Verify post-start state and settings from the console.")
+    v.report(booted,15)
+    if input("Guest booted? Compare SSH and process timing now? [Y/n] ").lower() in ("","y","yes"):
+        v.compare(booted)
+    print("Recovery complete. Check application access. Use v later for verification and optional startup setup.")
+
+
 def workflow(uid,cfg,account,folder):
     data=check_config(uid,cfg,account)
     unit=service_check(uid,account)
+    if data["VMState"]=="aborted":
+        return recover(uid,cfg,account,folder,data)
     print("Enter = audit only | t = verify CPU and start | n = VirtIO trial | r = undo trial")
     print("s = ACPI shutdown | v = verify running guest and finish | d = disable future boot")
+    print("p = audit and secure VDI permissions | u = undo permission change")
     choice=input("Action: ").strip().lower()
+    if choice in ("p","u"):
+        from permissions import permissions
+        permissions(uid,cfg,account,folder,data,undo=choice=="u")
+        return
     if not choice:
         return
     if choice=="d":

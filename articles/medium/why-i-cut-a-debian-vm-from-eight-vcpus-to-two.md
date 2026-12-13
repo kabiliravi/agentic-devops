@@ -100,7 +100,7 @@ I found two operational issues worth fixing while I was there.
 
 First, other local users could write to the virtual disk. After checking ownership, I restricted the private VDI to mode `0600` and its dedicated directory to `0700`. On a shared server, check which backup or monitoring accounts need access before doing this. A configuration backup won’t recover a damaged virtual disk.
 
-Second, I wanted the VM to come up without a desktop login. I enabled a per-VM systemd service to start it headless under the selected owner and request a graceful ACPI shutdown when the host stops. I verified the installed unit and boot link. A full host reboot test was still pending when I recorded these results.
+Second, I wanted the VM to come up without a desktop login. I enabled a per-VM systemd service to start it headless under the selected owner and request a graceful ACPI shutdown when the host stops. I verified the installed unit and boot link. The real test would come when I rebooted the physical server.
 
 I turned the workflow into two reusable skills.
 
@@ -115,5 +115,31 @@ cd skills/onprem/virtualbox-debian
 ```
 
 I select action `1` for the host sample, then run the launcher again and select `2` for the SSH and process comparisons. The scripts prompt for the target details.
+
+## How I picked up my Codex session after rebooting the physical server
+
+I was running Codex CLI on the same machine I needed to reboot. When I logged back in, I wanted to know whether the VM had started on its own.
+
+**Before rebooting**, I saved a short handoff in a private file outside the repository. I included the session ID, the last confirmed result and the next check. Here’s a shortened example.
+
+> The guest shut down cleanly, the disks were released and the boot service was enabled. After reboot, check the current boot journal and the VM owner’s running list. Don’t start the VM manually. That would spoil the autostart test.
+
+**After rebooting**, reconnect over SSH with the same Linux account you used for Codex. Return to the directory where you started the session. If you set a custom `CODEX_HOME`, use the same location again. Then open the [Codex CLI](https://developers.openai.com/codex/cli/features/) session picker.
+
+```bash
+codex resume
+```
+
+Choose the conversation you were working in. If it’s missing, try `codex resume --all` to include other directories. If you know it was your latest session, `codex resume --last` skips the picker. With a saved ID, you can go straight to the conversation by replacing `SESSION_ID` in this example.
+
+```bash
+codex resume SESSION_ID
+```
+
+Resuming brings back the conversation. The server’s state can change while you’re away. Here’s the first prompt I’d use in the resumed session, or in a fresh one with the private handoff if the original session is unavailable.
+
+> Use read-only checks. Confirm when the host booted, inspect the VM service journal for this boot and check whether the guest is running under its owner. Tell me what happened before making any changes.
+
+In my case, the pre-reboot check had passed. After reboot, the journal showed that VirtualBox had tried to start the guest and failed with `VERR_VMX_IN_VMX_ROOT_MODE`. KVM was loaded with `enable_virt_at_load` set to `Y`. That gave me a specific lead to investigate before touching the guest again.
 
 If I had to troubleshoot this again, I’d run the loopback check and the 30-process test before changing a single setting. Those two measurements saved me from redesigning the network to fix a delay I could reproduce entirely inside the guest.

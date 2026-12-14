@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 import automate as host
 import lifecycle as ctl
+import post_boot
 from lifecycle import require
 from vbox_repair import select
 
@@ -34,12 +35,49 @@ def vbox(*args):
     return ctl.command(ctl.VBOX, *map(str, args), timeout=3600)
 
 
+def cpu_limit():
+    return min(len(os.sched_getaffinity(0)), 32)
+
+
+def restart_check():
+    if not Path("/sys/module/kvm").exists():
+        return
+    flag = Path("/sys/module/kvm/parameters/enable_virt_at_load")
+    require(flag.is_file() and flag.read_text().strip() in ("N", "0"),
+            "KVM may reserve hardware virtualization. Review the host KVM menu before shutdown.")
+    users, _, incomplete = post_boot.processes()
+    require(not users and not incomplete, "Active or unverified KVM use. Review before shutdown.")
+
+
+def preflight(uid, cfg, account, data, plan):
+    running = data["VMState"] == "running"
+    if isinstance(plan, dict) and "cpus" in plan:
+        count = int(plan["cpus"])
+        limit = cpu_limit()
+        require(1 <= count <= limit, "Requested CPU count exceeds the available range")
+        require(count == 1 or data.get("ioapic") == "on", "Multiple CPUs require I/O APIC")
+        require(data.get("cpuhotplug", "off") == "off", "CPU hot-plug configuration needs review")
+        print(f"CPU check PASS | current {data['cpus']} | requested {count} | host limit {limit}")
+    unit = host.service_check(uid, account)
+    if unit:
+        state = ctl.command(ctl.CTL, "show", "-p", "ActiveState", "--value", unit.name)
+        require(state in ("active", "inactive", "failed") and (running or state != "active"),
+                "Boot service is transitioning or stale. Review the post-boot audit.")
+        require(ctl.paths(uid)[1].is_file(), "Boot service helper missing")
+    if running:
+        require(data.get("acpi") == "on", "ACPI disabled or unverified. Cannot request graceful shutdown.")
+        restart_check()
+    host.disk_check(cfg, account, running=running)
+    print("Resource preflight PASS. Backup and recovery access require operator confirmation.")
+
+
 def settings(data):
+    print("Choose a resource operation")
     action = choose(["vCPUs", "RAM (MiB)", "Network adapter model", "Network attachment",
                      "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
                      "Repair persistent mount", "Undo last CPU, RAM or network change"])
     if action == "vCPUs":
-        return {"cpus": str(number(action, 1, min(os.cpu_count() or 1, 32)))}
+        return {"cpus": str(number(action, 1, cpu_limit()))}
     if action == "RAM (MiB)":
         limit = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 1048576
         return {"memory": str(number(action, 128, limit - 1024))}
@@ -181,6 +219,7 @@ def main(base=Path("/root/.vbox-resources")):
     account = pwd.getpwnam(input("VirtualBox owner: ").strip())
     ctl.owner = account
     registry = host.registry(account)
+    print("Select the VM by its UUID and settings file")
     uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
     cfg = registry[uid]
     require(host.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration")
@@ -226,6 +265,8 @@ def main(base=Path("/root/.vbox-resources")):
             require(extra <= 0 or extra + 1024 <= free // 1024, "Insufficient available RAM")
         require(previous != plan, "Already configured")
         print("Change", previous, "to", plan)
+    if plan != "Repair":
+        preflight(uid, cfg, account, data, plan)
     print("Target", hostname, uid, cfg, "as", account.pw_name)
     if plan != "Repair":
         print("Graceful stop and restart." if running else "VM stays off.")
@@ -236,6 +277,8 @@ def main(base=Path("/root/.vbox-resources")):
     # Runtime counters may change during operator review.
     verify(fresh, {k: data[k] for k in data if k in ("VMState", "cpus", "memory", "hardwareuuid")
                    or k.startswith(("nic", "bridgeadapter", '"'))})
+    if plan != "Repair":
+        preflight(uid, cfg, account, fresh, plan)
     if plan == "Repair":
         guest(endpoint, "mount", vol)
         return
@@ -292,7 +335,9 @@ def main(base=Path("/root/.vbox-resources")):
                     host.transition(uid, cfg, account, "start")
             raise
     if running:
-        host.transition(uid, cfg, account, "start")
+        live = host.transition(uid, cfg, account, "start")
+        if not storage:
+            verify(live, plan)
         if storage and not removing:
             guest(endpoint, "mount", vol, wait=True)
     print("Verified", uid, plan)

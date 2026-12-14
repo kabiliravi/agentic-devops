@@ -192,6 +192,11 @@ def utility(key, role=None):
 
 
 def prerequisites(action):
+    if action == "resources":
+        print("Checking Debian host tools before selecting a VM...")
+        if os.geteuid() != 0:
+            print("Open a host administrator shell and run ./start.sh again.")
+            return False
     required = []
     if action in HOST and action != "restore":
         required.append("VBoxManage")

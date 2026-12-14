@@ -60,7 +60,7 @@ def check_config(uid, cfg, account):
     return data
 
 
-def disk_check(cfg, account):
+def disk_check(cfg, account, *, running=False):
     root = ET.parse(cfg).getroot()
     disks = {e.get("uuid"):e.get("location") for e in root.iterfind(".//{*}HardDisk")}
     attached = root.findall("{*}Machine/{*}Hardware//{*}AttachedDevice[@type='HardDisk']/{*}Image")
@@ -74,6 +74,8 @@ def disk_check(cfg, account):
             print("Warning: disk is writable by other users. Review host permissions separately.",disk)
         for path in (cfg,cfg.parent,disk):
             ctl.command(*ctl.owner_command(account,"/usr/bin/test","-w",str(path)))
+        if running:
+            continue  # A running VM normally holds its attached disks open.
         result=subprocess.run(["/usr/bin/fuser","-s",str(disk)],cwd="/",timeout=15)
         require(result.returncode==1, "Disk open or busy. No second launch allowed.")
 

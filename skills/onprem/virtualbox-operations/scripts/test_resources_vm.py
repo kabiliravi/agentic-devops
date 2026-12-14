@@ -107,6 +107,7 @@ class Resources(unittest.TestCase):
             mock(vm.os, "geteuid", return_value=0)
             mock(vm.ctl, "owner")
             mock(vm.host, "registry", return_value={self.uid: self.cfg})
+            mock(vm, "preflight")
             mock(vm.host, "service_check")
             mock(vm.host, "disk_check")
             transition = mock(vm.host, "transition")
@@ -135,3 +136,46 @@ class Resources(unittest.TestCase):
             self.assertIsNone(attach.call_args.args[-1])
             self.assertEqual(ssh.call_args.args[1], "remove")
             self.assertEqual([c.args[-1] for c in transition.call_args_list], ["stop", "start"]*2)
+
+    @patch.object(vm, "cpu_limit", return_value=8)
+    def test_cpu_preflight_blocks_bad_settings(self, limit):
+        for field, value in (("acpi", "off"), ("ioapic", "off"), ("cpuhotplug", "on")):
+            data = dict(VMState="running", cpus="2", acpi="on", ioapic="on")
+            data[field] = value
+            with patch.object(vm.host, "service_check", return_value=None), self.assertRaises(ValueError):
+                vm.preflight(self.uid, self.cfg, None, data, {"cpus": "4"})
+
+    def test_cpu_change_from_two_to_four(self):
+        from contextlib import ExitStack
+        import pwd
+        account = pwd.getpwuid(0)
+        online = dict(VMState="running", cpus="2", memory="4096", acpi="on", ioapic="on")
+        offline = dict(online, VMState="poweroff")
+        args = [vm.socket.gethostname(), account.pw_name, "1", "1", "4", "APPLY "+self.uid]
+        with ExitStack() as stack:
+            def mock(obj, key, **kwargs):
+                return stack.enter_context(patch.object(obj, key, **kwargs))
+            mock(vm.os, "geteuid", return_value=0)
+            mock(vm.ctl, "owner")
+            mock(vm.host, "registry", return_value={self.uid: self.cfg})
+            mock(vm.host, "service_check", return_value=None)
+            disks = mock(vm.host, "disk_check")
+            mock(vm, "cpu_limit", return_value=8)
+            kvm = mock(vm, "restart_check", side_effect=ValueError("KVM conflict"))
+            transition = mock(vm.host, "transition", side_effect=[offline, dict(online, cpus="4")])
+            check = mock(vm.host, "check_config", return_value=online)
+            mock(vm.ctl, "check_state", return_value=dict(offline, cpus="4"))
+            command = mock(vm, "vbox")
+            with patch("builtins.input", side_effect=args), self.assertRaisesRegex(ValueError, "KVM"):
+                vm.main(self.folder)
+            transition.assert_not_called()
+            command.assert_not_called()
+            kvm.side_effect = None
+            check.side_effect = [online, online, offline]
+            with patch("builtins.input", side_effect=args):
+                vm.main(self.folder)
+            self.assertEqual([c.args[-1] for c in transition.call_args_list], ["stop", "start"])
+            command.assert_called_once_with("modifyvm", self.uid, "--cpus", "4")
+            self.assertEqual(disks.call_count, 3)
+            undo = json.loads((self.folder/self.uid/"settings.undo").read_text())
+            self.assertEqual(undo["before"], {"cpus": "2"})

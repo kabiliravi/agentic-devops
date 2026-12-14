@@ -348,7 +348,18 @@ Exit status `0` means the requested checks found no issue in this snapshot. Stat
 
 ## Change VM resources
 
-Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. The direct shortcut is [009-resources.sh](scripts/009-resources.sh). Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
+Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
+
+### Increase a VM from two to four vCPUs
+
+1. Run `./start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.
+2. Choose **16 Debian change CPUs, RAM, network adapters or guest storage**. Use the label if numbering changes. The launcher checks required host tools. Use **T** for missing software if prompted.
+3. Confirm the hostname, enter the Linux account that owns the VM and select the correct UUID and settings path. Confirm the current CPU count is two.
+4. Choose **1 vCPUs** and enter **4**. Before approval the wizard checks the available CPU range, I/O APIC, CPU hot-plug, managed service state and disk access. For a running guest it checks ACPI and looks for KVM conflicts. Resolve any reported failure before retrying.
+5. Review **Resource preflight PASS**, backup, console access and downtime. Enter the displayed `APPLY <UUID>` only when ready. The wizard rechecks before shutdown, verifies released disks and saves the configuration before editing. A running VM is restarted and its VirtualBox settings are checked again.
+6. Verify application health. To reverse the latest change, return through `./start.sh` and the same resource menu, choose **9 Undo** and verify the proposed previous values before approval.
+
+### Available resource operations
 
 | Selection | Automated actions |
 | --- | --- |

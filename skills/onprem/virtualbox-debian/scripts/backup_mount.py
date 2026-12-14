@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 import lifecycle as ctl
+from backup_prompts import confirm
 
 require = ctl.require
 TARGET = Path("/mnt/vm-backups")
@@ -105,7 +106,7 @@ def clean(source):
 
 
 def detach(number, state):
-    if input("Type DETACH to unmount this backup disk, Enter to keep it mounted: ") != "DETACH":
+    if not confirm("Type DETACH to unmount this backup disk, Enter to keep it mounted: ", "DETACH"):
         return False
     require(mode(number) == state, "Mount changed.")
     ctl.command("/usr/bin/umount", str(TARGET), timeout=120)
@@ -130,8 +131,8 @@ def guide(cfg, select):
             print("Matching fstab entry already exists. It will remain unchanged.")
     if not mounts:
         clean(source)
-        require(input(f"Type INSPECT {name} to create the mount point and mount read-only: ")
-                == "INSPECT " + name, "Cancelled.")
+        require(confirm(f"Type INSPECT {name} to create the mount point and mount read-only: ",
+                        "INSPECT " + name), "Cancelled.")
         attach(identity(cfg, selected), number, False)
     state = mode(number)
     inspect(cfg)
@@ -141,7 +142,7 @@ def guide(cfg, select):
     if state == "ro":
         print("Enter keeps the inspection mount read-only. WRITE detaches it and mounts normally.")
         print("A writable mount may replay the journal. Close any files on this disk first.")
-        if input(f"Type WRITE {name} to allow writes on this disk: ") != "WRITE " + name:
+        if not confirm(f"Type WRITE {name} to allow writes on this disk: ", "WRITE " + name):
             print("Inspection complete. Disk remains read-only.")
             return None
         identity(cfg, mounted)

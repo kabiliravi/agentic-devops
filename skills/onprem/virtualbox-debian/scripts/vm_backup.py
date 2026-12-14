@@ -16,6 +16,7 @@ from pathlib import Path
 
 import automate as admin
 import backup_mount
+import backup_prompts as prompts
 import lifecycle as ctl
 import permissions
 from kvm_fix import package_check
@@ -209,11 +210,18 @@ def backup(create, guided=False):
     ctl.root_owner()
     host = socket.gethostname()
     print("Physical host", host)
-    require(input("Confirm host name: ").strip() == host, "Host mismatch.")
-    account = pwd.getpwnam(input("VM owner's Linux login: ").strip())
+    require(prompts.confirm(f"Confirm physical hostname (type {host}, Enter cancels): ", host), "Cancelled")
+    while True:
+        login = input("VM owner's Linux login (Enter cancels): ").strip()
+        require(login, "Cancelled")
+        try:
+            account = pwd.getpwnam(login)
+            break
+        except KeyError:
+            print("Unknown Linux account. Enter the host login of the registered VM owner.")
     ctl.owner = account
     entries = list(admin.registry(account).items())
-    uid, cfg = entries[admin.v.select([f"{u} {p}" for u, p in entries])]
+    uid, cfg = entries[prompts.choose("Select VM number", [f"{u} {p}" for u, p in entries])]
     require(admin.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration.")
     data = admin.check_config(uid, cfg, account)
     running = data["VMState"] == "running"
@@ -228,7 +236,7 @@ def backup(create, guided=False):
         if unit:
             print(ctl.command(ctl.CTL, "show", unit.name, "-p", "ActiveState", "-p", "Result",
                               "-p", "SubState", "-p", "UnitFileState"))
-        choice = backup_mount.guide(cfg, admin.v.select)
+        choice = backup_mount.guide(cfg, lambda items: prompts.choose("Select backup partition number", items))
         if choice is None:
             inventory(cfg, needed, account.pw_uid)
             return
@@ -237,15 +245,13 @@ def backup(create, guided=False):
     package_check()
     if guided:
         require(choice in choices, "Selected mount is ineligible. No shutdown.")
-        if input("Type BACKUP to continue to shutdown planning, Enter to finish: ") != "BACKUP":
+        if not prompts.confirm("Type BACKUP to continue to shutdown planning, Enter to finish: ", "BACKUP"):
             backup_mount.detach(choice[1], "rw")
             return
     else:
         if not create:
             return
-        index = int(input("Eligible destination number: "))
-        require(1 <= index <= len(choices), "Invalid destination.")
-        choice = choices[index - 1]
+        choice = choices[prompts.number("Eligible destination number", len(choices))]
     mount, dev, name = choice
     admin.service_check(uid, account)
     print("Full dedicated folder", cfg.parent, "to", mount, "on /dev/" + name)
@@ -254,7 +260,7 @@ def backup(create, guided=False):
         print("A failed copy may leave the VM off. Check the owner and service before recovery.")
         print("Guest downtime includes shutdown, copy, comparison and hashing. Restart is separate.")
     token = ("STOP AND BACK UP " if running else "BACK UP ") + uid
-    require(input("Confirm maintenance window and recovery access. Type " + token + ": ") == token,
+    require(prompts.confirm("Confirm maintenance window and recovery access. Type " + token + ": ", token),
             "Cancelled.")
     def offline():
         require(ctl.check_state(uid, str(cfg))["VMState"] == "poweroff", "VM is no longer off.")
@@ -283,11 +289,11 @@ def backup(create, guided=False):
         print("Backup folder", completed)
     finally:
         os.close(fd)
-    if running and input("Type START to restore guest service now, Enter to leave it off: ") == "START":
+    if running and prompts.confirm("Type START to restore guest service now, Enter to leave it off: ", "START"):
         admin.transition(uid, cfg, account, "start")
     else:
         print("Guest left powered off.")
-    if guided and input("Type VERIFY to recheck SHA-256 now: ") == "VERIFY":
+    if guided and prompts.confirm("Type VERIFY to recheck SHA-256 now: ", "VERIFY"):
         verify(completed)
     if guided:
         backup_mount.detach(dev, "rw")
@@ -299,8 +305,9 @@ def main():
     parser.add_argument("folder", nargs="?", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
+    prompts.enable_editing()
     if args.action == "guide":
-        if input("Type TEST to run the local test suite first, Enter to skip: ") == "TEST":
+        if prompts.confirm("Type TEST to run the local test suite first, Enter to skip: ", "TEST"):
             result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", "discover",
                                      "-s", str(Path(__file__).parent)], stdout=subprocess.DEVNULL,
                                     stderr=subprocess.PIPE, text=True)

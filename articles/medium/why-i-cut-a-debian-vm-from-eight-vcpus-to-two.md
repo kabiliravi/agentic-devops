@@ -205,13 +205,21 @@ VirtualBox-Backups/
 
 A folder ending in `.partial` is unfinished. After the archive matches the source, the helper records its checksum and finalizes the timestamped folder. The guide also offers to restart the guest and recheck the checksum. I can later run `./scripts/006-vm-backup.sh verify "$backup"` with the completed directory in `backup`. The real recovery test is to restore a copy on an isolated host, disconnect its network adapters and check the data and applications. I also need a way to reach the physical console if Debian fails to boot.
 
+## The first production backup
+
+The guide estimated 11.71 GiB including the reserve. I selected the separate disk, confirmed the shutdown and waited for VirtualBox to report the guest powered off. The archive matched the source. Then I mistyped `START` over SSH from my Mac. The Delete key echoed `^?` and the arrow keys left escape sequences on the line. Control-U cleared the input, and I could finally type `START`.
+
+The owner’s running list confirmed the original VM had started again. I ran `VERIFY` to read the archive a second time. Its SHA-256 matched, and I detached the backup disk. I’ve since added line editing and retries to the guide so a mistyped restart confirmation gives me another chance.
+
+That run answered two questions. The archive matched the powered-off source, and I could read it back after restarting the guest. I still need to boot an isolated copy and check the applications and data.
+
 ## What remains to prove
 
 I ran `./scripts/005-kvm-fix.sh preview`. The running kernel supported the option, and its early boot image contained the KVM module. The preview found no existing override. I stopped there.
 
 Once recovery is tested, the planned `apply` step checks for package activity, saves the current initramfs, creates the module configuration and refreshes the image for the running kernel. The `verify` step checks the files on disk. A separate `rollback` action removes the unchanged managed setting and rebuilds the image. None of those operations reboots the host.
 
-For the next approved reboot, I’ll use `003-pre-reboot.sh` to shut the guest down cleanly and check the startup unit. After the host returns, I’ll run `005-kvm-fix.sh post-boot` and `004-post-boot.sh` before trying any manual start. I’ll check SSH, Webmin and the applications from the usual client. So far I’ve verified a manual service start and a sample archive restore. The production backup, persistent change and unattended boot test are still ahead.
+For the next approved reboot, I’ll use `003-pre-reboot.sh` to shut the guest down cleanly and check the startup unit. After the host returns, I’ll run `005-kvm-fix.sh post-boot` and `004-post-boot.sh` before trying any manual start. I’ll check SSH, Webmin and the applications from the usual client. The production restore rehearsal, persistent change and unattended boot test are still ahead.
 
 ## The two checks I’d keep
 

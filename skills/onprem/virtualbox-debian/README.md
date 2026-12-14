@@ -131,6 +131,8 @@ From the skill directory on the physical host, start one interactive session.
 ./scripts/006-vm-backup.sh guide
 ```
 
+On Debian with GNU Readline, use Backspace, Delete and arrow keys to edit the current line. Control-U clears back to the start of the line. Invalid numbers and mistyped confirmation phrases prompt again. Pressing Enter on an empty restart prompt leaves the guest off.
+
 1. Type `TEST` to run the local suite and show its summary, or press Enter to skip it. Confirm the physical hostname, enter the registered Linux owner and select the VM by number. Check the live VM settings, service state if managed, storage requirement and disk inventory.
 2. Select an existing ext4 partition by number. Check the displayed device and filesystem UUID. The guide excludes the system, boot and VM disks. It accepts unmounted partitions or a single mount at `/mnt/vm-backups`. It requires e2fsprogs and GNU coreutils in addition to the tools below.
 3. For an unmounted partition, type the displayed `INSPECT <device>` phrase to create the empty mount point if needed and mount by UUID with `ro,noload,nodev,nosuid,noexec`. An existing inspection mount skips this prompt. The guide checks device identity, filesystem root and flags, including the `norecovery` spelling of `noload`. It reports filesystem usage, hidden entries, top-level directory sizes and the source VM directory size. Keep filenames private.
@@ -172,7 +174,7 @@ read -r -p 'Completed backup directory: ' backup
 ./scripts/006-vm-backup.sh verify "$backup"
 ```
 
-See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-isolation). Checksums detect changes to the archive. A successful isolated restore and working console access must be confirmed separately. Archive tests use real GNU tar on temporary files. Production shutdown and restart integration still requires a maintenance test.
+See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-isolation). Checksums detect changes to the archive. A successful isolated restore and working console access must be confirmed separately. Archive tests use real GNU tar on temporary files. A Debian host run completed graceful shutdown, archive comparison, guest restart, checksum verification and disk detach. Verify restoration independently for each deployment.
 
 ## Before rebooting a Debian host
 

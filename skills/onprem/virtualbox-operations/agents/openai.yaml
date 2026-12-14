@@ -1,0 +1,4 @@
+interface:
+  display_name: "VirtualBox Operations"
+  short_description: "Guide headless VM operations and service diagnostics"
+  default_prompt: "Use $virtualbox-operations to open the platform menu, guide dependency setup and resume diagnostics, backup or recovery. Ask before every change."

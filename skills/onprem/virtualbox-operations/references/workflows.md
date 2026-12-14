@@ -32,6 +32,8 @@ Use the [interactive inspection guide](../README.md#run-the-guided-inspection-an
 
 ## Restore a cold backup in isolation
 
+For the guided path, use [the rehearsal menu](../README.md#rehearse-a-restore-without-starting-a-vm) through option 9, transfer private copies of the recovered disks and the checklist to the separate test host, compare hashes, then continue at step 3. For manual extraction start here.
+
 1. Recheck the [completed archive](../README.md#create-and-verify-a-backup) and retain the original. Copy the archive and checksum over a private channel to a separate test host with compatible VirtualBox and enough space. Give the test account private access to that copy. Avoid registering duplicate UUIDs on the production host.
 2. On the isolated host, as an unprivileged test account, enter the trusted archive directory. Extract to a new private directory. These illustrative commands stop on error.
 
@@ -46,6 +48,6 @@ Use the [interactive inspection guide](../README.md#run-the-guided-inspection-an
    )
    ```
 
-3. Inspect the restored settings before registration. Check absolute media paths, firmware state, keys and shared folders. Ensure production storage is inaccessible. Register the restored settings on the isolated host only. Disconnect all adapters before booting to avoid duplicate addresses and production jobs. Check filesystem health, data freshness and applications through the test console.
+3. Inspect the restored settings before registration. Check absolute media paths, firmware state, keys and shared folders. Ensure production storage is inaccessible. Create a fresh test VM on the isolated host with matching firmware and controllers. Attach only the copied disks. Disable shared folders, USB passthrough and all adapters before booting to avoid duplicate addresses and production jobs. Check filesystem health, data freshness and applications through the test console.
 4. Record the tested timestamp and result privately. A copy on a second disk does not ensure host console access. Verify a local console or sign in to an independent remote management console and confirm it displays this server. SSH through the operating system cannot recover a failed boot.
 5. For real recovery get separate downtime approval. Preserve the current VM, stop the guest and verify disk release before any replacement. Review the intended owner, paths and permissions. Never extract over the live VM or automatically start the restored copy. Keep the original until the restored guest and external dependencies are verified.

@@ -1,0 +1,324 @@
+"""Role-aware VirtualBox terminal launcher. No state file can authorize a change."""
+import argparse
+import json
+import os
+import platform
+import socket
+import subprocess
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import application_health as health
+import backup_prompts as prompt
+import diagnosis
+import repository
+import setup_tools
+import portable_vm as vm
+from checkpoint import State
+
+HERE = Path(__file__).resolve().parent
+ROLES = {"host": "Physical host / VirtualBox owner", "guest": "Inside the guest VM",
+         "client": "Trusted client / workstation"}
+DEBIAN = {
+    "audit": ("Debian post-boot and KVM audit", "004-post-boot.sh"),
+    "legacy": ("Debian owner-aware CPU, NIC, storage and service workflow", "002-auto.sh"),
+    "performance": ("Debian owner diagnostics and network trials", "001-start.sh"),
+    "cold": ("Debian guided disk inspection and backup", "006-vm-backup.sh", "guide"),
+    "recovery": ("Debian restore rehearsal menu", "007-vm-restore.sh"),
+    "kvm": ("Debian KVM preview, apply, verification or rollback", "005-kvm-fix.sh"),
+    "shutdown": ("Debian pre-reboot readiness and graceful stop", "003-pre-reboot.sh"),
+}
+HOST = {"inspect": "Inspect one registered VM", "create": "Create a headless VM",
+        "start": "Start headless", "stop": "Graceful ACPI shutdown",
+        "backup": "Portable offline ZIP backup", "restore": "Portable ZIP restore rehearsal",
+        "retire": "Delete registration, destroy to quarantine, purge or recover"}
+CLIENT = {"full": "End-to-end host, guest and application checks over SSH",
+          "health": "Application checks only (SSH, Webmin, websites, databases, apps)"}
+COMMON = {"diagnose": "Python, platform and role diagnostics", "test": "Run portable self-tests"}
+LABELS = dict(COMMON, **HOST, **CLIENT, **{k: v[0] for k, v in DEBIAN.items()})
+LABELS["local"] = "Check local guest service endpoints and database profiles"
+LABELS["suite"] = "Run complete Debian test suite with disposable files"
+ERRORS = (ValueError, OSError, KeyError, ET.ParseError, subprocess.SubprocessError, zipfile.BadZipFile)
+
+
+def on_debian():
+    return platform.system() == "Linux" and Path("/etc/debian_version").exists()
+
+
+def menu(role):
+    actions = ["diagnose"]
+    if role == "host":
+        actions.extend(HOST)
+        if on_debian() and sys.version_info >= (3, 9):
+            actions += list(DEBIAN) + ["suite"]
+    elif role == "client":
+        actions.extend(CLIENT)
+    else:
+        actions.append("local")
+    return actions + ["test"]
+
+
+def local(role):
+    print("Read-only checks on", socket.gethostname(), "as", ROLES[role])
+    result = diagnosis.inspect(role)
+    diagnosis.display(result)
+    return result
+
+
+def remote(role, interactive=False):
+    target = input(f"Trusted {role} SSH alias or user@host (Enter skips): ").strip()
+    if not target:
+        print(role, "skipped. Run the matching local role there if remote Python is unavailable.")
+        return False
+    target = health.ssh_target(target)
+    runtime = input("Remote interpreter [python3], python or py -3: ").strip() or "python3"
+    vm.need(runtime in ("python3", "python", "py -3"), "Choose a listed interpreter.")
+    print("Read-only", role, "probe. Using existing SSH identity. No software installed.")
+    if not setup_tools.locate("ssh") and not setup_tools.setup("ssh"):
+        return False
+    result = subprocess.run(["ssh", "-T", *health.ssh_options(interactive),
+                             "--", target, runtime + " -B - " + role],
+                            input=(HERE / "diagnosis.py").read_bytes(), capture_output=True,
+                            timeout=130 if interactive else 70, env=dict(os.environ, SSH_ASKPASS_REQUIRE="never"))
+    vm.need(result.returncode == 0, "SSH or Python failed. Check the profile, key and Python from that role.")
+    report = json.loads(result.stdout)
+    vm.need(isinstance(report, dict) and report.get("Role") == role and
+            isinstance(report.get("Findings"), list), "Unexpected remote response.")
+    diagnosis.display(report)
+    return not report["Findings"]
+
+
+def client_flow(action, state, resume):
+    incomplete = False
+    interactive = prompt.confirm("Type LOGIN to allow OpenSSH terminal prompts, Enter for existing keys only: ", "LOGIN")
+    if action == "full":
+        if not prompt.confirm("Type DIAGNOSE to run read-only scripts on your approved SSH aliases: ", "DIAGNOSE"):
+            return 2
+        for role in ("host", "guest"):
+            state.save(action, "pending", role.title())
+            try:
+                if not remote(role, interactive):
+                    incomplete = True
+            except ERRORS:
+                print("Review", role, "SSH trust, login and interpreter. Use that role locally if needed.")
+                incomplete = True
+    status = health.main(lambda section: state.save(action, "pending", section), resume, interactive,
+                         install=setup_tools.ensure)
+    if incomplete:
+        print("Remote checks incomplete. Resolve host findings first, then guest and client findings.")
+    return status or (2 if incomplete else 0)
+
+
+def tests(full):
+    suite = ["discover", "-s", str(HERE)] if full else [
+        "test_application_health", "test_workflow", "test_portable_vm", "test_setup_tools"]
+    result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", *suite],
+                            cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    print(result.stderr if result.returncode else "\n".join(result.stderr.splitlines()[-3:]))
+    return result.returncode
+
+
+def debian(action):
+    script, *args = DEBIAN[action][1:]
+    if action != "performance":
+        vm.need(os.geteuid() == 0, "Relaunch as the host administrator for this Debian-only action.")
+    if action == "kvm":
+        choices = ["preview", "verify", "post-boot", "apply", "rollback"]
+        args = [choices[prompt.choose("KVM operation", choices)]]
+    if action == "audit" and prompt.confirm("Type KVM for host-only audit, Enter for VM and service: ", "KVM"):
+        args.append("--kvm-only")
+    return subprocess.run(["/bin/bash", str(HERE / script), *args], cwd=str(HERE)).returncode
+
+
+def execute(role, action, state, resume=""):
+    if action in ("health", "full", "local"):
+        return client_flow(action, state, resume)
+    if action in ("test", "suite"):
+        return tests(action == "suite")
+    if action == "diagnose":
+        return 2 if local(role)["Findings"] else 0
+    if action in DEBIAN:
+        return debian(action)
+    vm.need(role == "host", "Host action unavailable.")
+    if action != "inspect":
+        host = socket.gethostname()
+        vm.need(prompt.confirm(f"Confirm physical hostname (type {host}, Enter cancels): ", host), "Cancelled.")
+    if action in ("create", "retire", "restore"):
+        {"create": vm.create, "retire": vm.retire, "restore": vm.rehearse}[action]()
+    elif action in HOST:
+        uid, data = vm.pick()
+        if action in ("start", "stop"):
+            vm.power(uid, action == "start")
+        elif action == "backup":
+            vm.backup(uid, data)
+    return 0
+
+
+def advice(role, report, last, status):
+    if last in ("cold", "shutdown", "stop"):
+        return "Recheck power state. A shutdown or interrupted backup can leave the VM off. Inspect before starting."
+    if last in ("retire", "create"):
+        return "Inspect registrations and any retained files. Do not retry a partial operation blindly."
+    if last in ("recovery", "restore"):
+        return "Review the private rehearsal copy and plan. Boot copies only on an isolated test host."
+    if last == "backup":
+        return "Rehearse the ZIP restore. Start the original guest separately if required."
+    if last in ("start", "legacy", "kvm", "audit", "performance"):
+        return "Recheck VM state, then use the guest role and trusted-client checks. Verify before any reboot."
+    if role == "client":
+        if last in CLIENT and status == "complete":
+            return "Selected checks passed. Review data freshness and any untested transactions. Exit or rerun."
+        return "Run end-to-end checks, or application checks only if you have no host SSH access."
+    if role == "guest":
+        return "Review loopback listeners and free space. Check services locally, then run the trusted client."
+    if report.get("Registered under this account") == 0:
+        return "Check the registration owner. Use Create only for a new VM."
+    if report.get("Running UUIDs"):
+        return "Inspect the intended VM. For live checks run the guest role and the trusted client."
+    return "Inspect host availability and VM state first. On Debian use the post-boot audit if startup failed."
+
+
+def utility(key, role=None):
+    try:
+        if key == "t":
+            setup_tools.panel(role)
+        else:
+            repository.panel()
+    except ERRORS as exc:
+        print("Setup stopped.", ascii(str(exc)))
+
+
+def prerequisites(action):
+    required = []
+    if action in HOST and action != "restore":
+        required.append("VBoxManage")
+    if action in DEBIAN:
+        required.append("bash")
+        if action != "kvm":
+            required += ["VBoxManage", "runuser"]
+        if action in ("cold", "recovery"):
+            required += ["lsblk", "findmnt", "umount", "mount", "tune2fs"]
+        if action in ("cold", "shutdown", "legacy"):
+            required += ["fuser", "systemctl"]
+        if action == "cold":
+            required += ["tar", "du"]
+        if action == "audit":
+            required += ["systemctl", "journalctl"]
+        if action == "kvm":
+            required += ["modinfo", "modprobe", "lsinitramfs", "update-initramfs"]
+        if action == "performance":
+            required += ["ip"]
+    for name in required:
+        if not setup_tools.locate(name):
+            print("Missing local dependency", name)
+            if not setup_tools.setup(name):
+                return False
+    return True
+
+
+def run(role, initial=None, home_menu=False):
+    actions = menu(role)
+    state = State(role, actions)
+    previous = state.read()
+    report = local(role)
+    last, status, resume = None, None, ""
+    if previous:
+        last, status = previous["step"], previous["status"]
+        print("Last local step:", LABELS[last], status, previous["section"])
+        if status != "complete":
+            resume = previous["section"]
+            print("Recheck the selected target. A pending operation may already have changed it.")
+    else:
+        state.save("diagnose", "review" if report["Findings"] else "complete")
+    while True:
+        print("\nNext:", advice(role, report, last, status))
+        if initial:
+            action, initial = initial, None
+        else:
+            for i, key in enumerate(actions, 1):
+                print(i, LABELS[key])
+            if last and status != "complete":
+                print("R  Reopen", LABELS[last], "with fresh prompts")
+            print("T  Check software and install missing tools")
+            print("G  Git clone, status, update or publish")
+            if home_menu:
+                print("B  Back to role selection")
+            print("0  Exit and keep checkpoint")
+            selection = input("Choose step: ").strip().lower()
+            if selection == "0":
+                return False
+            if selection == "b" and home_menu:
+                return True
+            if selection in ("t", "g"):
+                utility(selection, role)
+                continue
+            if selection == "r" and last and status != "complete":
+                action = last
+            elif selection in {str(n) for n in range(1, len(actions)+1)}:
+                action = actions[int(selection)-1]
+            else:
+                continue
+        vm.need(action in actions, "Step unavailable for this role.")
+        if not prerequisites(action):
+            print("Step deferred. Choose T for setup or select another step.")
+            continue
+        section = resume if action == last else ""
+        state.save(action, "pending", section)
+        try:
+            if action == "diagnose":
+                report = local(role)
+                result = 2 if report["Findings"] else 0
+            else:
+                result = execute(role, action, state, section)
+            status = "complete" if result == 0 else "review"
+        except ERRORS as exc:
+            print("Stopped.", ascii(str(exc)))
+            status = "review"
+        last = action
+        progress = state.read() or {}
+        resume = progress.get("section", "") if status == "review" else ""
+        state.save(action, status, resume)
+        print("Step", status, "— always verify the actual outcome before making changes.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("role", choices=ROLES, nargs="?")
+    parser.add_argument("--health", action="store_true", help="Go directly to trusted-client health prompts")
+    parser.add_argument("--all", action="store_true", help="Run host, guest and application diagnosis from client")
+    args = parser.parse_args()
+    os.umask(0o077)
+    prompt.enable_editing()
+    setup_tools.refresh()
+    print("VirtualBox Operations |", platform.system(), platform.machine(), "| Python", platform.python_version())
+    if args.health or args.all:
+        vm.need(args.role in (None, "client") and not (args.health and args.all), "Choose a single client flow.")
+        run("client", "health" if args.health else "full")
+    elif args.role:
+        run(args.role)
+    else:
+        while True:
+            print("\nVirtualBox Operations")
+            for number, name in enumerate(ROLES.values(), 1):
+                print(number, name)
+            print("T Check software and install missing tools on this machine")
+            print("G Git clone, status, update or publish")
+            print("0 Exit")
+            key = input("Choose your role or setup: ").strip().lower()
+            if key == "0":
+                return
+            if key in ("t", "g"):
+                utility(key)
+            elif key in ("1", "2", "3") and not run(list(ROLES)[int(key)-1], home_menu=True):
+                return
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("Stopped. Reopen the same role to review progress. No action will automatically repeat.")
+    except ERRORS as exc:
+        sys.exit("Stopped. " + ascii(str(exc)))

@@ -29,12 +29,18 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-autostart](skills/onprem/virtualbox-autostart/SKILL.md) | onprem | Audit headless VirtualBox boot services and graceful shutdown on Debian. |
-| [virtualbox-debian](skills/onprem/virtualbox-debian/SKILL.md) | onprem | Back up offline VMs to separate disks, test CPU and NIC changes, and troubleshoot Debian autostart and KVM conflicts. |
+| [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
 | [linux-server-admin](skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
 | [monitoring-logging](skills/observability/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |
 | [secrets-management](skills/security/secrets-management/SKILL.md) | security | Manage Vault, SOPS, and cloud secret stores without exposing values. |
 | [infra-security-scanning](skills/security/infra-security-scanning/SKILL.md) | security | Triage infrastructure and image findings with Trivy, Checkov, and tfsec. |
+
+## Start VirtualBox Operations
+
+Open [the skill directory](skills/onprem/virtualbox-operations/) and run `sh start.sh` on macOS, Linux or BSD, `.\start.ps1` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
+
+For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](skills/onprem/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.
 
 ## Medium articles
 

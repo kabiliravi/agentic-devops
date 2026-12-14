@@ -114,6 +114,16 @@ def detach(number, state):
     return True
 
 
+def check_fstab(key, name, source):
+    for line in Path("/etc/fstab").read_text().splitlines():
+        fields = line.split("#", 1)[0].split()
+        if len(fields) > 1 and (fields[1] == str(TARGET) or
+                                fields[0] in (str(source), "UUID=" + key, "/dev/" + name)):
+            require(fields[1] == str(TARGET) and fields[0] in
+                    (str(source), "UUID=" + key, "/dev/" + name), "Conflicting fstab entry.")
+            print("Matching fstab entry already exists. It will remain unchanged.")
+
+
 def guide(cfg, select):
     items = candidates(cfg)
     require(items, "No separate ext4 partition available at the guided mount point or unmounted.")
@@ -122,13 +132,7 @@ def guide(cfg, select):
     key, number, name, mounts = selected
     source = identity(cfg, selected)
     print("Selected", source, "at", TARGET)
-    for line in Path("/etc/fstab").read_text().splitlines():
-        fields = line.split("#", 1)[0].split()
-        if len(fields) > 1 and (fields[1] == str(TARGET) or
-                                fields[0] in (str(source), "UUID=" + key, "/dev/" + name)):
-            require(fields[1] == str(TARGET) and fields[0] in
-                    (str(source), "UUID=" + key, "/dev/" + name), "Conflicting fstab entry.")
-            print("Matching fstab entry already exists. It will remain unchanged.")
+    check_fstab(key, name, source)
     if not mounts:
         clean(source)
         require(confirm(f"Type INSPECT {name} to create the mount point and mount read-only: ",

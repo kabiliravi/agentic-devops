@@ -1,0 +1,61 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import workflow as w
+from checkpoint import State
+
+
+class Workflow(unittest.TestCase):
+    def test_role_separation(self):
+        with patch("workflow.on_debian", return_value=False):
+            for role in ("guest", "client"):
+                self.assertFalse(set(w.menu(role)) & set(w.HOST))
+            self.assertNotIn("kvm", w.menu("host"))
+            self.assertIn("health", w.menu("client"))
+            self.assertIn("retire", w.menu("host"))
+
+    def test_resume_and_corruption(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            state = State("client", w.menu("client"), base)
+            self.assertIsNone(state.read())
+            state.save("health", "pending", "Website")
+            self.assertEqual(State("client", w.menu("client"), base).read()["section"], "Website")
+            self.assertIsNone(State("host", w.menu("host"), base).read())
+            blob = json.loads(state.path.read_text())
+            blob["state"]["step"] = "full"
+            for content in (json.dumps(blob), "broken", "[]", "x"*5000):
+                state.path.write_text(content)
+                self.assertIsNone(state.read())
+
+    def test_interrupt_never_replays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = State("host", w.menu("host"), Path(tmp))
+            state.save("retire", "pending")
+            with patch("workflow.State", return_value=state), patch("workflow.local", return_value={}), \
+                    patch("workflow.execute") as execute, patch("builtins.input", return_value="0"):
+                w.run("host")
+                execute.assert_not_called()
+
+    @patch("workflow.setup_tools.locate", return_value="ssh")
+    @patch("workflow.subprocess.run")
+    def test_remote(self, run, locate):
+        run.return_value = subprocess.CompletedProcess([], 0, b'{"Role":"host","Findings":[]}')
+        with patch("builtins.input", side_effect=["host-alias", "py -3"]):
+            self.assertTrue(w.remote("host"))
+        self.assertEqual(run.call_args.args[0][-1], "py -3 -B - host")
+        self.assertIn("-oStrictHostKeyChecking=yes", run.call_args.args[0])
+        with patch("builtins.input", side_effect=["host", "python; echo"]):
+            with self.assertRaises(ValueError):
+                w.remote("host")
+        self.assertEqual(run.call_count, 1)
+
+    def test_resume_does_not_count_unchecked(self):
+        with patch("builtins.input", side_effect=["CHECK", "RESUME", "https://test.invalid", "ok", ""]), \
+                patch("application_health.check", return_value=True) as check:
+            self.assertEqual(w.health.main(resume="Application"), 2)
+            self.assertEqual(check.call_count, 1)

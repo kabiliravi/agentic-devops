@@ -104,17 +104,17 @@ Second, I wanted the VM to come up without a desktop login. I enabled a per-VM s
 
 I turned the workflow into two reusable skills.
 
-- [VirtualBox on Debian](../../skills/onprem/virtualbox-debian/README.md) compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../skills/onprem/virtualbox-debian/SKILL.md) explain where to stop for approval.
+- [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md) compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../skills/onprem/virtualbox-operations/SKILL.md) explain where to stop for approval.
 - [VirtualBox autostart](../../skills/onprem/virtualbox-autostart/SKILL.md) checks the systemd unit against the actual VM state. An enabled service and a running guest are separate things to verify.
 
 From the repository root, I start with the read-only checks.
 
 ```bash
-cd skills/onprem/virtualbox-debian
-./scripts/001-start.sh
+cd skills/onprem/virtualbox-operations
+sh start.sh
 ```
 
-I select action `1` for the host sample, then run the launcher again and select `2` for the SSH and process comparisons. The scripts prompt for the target details.
+As the VM owner, I choose **Physical host**, then **Debian owner diagnostics and network trials**. In that submenu I select `1` for the host sample and reopen it for `2` to compare SSH and process timing. The scripts prompt for the target details.
 
 ## How I picked up my Codex session after rebooting the physical server
 
@@ -146,12 +146,7 @@ In my case, the pre-reboot check had passed. After reboot, the journal showed th
 
 The boot service had done its job far enough to expose a second problem. VirtualBox couldn’t get hardware virtualization. I checked the physical host from a root shell because a restricted Codex session could see only a few processes. An empty process list there would have been misleading.
 
-From the VirtualBox skill directory, these are the two checks I use now.
-
-```bash
-./scripts/004-post-boot.sh --kvm-only
-./scripts/004-post-boot.sh
-```
+In the physical host menu, I choose **Debian post-boot and KVM audit**. I type `KVM` for the host-only check, then reopen the audit and press Enter for the full check.
 
 The first looks for KVM device handles and possible hypervisor processes. The second also checks the current boot journal, the service owner and the VM’s actual state. I found no active KVM users. I also checked for configured guests, services and scheduled jobs.
 
@@ -163,7 +158,7 @@ I left hardware virtualization enabled in the BIOS. On this kernel, [KVM can acq
 
 One line in my maintenance checklist stopped me. Could I restore the guest if the next change went wrong?
 
-I had saved copies of the VM settings. Those files could tell me how many CPUs I’d assigned. They couldn’t bring back a database on the virtual disk. I added a [guided offline backup](../../skills/onprem/virtualbox-debian/README.md#back-up-a-vm-to-another-disk) before going any further.
+I had saved copies of the VM settings. Those files could tell me how many CPUs I’d assigned. They couldn’t bring back a database on the virtual disk. I added a [guided offline backup](../../skills/onprem/virtualbox-operations/README.md#back-up-a-vm-to-another-disk) before going any further.
 
 The host confirmed that the third partition was unmounted. Its label said `ext3`, but its filesystem type was ext4. I used the filesystem UUID to identify it. Writing to an empty mount directory could have filled the system disk.
 
@@ -179,11 +174,7 @@ That 22 GiB directory changed my plan. I didn’t know what was in it or whether
 
 ## Turning the disk inspection into one guided command
 
-I put those manual steps into the [backup guide](../../skills/onprem/virtualbox-debian/README.md#run-the-guided-inspection-and-backup). In the skill directory on the host, I can now run one command.
-
-```bash
-./scripts/006-vm-backup.sh guide
-```
+I put those manual steps into the [backup guide](../../skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup). From an administrator shell on the host, I run `sh start.sh` and choose **Physical host → Debian guided disk inspection and backup**.
 
 The guide offers to run tests, checks the selected VM and shows the disk choices. It recognizes an existing inspection mount. For an unmounted partition it asks before creating the mount point and mounting read-only. It then lists the top-level entries, including hidden ones, and measures the directories on both disks.
 
@@ -203,7 +194,7 @@ VirtualBox-Backups/
       SHA256SUMS
 ```
 
-A folder ending in `.partial` is unfinished. After the archive matches the source, the helper records its checksum and finalizes the timestamped folder. The guide also offers to restart the guest and recheck the checksum. I can later run `./scripts/006-vm-backup.sh verify "$backup"` with the completed directory in `backup`. The real recovery test is to restore a copy on an isolated host, disconnect its network adapters and check the data and applications. I also need a way to reach the physical console if Debian fails to boot.
+A folder ending in `.partial` is unfinished. After the archive matches the source, the helper records its checksum and finalizes the timestamped folder. The guide also offers to restart the guest and recheck the checksum. For a later recheck, I can select the completed timestamp in the recovery menu and choose **Verify SHA-256 integrity**. The real recovery test is to restore a copy on an isolated host, disconnect its network adapters and check the data and applications. I also need a way to reach the physical console if Debian fails to boot.
 
 ## The first production backup
 
@@ -213,13 +204,69 @@ The owner’s running list confirmed the original VM had started again. I ran `V
 
 That run answered two questions. The archive matched the powered-off source, and I could read it back after restarting the guest. I still need to boot an isolated copy and check the applications and data.
 
+## What did the restart actually prove?
+
+After the backup I had two pieces of evidence. VirtualBox listed the guest as running, and the archive’s checksum matched. A customer could still be looking at an error page. I added a [client-side health check](../../skills/onprem/virtualbox-operations/README.md#check-application-health-after-a-restart) to answer a different question. What could I reach from the machine I normally use?
+
+```bash
+sh start.sh
+```
+
+The tool tries an authenticated SSH command, checks Webmin over HTTPS and lets me enter each site and application endpoint. For a website I can supply a few words I expect to see. That matters when the server returns a perfectly valid HTTP 200 for a maintenance page.
+
+For PostgreSQL or MySQL I select an existing client profile and the tool runs `SELECT 1`. That tells me whether the database can execute a query. I still want to see a recent record in the application. The summary counts skipped categories separately so an untested database doesn’t quietly turn into a green check.
+
+## A rehearsal that leaves the running guest alone
+
+I also added a [recovery menu](../../skills/onprem/virtualbox-operations/README.md#rehearse-a-restore-without-starting-a-vm). It starts with the backup disk detached, just as I left it after the first successful run.
+
+From the physical host menu I choose **Debian restore rehearsal menu**.
+
+The menu lets me identify the partition by UUID, mount it read-only and choose a timestamp. Before I spend any disk space, I can check the checksum and preview how large the extracted files could be. A sparse virtual disk can take up much more space when restored.
+
+After confirmation, the helper creates a fresh private directory for the rehearsal. It compares the extracted files with the archive and checks that the VM settings refer to the disk identities it found. An old absolute path in a settings file could still point to live storage. That’s why the helper never registers the saved VM.
+
+I tested the backup writer and restore reader together using a disposable sparse disk with a sample VDI header. The test recovered the same bytes. I also tested damaged archives, duplicate paths, links and a mismatched disk identity. Those exercises tested the tools. The production restore still needs its own run.
+
+The final menu steps prepare a private checklist and disk hashes for a separate test host. I’ll create a fresh VM there, disable networking and shared folders, and boot copies of the recovered disks. That’s where I can check the guest filesystem and see whether the application data is current without putting a second copy of the server on the production network.
+
+## One command from my Mac
+
+The hardest part of the runbook was remembering which terminal I was in. From my Mac, an SSH test measured the path a user takes. Inside the guest, a loopback test removed most of that path. On the physical host, the account I chose determined which VMs I could see.
+
+I renamed the skill [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md). I wanted one command I could remember on my Mac. From the extracted skill directory, I run it without arguments.
+
+```sh
+sh start.sh
+```
+
+The launcher checks Python before it opens the main menu. If Python is missing, I can review the proposed installer and approve it. The **T** menu checks the tools on the machine in front of me. **G** lets me clone the repository, review changes or update a checkout. Publishing to GitHub needs a separate confirmation.
+
+On my Mac I choose **3** for the trusted client, then **2** for the complete diagnostic run. If I only need to check the applications after restarting the guest, I choose **3** again instead. In Windows PowerShell the entry point is `.\start.ps1`. From Command Prompt, `start.bat` launches PowerShell for me. The Windows workflow uses Python and native Windows tools.
+
+The first pass checks Python and the local tools. I can choose an existing SSH key or allow OpenSSH to prompt for my login in the terminal. With my approval it sends a small read-only Python probe over my existing SSH connections to the host and guest. No agent stays behind. I use the VirtualBox owner’s login for the host. That detail matters because running the inventory under a different account once gave me a misleading view of the server.
+
+The host probe reports registered and running VMs. The guest probe samples local listeners and times three Python processes. That timing is a quick check on the current machine. My original 30-process benchmark used a different executable, so I keep those measurements separate.
+
+If the terminal closes halfway through a service check, I reopen the client menu. A private file under `~/.agentic-devops/virtualbox-operations/` remembers the role, step and health category. I enter connection details again. Missing or damaged progress triggers fresh diagnostics. An interrupted shutdown gets a state check and a new decision before anything runs again.
+
+## From an empty VM to retirement
+
+I kept the host operations in a separate menu. For a new machine, I choose a guest profile advertised by the installed VirtualBox CLI, supply matching media and review CPU, memory, disk space and networking. If an installer needs me to click through a desktop, it isn’t ready for this workflow. The headless choices are a prepared disk, self-installing media or a supported unattended install.
+
+There’s an important distinction on a Mac. I can use it as a trusted client without installing VirtualBox at all. If I use Apple silicon as the host, [Oracle’s Arm limitations](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html) affect which guests and installation methods I can use. Host capabilities still depend on the local VirtualBox build and drivers.
+
+For retirement, I wanted time to catch a mistake. Unregistering a managed VM leaves its files in place. Quarantine moves them aside so I can recover them. Purging is a separate irreversible decision. The workflow checks a portable backup against the files and asks for the exact UUID and confirmation of a tested restore. My existing production VM is outside that managed directory, so these deletion options don’t apply to it.
+
+I tested the portable paths with temporary files and simulated VirtualBox calls. My production backup used the Debian archive workflow described above. The next evidence I need is an isolated guest boot and a check of real application data.
+
 ## What remains to prove
 
-I ran `./scripts/005-kvm-fix.sh preview`. The running kernel supported the option, and its early boot image contained the KVM module. The preview found no existing override. I stopped there.
+I ran the `preview` action in the Debian KVM menu. The running kernel supported the option, and its early boot image contained the KVM module. The preview found no existing override. I stopped there.
 
 Once recovery is tested, the planned `apply` step checks for package activity, saves the current initramfs, creates the module configuration and refreshes the image for the running kernel. The `verify` step checks the files on disk. A separate `rollback` action removes the unchanged managed setting and rebuilds the image. None of those operations reboots the host.
 
-For the next approved reboot, I’ll use `003-pre-reboot.sh` to shut the guest down cleanly and check the startup unit. After the host returns, I’ll run `005-kvm-fix.sh post-boot` and `004-post-boot.sh` before trying any manual start. I’ll check SSH, Webmin and the applications from the usual client. The production restore rehearsal, persistent change and unattended boot test are still ahead.
+For the next approved reboot, I’ll choose **Debian pre-reboot readiness and graceful stop** to shut the guest down cleanly and check the startup unit. After the host returns, I’ll select `post-boot` in the KVM menu and run the full **Debian post-boot and KVM audit** before trying any manual start. I’ll check SSH, Webmin and the applications from the usual client. The production restore rehearsal, persistent change and unattended boot test are still ahead.
 
 ## The two checks I’d keep
 

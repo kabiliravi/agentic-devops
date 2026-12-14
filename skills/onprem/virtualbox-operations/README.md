@@ -1,8 +1,99 @@
-# VirtualBox diagnostics and repair on Debian
+# VirtualBox Operations
+
+Start from the skill directory on the physical host, inside a VM or on a trusted workstation. The same launcher handles local setup, diagnostics and next steps. Only the host role manages VMs. The existing Debian service names, configuration markers and backup format remain compatible.
+
+## Open the menu
+
+Download the packaged skill and extract it locally, or use an existing checkout. A downloaded copy can clone the repository from the menu, so Git is optional for the first run.
+
+| Terminal | Launch command |
+| --- | --- |
+| macOS, Linux or BSD shell | `./start.sh` or `sh start.sh` if extraction removed execute permissions |
+| Windows PowerShell or PowerShell 7 | `.\start.ps1` |
+| Windows Command Prompt | `start.bat` |
+
+Windows uses PowerShell and Python. The batch launcher finds PowerShell and opens the same menu. The earlier `start.cmd` forwards to it. There is no Bash dependency on Windows. Use an approved script policy. If PowerShell is blocked by policy, ask your administrator to approve the reviewed package. The launcher does not change execution policies.
+
+### First run and missing tools
+
+The [Unix bootstrap](start.sh) and [PowerShell bootstrap](start.ps1) check for Python 3.8 or later with TLS support before invoking Python. If that fails, choose **1** for guided installation, **2** to check again, **3** for help or **0** to exit. Review the source and proposed installation, then type `INSTALL` only on the intended machine. Setup checks the interpreter again.
+
+- Linux and BSD use a recognized local package manager. A system installation can require sudo, doas or administrator access. The launcher never adds package repositories.
+- macOS uses an available Homebrew installation or a signed [Python.org installer](https://www.python.org/downloads/release/python-31317/) with a pinned SHA-256. The installer is system-wide. On a fresh Mac the launcher skips the Apple developer tools stub.
+- Windows uses a per-user [Python.org installer](https://www.python.org/downloads/release/python-31317/) for the detected CPU. It checks SHA-256 and Authenticode before installation. Legacy Windows without a supported bootstrap requires a previously provisioned interpreter. Setup never downloads an obsolete Python release automatically.
+
+Choose **T** at any main menu to inspect tools on the local machine. Within a role the list focuses on that role. Choose a missing item by number to see the official source, the package command if available and any administrator requirements. Type the displayed `INSTALL <tool>` phrase to authorize one installation. Installation can request additional approval from the operating system or package manager. The launcher checks again and returns to the menu. Press Enter to decline or return. Optional database clients are offered when you actually request the database check.
+
+Windows uses [WinGet](https://learn.microsoft.com/windows/package-manager/winget/install) for Git and VirtualBox and the native Windows OpenSSH Client capability where supported. For vendor-only packages, missing package managers and unsupported environments the menu supplies guidance and a recheck. It never silently installs a database server, changes host keys, accepts a license, upgrades an existing hypervisor, loads drivers on its own or reboots. Packages can change dependencies, drivers and networking. Use your system package history and approved recovery procedure to undo changes. A detected executable alone does not establish driver, account, database profile or OS compatibility.
+
+### Choose where you are running
+
+| Main option | Select this on | Guided next steps |
+| --- | --- | --- |
+| **1** | Physical host as the VM owner | Inventory, creation, headless start, ACPI stop, backup, rehearsal and guarded retirement. Debian-specific service actions require the appropriate login. |
+| **2** | Inside the guest VM | OS, space, CPU, local listeners and optional service checks |
+| **3** | Trusted client, including a Mac without VirtualBox | Choose **2** for full host, guest and application diagnostics, **3** for health checks only or **4** for portable self-tests. |
+| **T** | Any machine | Check local software and get guided installation help |
+| **G** | Any machine | Clone, review status, update or explicitly publish a checkout |
+| **B** | Inside a role menu | Return to role selection |
+| **R** | When an incomplete checkpoint exists | Reopen the step after rechecking current state |
+| **0** | Main menu or role | Exit and retain progress |
+
+### Repository menu
+
+Choose **G** and select **1** to clone `kabiliravi/agentic-devops` over HTTPS or SSH into a new `agentic-devops` folder under your home directory. Confirm with `CLONE`. Existing folders are preserved. Start the launcher inside that checkout to use its code. If the published revision predates this menu, keep using your downloaded package.
+
+Option **2** shows status, change summaries and whitespace checks. Option **3** offers a fast-forward update only on a clean main checkout and exits after updating. Option **4** lists the proposed skill, documentation and workflow paths, checks for pre-staged work and asks separately before staging, committing, fetching and publishing. Review the filenames and all outgoing commits before approval. A declined commit can leave staged changes. Publication affects the GitHub main branch. No force push, branch reset or automatic merge is performed. Use a reviewed revert commit if a published change must be undone.
+
+### One run from the trusted client
+
+1. Select **3**, then **2**. Type `LOGIN` to allow OpenSSH to prompt in your terminal or press Enter for existing SSH keys. Approve the probes with `DIAGNOSE`. Supply your trusted host and guest SSH aliases or `user@host` values. Use the registered VM owner's account on the host. Accept the default remote Python command or select the available remote interpreter. Empty targets skip that endpoint.
+2. The launcher streams a [read-only probe](scripts/diagnosis.py) to each approved SSH endpoint. The host reports inventory and running UUIDs. The guest reports disk capacity, process timing and loopback listeners. Remote tools are never installed over SSH. When remote Python is missing, run the same launcher on that machine to open its local setup.
+3. Type `CHECK` for the [application probes](#check-application-health-after-a-restart). For each URL, optionally supply public success text. Press Enter on an empty target to finish a category. SSH trust and client profiles are established through your normal onboarding process. Revisit skipped and failed checks in the menu.
+4. Follow the next-step guidance. Use **B** to change roles when appropriate. Run the host and guest roles on the actual machines. A new menu choice does not change the machine you are logged in to.
+
+### Checkpoints and recovery
+
+The [launcher](scripts/workflow.py) saves a small JSON file under `~/.agentic-devops/virtualbox-operations/` for each role. Windows uses the current account's home. Files contain a machine fingerprint, workflow step, checkpoint status, section and checksum. Keep the folder private. No passwords, target URLs, approvals or commands are saved. A checksum detects accidental corruption. It is not a signature.
+
+Reopen the same role on the same machine as the same account. The launcher rechecks local state every time. Use `R` to revisit an interrupted or incomplete step. Health prompts can resume at a category with `RESUME`. Earlier categories count as skipped until retested. Remote probes run afresh. After a crash during a mutating action, inspect the VM and retained files before retrying. The launcher returns to the relevant tool with fresh target selection and authorization. It never resumes a half-written file, replays an approval or silently restarts a guest. A missing, stale or damaged checkpoint triggers fresh diagnostics. Direct numbered scripts are still available outside this checkpoint wrapper.
+
+### Platform and role boundaries
+
+| Platform | Trusted client and guest | Physical host |
+| --- | --- | --- |
+| Debian, Ubuntu, Mint, Kali and derivatives | Portable menu | Portable CLI, plus Debian helpers when the listed Debian prerequisites exist |
+| Fedora, RHEL, CentOS Stream, Rocky, AlmaLinux, Oracle Linux, openSUSE and other Linux | Portable menu | Portable CLI where supported drivers and VirtualBox are installed |
+| macOS Intel and Apple silicon | Portable menu | Detects the VirtualBox application CLI. Arm requires matching guest architecture. |
+| Windows 10, 11 and Windows Server | Command Prompt launcher | Installed compatible VirtualBox CLI and host drivers required |
+| Windows 7, 8 and 8.1 | Legacy compatibility path with compatible Python and SSH tools | No current VirtualBox host support promised. Use a supported remote host. |
+| FreeBSD, NetBSD, OpenBSD, DragonFly and other Unix systems | Portable menu with Python and SSH | Local host functions depend on a working compatible port. Otherwise use client mode. |
+
+Portable code targets Python 3.8+ and the standard library. Prefer a maintained Python. [Python's Windows notes](https://docs.python.org/3.9/using/windows.html) identify Python 3.8 as the legacy Windows 7 option. Both are obsolete. Avoid deploying them for new production services. The launcher cannot supply missing drivers, SSH keys, Git, Python or database clients. Native desktop and BSD platform testing is pending. See [Oracle's platform matrix and Arm limitations](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html) before selecting a host. Selecting a guest profile does not install support on the host.
+
+### Create a VM without a desktop
+
+Open the physical host menu as the intended VM owner. Select **Create a headless VM**. The [portable controller](scripts/portable_vm.py) uses the [VirtualBox 7.2 command line](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html). Select a guest family, distribution and compatible profile advertised by the installed CLI. If a Debian derivative is missing, consider the standard Debian profile for matching architecture. Check compatibility with the actual installation media.
+
+Choose a trusted bootable VDI to clone, a self-installing ISO with its own answer file, or a supported x86 ISO for VirtualBox unattended installation. An ordinary interactive installer ISO cannot finish a headless run by itself. The launcher does not download OS images, supply product licenses or bypass platform checks. Arm hosts require an Arm image and use only the clone or self-installing media paths. Match firmware, disk controller and OS requirements. Use a trusted digest, review CPU, memory and storage, and select disconnected networking or explicitly allow NAT. Use a fresh temporary password for unattended setup. Installer-generated media can retain credentials. Protect the directory and rotate the password after installation.
+
+After confirmation, new machines use a fresh folder under `~/Agentic-VMs/`. The installer or guest runs headless in the background. A successful launch only verifies the request. Check readiness from the guest and trusted client. If creation is interrupted, inspect the registration and files before retrying. Preserve any partial folder until its contents and ownership have been reviewed. A partially created VM may require administrator recovery. No automatic deletion occurs.
+
+### Back up, recover or retire a portable VM
+
+1. Inspect the target by UUID. Confirm exclusive control, available recovery access and a maintenance window. Choose graceful ACPI stop when needed. A timeout never triggers forced power-off.
+2. For a dedicated offline VM with ordinary local VDI disks, choose **Portable offline ZIP backup**. Select an existing private directory on a different filesystem. Confirm physical disk separation independently for virtual, network or RAID storage. The helper uses unencrypted ZIP64, compares file contents and records SHA-256. Do not use shared storage or snapshots. Protect the archive and retain an independent copy.
+3. Choose **Portable ZIP restore rehearsal** to verify the digest and extract into a new `~/Agentic-Rehearsals/` folder. Estimates use logical sizes. Compare files, then test copies on a separate isolated host. Never register an unchanged duplicate alongside the source. The separate Debian tar format uses menu tools 006 and 007. Keep backups from both formats separate.
+4. Choose **Delete registration, destroy to quarantine, purge or recover** only for VMs created in the managed directory. Delete unregisters and keeps files. Destroy unregisters and moves the dedicated directory into quarantine. Recover can rename it back and register it without booting. Purge permanently removes the verified quarantined files. This is logical deletion, not a secure erase. Backups remain separate.
+5. Retirement requires an unchanged portable archive on separate storage, a successful restore attestation and the action-specific UUID phrase. If any content changed, stop and review. Never retire a VM with another registration, external dependencies or an autostart service. No retirement operation runs automatically. If interrupted, check the owner inventory and quarantine before retrying. After purge the backup is the recovery path.
+
+## Existing Debian maintenance workflow
+
+Choose **Physical host** in the launcher for the Debian actions below. The numbered command examples document the underlying helper scripts for maintenance and compatibility. The role menu opens them for you. Use the VM owner for owner diagnostics and the host administrator for the managed service, backup, rehearsal and KVM tools.
 
 For maintenance, start with [a VM backup on a separate disk](#back-up-a-vm-to-another-disk).
 
-Start with **action 1** on the physical host while the guest is running slowly. This checks the host network adapter and VirtualBox timing logs. Run **action 2** next to compare SSH through the bridge with SSH inside the guest. Both checks leave VM settings unchanged.
+In the Debian owner diagnostics submenu start with **action 1** on the physical host while the guest is running slowly. This checks the host network adapter and VirtualBox timing logs. Run **action 2** next to compare SSH through the bridge with SSH inside the guest. Both checks leave VM settings unchanged.
 
 ## One run after a manual CPU change
 
@@ -15,7 +106,7 @@ sudo -i
 In the root shell, run the following command from the repository root.
 
 ```bash
-./skills/onprem/virtualbox-debian/scripts/002-auto.sh
+./skills/onprem/virtualbox-operations/scripts/002-auto.sh
 ```
 
 1. Confirm the physical hostname, enter the Linux account that saved the settings, and select the VM by UUID. This account is independent of the guest SSH login. The controller checks both the selected and root registries. It runs VirtualBox under the selected account and keeps administrative work in the root shell.
@@ -48,7 +139,7 @@ Use the Linux account that registered the VM. VirtualBox keeps a separate invent
 From the repository root, run the following commands.
 
 ```bash
-cd skills/onprem/virtualbox-debian
+cd skills/onprem/virtualbox-operations
 hostname
 VBoxManage list vms
 VBoxManage list runningvms
@@ -176,6 +267,50 @@ read -r -p 'Completed backup directory: ' backup
 
 See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-isolation). Checksums detect changes to the archive. A successful isolated restore and working console access must be confirmed separately. Archive tests use real GNU tar on temporary files. A Debian host run completed graceful shutdown, archive comparison, guest restart, checksum verification and disk detach. Verify restoration independently for each deployment.
 
+## Check application health after a restart
+
+Choose trusted client, then application checks from the launcher on a trusted client on the same network path as the user. A host-side run measures only the host's access. Use a normal unprivileged account with Python 3.9+, Bash and the relevant existing client profiles. No root login is required. Run from the skill directory.
+
+The main menu handles dependency checks. The standalone [Unix health helper](scripts/008-application-health.sh) remains available for older workflows.
+
+Type `CHECK` to begin. Enter one approved target at a time. Press Enter on an empty target to finish a list or skip that category. Keep passwords, tokens, query strings and private data out of the prompts. Targets are used for this run only. The checker prints the category, outcome and elapsed time.
+
+| Prompt | Input | Evidence |
+| --- | --- | --- |
+| SSH | Trusted SSH alias or `user@host` with a verified host key, existing noninteractive credentials and no configured remote command | OpenSSH authenticates and checks a fixed echo response. Batch mode prevents password prompts unless you select `LOGIN` in the role launcher. |
+| Webmin | Full HTTPS URL, usually ending in port 10000, with the expected login page text | TLS identity, HTTP 2xx and optional marker. Use a trusted certificate. |
+| Website | One or more final HTTP or HTTPS URLs with public text expected on the page | HTTP 2xx and any supplied marker in the first MiB. Redirects fail. |
+| Database | Enter `pg` and a PostgreSQL service name or `mysql` and a MySQL login path. Repeat for each database. | Existing least-privilege client profiles must point to the intended server. The client must return 1 for `SELECT 1`. This tests connectivity and query execution. |
+| Application | One or more safe GET health endpoints and expected success text | Use a readiness endpoint that exercises dependencies. Verify authenticated workflows and business data separately. |
+
+Exit code 0 means all five categories ran and passed the selected checks. Code 1 indicates a failed probe. Code 2 indicates incomplete coverage or cancellation at the initial prompt. Missing clients and certificate failures need investigation. Never bypass certificate or SSH identity checks just to get a passing result. No service restart, credential enrollment or configuration change is performed.
+
+## Rehearse a restore without starting a VM
+
+Run [007-vm-restore.sh](scripts/007-vm-restore.sh) from the skill directory in a trusted Debian root login shell. It uses the existing backup disk discovery helpers and expects an ext4 partition from the guided backup workflow. Use only trusted backups. A checksum stored beside an archive detects corruption but cannot authenticate the source.
+
+```bash
+./scripts/007-vm-restore.sh
+```
+
+| Option | Action |
+| --- | --- |
+| 1 | Review block devices. Confirm the backup device and UUID from your own records. |
+| 2 | Select the backup partition. For an unmounted disk type the displayed `INSPECT` phrase. Only a verified read-only mount at `/mnt/vm-backups` is accepted. A writable mount must be safely detached first. |
+| 3 | List completed backups by VM UUID, UTC timestamp and archive size. Staging directories are excluded. |
+| 4 | Select the exact recovery point by number. A new selection clears prior verification. |
+| 5 | Check SHA-256 against the recorded manifest. Compare with a separately retained digest if available. |
+| 6 | Preview member count, logical space requirement and free space on the destination. No extraction yet. |
+| 7 | After confirming capacity and I/O impact, type `RESTORE` followed by the displayed timestamp. The script rechecks the checksum and creates a unique private directory under `/var/backups/VirtualBox-Rehearsals/`. |
+| 8 | Check VM identity, local disk attachments and normal VDI 1.1 headers against the saved settings. Unsupported layouts stop here. |
+| 9 | Type `PLAN` to create an adjacent private checklist with the VM settings summary, disk names and transfer hashes. Follow it on a separate test host. |
+| 10 | Type `DETACH` to unmount the verified read-only disk. |
+| 0 | Exit. Mounts and rehearsal files persist until explicitly released. |
+
+Extraction uses exclusive file creation and reads regular files and directories only. Absolute archive paths, traversal, duplicates, links and devices are rejected. Sparse files can expand to their logical size. The preview reserves at least 1 GiB or 10 percent additional working space and leaves at least 2 GiB or 10 percent of the destination filesystem free. Avoid concurrent heavy writes. Every extracted file is re-read and compared against the member stream. Leave any failed `.partial` tree out of recovery.
+
+The rehearsal does not register the original settings, start a guest, connect a network or replace a production file. A successful option 8 is an offline check. Follow [the separate-host procedure](references/workflows.md#restore-a-cold-backup-in-isolation) before declaring a tested restore. For cleanup, review the printed private path and remove only that rehearsal copy and its adjacent plan with explicit approval. Retain the original archive and independent recovery records.
+
 ## Before rebooting a Debian host
 
 Use [the pre-reboot launcher](scripts/003-pre-reboot.sh) from an administrator shell in this skill directory. It expects a persistent startup service installed by this skill, a file-backed guest, and the host utilities runuser and fuser. Use a direct connection to the physical host with recovery access.
@@ -233,18 +368,18 @@ Keep the private reports and rollback records under `${XDG_STATE_HOME:-$HOME/.lo
 
 ## Use with Codex or another project
 
-Copy the entire `virtualbox-debian` folder, including its templates, into the destination project's `.agents/skills/` directory. From the repository root, this example creates a fresh installation and stops if the destination already exists.
+Copy the entire `virtualbox-operations` folder, including its templates, into the destination project's `.agents/skills/` directory. From the repository root, this example creates a fresh installation and stops if the destination already exists.
 
 ```bash
 read -r -p 'Existing destination project directory: ' project
 test -d "$project" &&
   mkdir -p "$project/.agents/skills" &&
-  mkdir "$project/.agents/skills/virtualbox-debian" &&
-  cp -R skills/onprem/virtualbox-debian/. "$project/.agents/skills/virtualbox-debian/"
+  mkdir "$project/.agents/skills/virtualbox-operations" &&
+  cp -R skills/onprem/virtualbox-operations/. "$project/.agents/skills/virtualbox-operations/"
 ```
 
 Open the destination project in Codex and try this prompt.
 
-> Use $virtualbox-debian to diagnose slow SSH on my Debian VirtualBox host. Start with read-only checks and ask before changing anything.
+> Use $virtualbox-operations to diagnose slow SSH on my Debian VirtualBox host. Start with read-only checks and ask before changing anything.
 
-See [SKILL.md](SKILL.md) for the agent instructions. To run the simulated tests from this skill directory, use `python3 -B -m unittest discover -s scripts`.
+See [SKILL.md](SKILL.md) for the agent instructions. Choose **Run portable self-tests** on any role or **Run complete Debian test suite** on a Debian host. The suite uses temporary files and simulated VM actions.

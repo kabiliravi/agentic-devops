@@ -71,13 +71,69 @@ def preflight(uid, cfg, account, data, plan):
     print("Resource preflight PASS. Backup and recovery access require operator confirmation.")
 
 
+def medium_sizes(identifier):
+    """Read only the size fields, never print potentially sensitive medium properties."""
+    try:
+        info = ctl.command(ctl.VBOX, "showmediuminfo", "disk", str(uuid.UUID(identifier)), timeout=15)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return "unknown", "unknown"
+
+    def field(label):
+        match = re.search(r"^" + label + r":[ \t]+([0-9.]+[ \t]+[A-Za-z]+)", info, re.M)
+        return match[1] if match else "unknown"
+
+    return field("Capacity"), field("Size on disk")
+
+
+def preview(uid, cfg, data):
+    print("\n=== Current VM specifications (read-only) ===")
+    print("VM", data.get("name", cfg.stem), "| UUID", uid, "| state", data["VMState"])
+    print("Configured guest OS", data.get("ostype", "unknown"))
+    print(f"vCPUs {data['cpus']} | RAM {data['memory']} MiB ({int(data['memory']) / 1024:g} GiB)")
+    print("Attached hard disks (host allocation differs from free space inside the guest)")
+    controllers = ET.parse(cfg).findall("{*}Machine/{*}Hardware//{*}StorageController")
+    count = 0
+    for ctrl in controllers:
+        name = ctrl.attrib["name"]
+        for dev in ctrl.findall("{*}AttachedDevice[@type='HardDisk']"):
+            count += 1
+            slot = dev.attrib["port"] + "-" + dev.get("device", "0")
+            image = dev.find("{*}Image")
+            saved = image.get("uuid", "").strip("{}").lower() if image is not None else ""
+            live = data.get(f'"{name}-ImageUUID-{slot}"', "").strip("{}").lower()
+            require(not (live and saved and live != saved), "Live disk differs from saved attachment")
+            capacity, used = medium_sizes(live or saved)
+            path = data.get(f'"{name}-{slot}"', live or saved or "unknown")
+            print(f"  Disk {count} | {name} port/device {slot} | capacity {capacity} | size on host {used}")
+            print("   ", path)
+    if not count:
+        print("  No hard disks listed in saved configuration")
+    print("Enabled network adapters")
+    slots = [k[3:] for k in sorted(data) if re.fullmatch("nic[1-8]", k) and data[k] != "none"]
+    for slot in slots:
+        mode = data["nic"+slot]
+        bridge = data.get("bridgeadapter"+slot, "unknown") if mode == "bridged" else ""
+        print("  Slot", slot, "|", data.get("nictype"+slot, "unknown"), "|", mode, bridge,
+              "| cable", data.get("cableconnected"+slot, "unknown"))
+    if not slots:
+        print("  None enabled")
+    print("=== End of preview ===\n")
+
+
 def settings(data):
-    print("Choose a resource operation")
-    action = choose(["vCPUs", "RAM (MiB)", "Network adapter model", "Network attachment",
-                     "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
-                     "Repair persistent mount", "Undo last CPU, RAM or network change"])
+    options = ["vCPUs", "RAM (MiB)", "Network adapter model", "Network attachment",
+               "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
+               "Repair persistent mount", "Undo last CPU, RAM or network change"]
+    print("Which resource do you want to change?")
+    for index, label in enumerate(options, 1):
+        print(index, label)
+    print("0 Return to host menu without changes")
+    choice = number("Choose operation", 0, len(options))
+    if not choice:
+        return None
+    action = options[choice-1]
     if action == "vCPUs":
-        return {"cpus": str(number(action, 1, cpu_limit()))}
+        return {"cpus": str(number("New total vCPUs", 1, cpu_limit()))}
     if action == "RAM (MiB)":
         limit = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 1048576
         return {"memory": str(number(action, 128, limit - 1024))}
@@ -231,11 +287,11 @@ def main(base=Path("/root/.vbox-resources")):
     host.service_check(uid, account)
     running = data["VMState"] == "running"
     require(running or data["VMState"] == "poweroff", "Invalid power state")
-    print("Current CPUs", data["cpus"], "RAM MiB", data["memory"])
-    for k in sorted(data):
-        if re.fullmatch("nic[1-8]", k) and data[k] != "none":
-            print("Slot", k[3:], data[k], data.get("nictype"+k[3:]), data.get("bridgeadapter"+k[3:], ""))
+    preview(uid, cfg, data)
     plan = settings(data)
+    if plan is None:
+        print("Preview complete. No VM changes requested.")
+        return
     undo = folder/"settings.undo"
     if plan == "Undo":
         require(undo.is_file(), "No prior settings change recorded")
@@ -264,7 +320,10 @@ def main(base=Path("/root/.vbox-resources")):
             extra = int(plan["memory"]) - (int(data["memory"]) if running else 0)
             require(extra <= 0 or extra + 1024 <= free // 1024, "Insufficient available RAM")
         require(previous != plan, "Already configured")
-        print("Change", previous, "to", plan)
+        if "cpus" in plan:
+            print(f"Proposed vCPU change: {previous['cpus']} -> {plan['cpus']}")
+        else:
+            print("Change", previous, "to", plan)
     if plan != "Repair":
         preflight(uid, cfg, account, data, plan)
     print("Target", hostname, uid, cfg, "as", account.pw_name)

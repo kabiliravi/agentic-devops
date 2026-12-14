@@ -179,3 +179,49 @@ class Resources(unittest.TestCase):
             self.assertEqual(disks.call_count, 3)
             undo = json.loads((self.folder/self.uid/"settings.undo").read_text())
             self.assertEqual(undo["before"], {"cpus": "2"})
+
+    @patch.object(vm.ctl, "command")
+    def test_preview_before_resource_selection(self, command):
+        import io
+        command.return_value = "Capacity:       65536 MBytes\nSize on disk:   8192 MBytes\n"
+        self.cfg.write_text(self.cfg.read_text().replace(
+            'type="HardDisk"/>', f'type="HardDisk"><Image uuid="{{{self.medium}}}"/></AttachedDevice>'))
+        data = dict(name="demo", VMState="running", cpus="2", memory="16384",
+                    nic1="bridged", nictype1="virtio", bridgeadapter1="test0")
+        data['"SATA-ImageUUID-0-0"'] = self.medium
+        data['"SATA-0-0"'] = "demo.vdi"
+        with patch("sys.stdout", new_callable=io.StringIO) as out, patch("builtins.input", return_value="0"):
+            vm.preview(self.uid, self.cfg, data)
+            self.assertIsNone(vm.settings(data))
+        report = out.getvalue()
+        for value in ("demo", self.uid, "running", "vCPUs 2", "16 GiB", "65536 MBytes",
+                      "8192 MBytes", "demo.vdi", "virtio", "bridged", "test0"):
+            self.assertLess(report.index(value), report.index("Which resource"))
+        command.assert_called_once_with(vm.ctl.VBOX, "showmediuminfo", "disk", self.medium, timeout=15)
+        data['"SATA-ImageUUID-0-0"'] = self.uid
+        with self.assertRaisesRegex(ValueError, "Live disk differs"):
+            vm.preview(self.uid, self.cfg, data)
+
+    def test_missing_medium_sizes_are_unknown(self):
+        with patch.object(vm.ctl, "command", side_effect=ValueError("inaccessible")):
+            self.assertEqual(vm.medium_sizes(self.medium), ("unknown", "unknown"))
+
+    def test_preview_only_never_changes_vm(self):
+        import pwd
+        from contextlib import ExitStack
+        owner = pwd.getpwuid(0)
+        with ExitStack() as stack:
+            def mock(obj, key, **kwargs):
+                return stack.enter_context(patch.object(obj, key, **kwargs))
+            mock(vm.os, "geteuid", return_value=0)
+            mock(vm.ctl, "owner")
+            mock(vm.host, "registry", return_value={self.uid: self.cfg})
+            mock(vm.host, "service_check")
+            mock(vm.host, "check_config", return_value=dict(VMState="running", cpus="2", memory="4096"))
+            transition = mock(vm.host, "transition")
+            modify = mock(vm, "vbox")
+            with patch("builtins.input", side_effect=[vm.socket.gethostname(), owner.pw_name, "1", "0"]):
+                vm.main(self.folder)
+            transition.assert_not_called()
+            modify.assert_not_called()
+            self.assertFalse((self.folder/self.uid/"settings.undo").exists())

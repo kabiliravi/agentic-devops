@@ -29,6 +29,7 @@ DEBIAN = {
     "recovery": ("Debian restore rehearsal menu", "007-vm-restore.sh"),
     "kvm": ("Debian KVM preview, apply, verification or rollback", "005-kvm-fix.sh"),
     "shutdown": ("Debian pre-reboot readiness and graceful stop", "003-pre-reboot.sh"),
+    "resources": ("Debian change CPUs, RAM, network adapters or guest storage", "009-resources.sh"),
 }
 HOST = {"inspect": "Inspect one registered VM", "create": "Create a headless VM",
         "start": "Start headless", "stop": "Graceful ACPI shutdown",
@@ -200,7 +201,7 @@ def prerequisites(action):
             required += ["VBoxManage", "runuser"]
         if action in ("cold", "recovery"):
             required += ["lsblk", "findmnt", "umount", "mount", "tune2fs"]
-        if action in ("cold", "shutdown", "legacy"):
+        if action in ("cold", "shutdown", "legacy", "resources"):
             required += ["fuser", "systemctl"]
         if action == "cold":
             required += ["tar", "du"]

@@ -1,6 +1,6 @@
 ---
 name: virtualbox-operations
-description: Guide headless VirtualBox provisioning, diagnostics, backup, restore rehearsal and guarded retirement from the host, guest or trusted client. Use for resumable service checks across platforms and Debian-specific boot, KVM and performance issues.
+description: Guide VirtualBox CPU and RAM resizing, NIC changes, automated data disk mounts, headless provisioning, diagnostics, backup, restore rehearsal and guarded retirement from the host, guest or trusted client. Use for resumable service checks across platforms and Debian-specific boot, KVM and performance issues.
 ---
 
 # VirtualBox Operations
@@ -33,6 +33,8 @@ For missing tools follow [the guided setup](README.md#first-run-and-missing-tool
 4. For [portable backup and retirement](README.md#back-up-recover-or-retire-a-portable-vm) preserve a separate verified copy. Confirm each shutdown, registration change, quarantine or purge individually. Never use destructive cleanup for an unmanaged VM.
 
 ### Debian host extensions
+
+For CPU, RAM, network or data disk requests choose **Physical host** and [the resource wizard](scripts/009-resources.sh). Follow [the resource workflow](README.md#change-vm-resources). Verify the host, owner, VM and approved maintenance scope. Use the built-in undo, reattach or mount repair actions for recovery. Only new blank image files may be formatted. Never format an existing device or delete a detached disk.
 
 For an approved automated trial after a manual change, use [the owner-aware launcher](scripts/002-auto.sh) and [its workflow](README.md#one-run-after-a-manual-cpu-change). The operator enters the host account that saved the VM, distinct from guest credentials. Compare previous, current XML and live counts. Refuse mismatched ownership, concurrent sessions or a busy disk. Keep VirtualBox and the boot unit under the selected account. The original launcher below remains available for individual actions.
 

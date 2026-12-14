@@ -28,6 +28,31 @@ class Lifecycle(unittest.TestCase):
                 vm.operate(self.uid,action,self.cfg)
                 self.assertEqual(c.call_args_list[0].args,(vm.VBOX,*cmd))
 
+    def test_stop_retries_console_race_once_without_resending_acpi(self):
+        states = [{"VMState": "running"}, {"VMState": "poweroff"}]
+        replies = ["", ValueError("VBOX_E_INVALID_OBJECT_STATE"), 'VMState="poweroff"']
+        with (patch.object(vm, "check_state", side_effect=states),
+              patch.object(vm, "command", side_effect=replies) as command,
+              patch.object(vm.time, "sleep")):
+            vm.operate(self.uid, "stop", self.cfg)
+            self.assertEqual([c.args[1] for c in command.call_args_list],
+                             ["controlvm", "showvminfo", "showvminfo"])
+
+    def test_console_race_respects_stop_deadline(self):
+        with (patch.object(vm, "check_state", return_value={"VMState": "running"}),
+              patch.object(vm, "command", side_effect=["", ValueError("VBOX_E_INVALID_OBJECT_STATE")]),
+              patch.object(vm.time, "sleep"),
+              patch.object(vm.time, "monotonic", side_effect=[0, 1, 181])):
+            with self.assertRaisesRegex(ValueError, "No forced"):
+                vm.operate(self.uid, "stop", self.cfg)
+
+    def test_stop_poll_preserves_other_errors(self):
+        with (patch.object(vm, "check_state", return_value={"VMState": "running"}),
+              patch.object(vm, "command", side_effect=["", ValueError("access denied")]),
+              patch.object(vm.time, "sleep")):
+            with self.assertRaisesRegex(ValueError, "access denied"):
+                vm.operate(self.uid, "stop", self.cfg)
+
     def test_timeout_no_force(self):
         with patch.object(vm,'check_state',return_value={'VMState':'running'}), \
              patch.object(vm,'command') as c, patch.object(vm.time,'monotonic',side_effect=[0,181]):

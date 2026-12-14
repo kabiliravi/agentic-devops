@@ -346,6 +346,35 @@ The scan shows module reference counts, `enable_virt_at_load`, PIDs with visible
 
 Exit status `0` means the requested checks found no issue in this snapshot. Status `2` means review is needed, including when the host lacks a visible `/dev/kvm` device. Status `1` indicates cancellation or a launcher error. Neither mode writes an automation report, changes modules, restarts services or reboots the host. No rollback is needed. Obtain separate approval for any recovery action.
 
+## Change VM resources
+
+Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. The direct shortcut is [009-resources.sh](scripts/009-resources.sh). Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
+
+| Selection | Automated actions |
+| --- | --- |
+| vCPUs or RAM | Set a higher or lower count or MiB value. Check the guest OS minimum before reducing either. |
+| Network adapter model | Select an enabled NAT or bridged slot and a supported emulated model or VirtIO. Confirm guest driver support first. |
+| Network attachment | Switch to NAT or select a listed host bridge. A changed route or address can interrupt SSH and public services. |
+| Add data disk | Enter a name and GiB size. Prepare a new ext4 image and dynamic VDI, expand SATA if needed, attach, restart and persist the UUID mount at `/mnt/<name>`. |
+| Unmount and detach | Verify the managed disk, unmount normally, remove only its managed fstab entry and detach. The VDI remains beside the VM with a `.vdi.offline` suffix. This does not reclaim host space. |
+| Reattach and mount | Verify the retained VDI identity and restore the attachment and mount without formatting. |
+| Repair persistent mount | Retry the mount and fstab entry for an attached disk without restarting. |
+| Undo last change | Restore the previous CPU, RAM or network values if the corresponding settings still match. |
+
+The host needs VirtualBox 7.2, Python 3.9+, systemd, runuser and fuser. The wizard requests a graceful shutdown for a running VM, verifies offline changes, then restores its running state. A powered-off VM stays off for CPU, RAM and network operations. Failure can leave the VM off. Inspect the reported state before retrying. Confirm guest connectivity and application health after restart.
+
+Storage requires a running Linux guest with a stable SSH endpoint, a trusted key in the administrator’s SSH configuration, existing noninteractive sudo access for guest Python 3, readable DMI UUID, util-linux and ext4 support. The host needs OpenSSH and e2fsprogs. Use a dedicated VM directory, a single AHCI controller with the system disk at port zero and no snapshots. Stop application writes before removal. A busy mount blocks detachment. The wizard never formats a guest block device. New mounts belong to root.
+
+Keep the private per-VM records under `/root/.vbox-resources` with your recovery materials. They include disk identities, prior settings and configuration copies. Back these records up separately from the VM directory. If SSH fails after attachment, restore connectivity and choose **Repair persistent mount**. If removal stops after guest unmount, use the same repair action while attached or **Reattach and mount** after detachment.
+
+Tests simulate VirtualBox lifecycle and SSH. Image creation was exercised with a disposable ext4 image and VirtualBox 7.2. Validate a complete cycle on a disposable VM before production use.
+
+## Troubleshoot ACPI shutdown
+
+If the journal shows `VBOX_E_INVALID_OBJECT_STATE` during a status poll after ACPI, the guest may be releasing its console. The helper retries the read within the existing 180-second deadline. It sends ACPI once. If verification times out, check the console and the owner’s VM state before taking further action.
+
+Existing services use a separate copy of `scripts/lifecycle.py`. Re-enabling the unit leaves that copy unchanged. During approved maintenance, compare the installed helper named in `ExecStop` with the reviewed source, back up the original with its ownership and mode, and deploy the reviewed copy atomically. Verify a supervised stop and start and check the journal. Restore the original helper if verification fails.
+
 ## Configure KVM on demand
 
 Use [005-kvm-fix.sh](scripts/005-kvm-fix.sh) after confirming a hardware virtualization conflict and checking for competing workloads. Debian with initramfs-tools, kmod, Python 3.9+ and a modular KVM driver supporting [enable_virt_at_load](https://docs.kernel.org/admin-guide/kernel-parameters.html) is required. Keep firmware virtualization enabled. KVM can still compete with VirtualBox when a KVM guest starts.

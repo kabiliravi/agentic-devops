@@ -1,0 +1,305 @@
+"""Debian owner-aware offline changes with verified guest data volumes."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import uuid
+import xml.etree.ElementTree as ET
+
+import automate as host
+import lifecycle as ctl
+from lifecycle import require
+from vbox_repair import select
+
+
+def choose(items):
+    items = list(items)
+    return items[select(items)]
+
+
+def number(label, low, high):
+    value = int(input(f"{label} ({low}..{high}): "))
+    require(low <= value <= high, "Outside supported range")
+    return value
+
+
+def vbox(*args):
+    return ctl.command(ctl.VBOX, *map(str, args), timeout=3600)
+
+
+def settings(data):
+    action = choose(["vCPUs", "RAM (MiB)", "Network adapter model", "Network attachment",
+                     "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
+                     "Repair persistent mount", "Undo last CPU, RAM or network change"])
+    if action == "vCPUs":
+        return {"cpus": str(number(action, 1, min(os.cpu_count() or 1, 32)))}
+    if action == "RAM (MiB)":
+        limit = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 1048576
+        return {"memory": str(number(action, 128, limit - 1024))}
+    if action.startswith("Network"):
+        slot = choose(sorted(k[3:] for k in data if re.fullmatch("nic[1-8]", k)
+                             and data[k] in ("nat", "bridged")))
+        if action.endswith("model"):
+            return {"nictype"+slot: choose(["virtio", "82540EM", "82543GC", "82545EM", "Am79C973"])}
+        mode = choose(["nat", "bridged"])
+        result = {"nic"+slot: mode}
+        if mode == "bridged":
+            result["bridgeadapter"+slot] = choose(re.findall(r"^Name:\s+(.+)$", vbox("list", "bridgedifs"), re.M))
+        return result
+    return action.split()[0]
+
+
+def verify(data, changes):
+    for key, value in changes.items():
+        require(data.get(key) == value, "Verification failed for "+key)
+
+
+def modify(uid, changes):
+    args = []
+    for key, value in changes.items():
+        option = key.replace("nictype", "nic-type").replace("bridgeadapter", "bridge-adapter")
+        args.extend(["--"+option, value])
+    vbox("modifyvm", uid, *args)
+
+
+def sata(cfg):
+    hw = ET.parse(cfg).find("{*}Machine/{*}Hardware")
+    controllers = hw.findall(".//{*}StorageController[@type='AHCI']")
+    require(len(controllers) == 1, "Expected one SATA controller")
+    ctrl = controllers[0]
+    used = {int(dev.attrib["port"]) for dev in ctrl.findall("{*}AttachedDevice")}
+    return ctrl.attrib["name"], int(ctrl.attrib["PortCount"]), used
+
+
+def port_for(used):
+    require(0 in used, "Expected system disk on SATA port 0")
+    return next((p for p in range(1, 30) if p not in used), None)
+
+
+def guest(endpoint, op, volume, wait=False):
+    script = Path(__file__).with_name("guest_volume.py").read_text()
+    args = ["/usr/bin/ssh", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+            "-oConnectTimeout=5", endpoint, "sudo -n /usr/bin/python3 -I -",
+            op, volume["machine"], volume["fs"], volume["name"]]
+    deadline = time.monotonic() + 180
+    while True:
+        result = subprocess.run(args, input=script, text=True, timeout=90)
+        if result.returncode == 0:
+            return
+        require(wait and result.returncode == 255 and time.monotonic() < deadline,
+                "Guest operation failed. Check trusted SSH, sudo, guest identity and mount state.")
+        time.sleep(4)
+
+
+def create(account, disk, vol):
+    work = disk.with_suffix(".work")
+    raw = str(work/"new.raw")
+    def owned(*args):
+        ctl.command(*ctl.owner_command(account, *args), timeout=3600)
+    require(not os.path.lexists(disk), "Disk exists")
+    owned("/usr/bin/mkdir", "-m", "700", str(work))
+    owned("/usr/bin/truncate", "-s", str(vol["gib"])+"G", raw)
+    try:
+        owned("/usr/sbin/mkfs.ext4", "-q", "-U", vol["fs"], raw)
+        vbox("convertfromraw", raw, disk, "--format", "VDI", "--uuid", vol["medium"])
+    finally:
+        owned("/usr/bin/rm", "-f", "--", raw)
+        owned("/usr/bin/rmdir", str(work))
+    owned("/usr/bin/chmod", "600", str(disk))
+
+
+def parked(disk):
+    return disk.with_suffix(".vdi.offline")
+
+
+def move(account, source, target):
+    require(source.is_file() and not source.is_symlink() and not os.path.lexists(target),
+            "Expected a single managed disk")
+    ctl.command(*ctl.owner_command(account, "/usr/bin/mv", "-n", "--", str(source), str(target)))
+    require(target.is_file() and not source.exists(), "Disk rename failed")
+
+
+def attached(data, ctrl, port):
+    return data.get(f'"{ctrl}-ImageUUID-{port}-0"', "").strip("{}").lower()
+
+
+def volume_plan(action, folder, cfg, data, uid):
+    machine = ET.parse(cfg).find("{*}Machine")
+    require(machine is not None and machine.find(".//{*}Snapshot") is None
+            and not machine.get("currentSnapshot"), "Snapshot chains unsupported")
+    ctrl, count, used = sata(cfg)
+    if action == "Add":
+        name = input("New mount name under /mnt: ").strip()
+        require(re.fullmatch("[a-z][a-z0-9_-]{0,31}", name), "Use lowercase letters, digits, _ or -")
+        require(not (folder/(name+".json")).exists(), "Volume already recorded")
+        size = number("Disk GiB", 1, max(0, shutil.disk_usage(cfg.parent).free // 2**30 - 2))
+        vol = dict(name=name, fs=str(uuid.uuid4()), medium=str(uuid.uuid4()), gib=size,
+                   machine=str(uuid.UUID(data.get("hardwareuuid", uid).strip("{}"))))
+    else:
+        name = choose(sorted(p.stem for p in folder.glob("*.json")))
+        vol = json.loads((folder/(name+".json")).read_text())
+    disk = cfg.parent / ("data-"+vol["fs"]+".vdi")
+    if action in ("Unmount", "Repair"):
+        ports = [p for p in used if p and attached(data, ctrl, p) == vol["medium"]]
+        require(len(ports) == 1, "Managed data disk not attached or snapshot active")
+        port = ports[0]
+        require(data.get(f'"{ctrl}-{port}-0"') == str(disk), "Disk path mismatch")
+    else:
+        port = port_for(used)
+        require(port is not None, "SATA controller full")
+        if action == "Reattach":
+            require((disk.is_file() != parked(disk).is_file()) and vol["medium"] not in str(data),
+                    "Missing, ambiguous or attached VDI")
+            source = disk if disk.exists() else parked(disk)
+            require(not source.is_symlink(), "Linked VDI")
+            with source.open("rb") as stream:
+                stream.seek(392)
+                require(str(uuid.UUID(bytes_le=stream.read(16))) == vol["medium"], "VDI identity mismatch")
+    print(action, disk, vol["gib"], "GiB", ctrl, port, "/mnt/"+name)
+    return vol, disk, ctrl, count, port
+
+
+def attach(uid, ctrl, count, port, disk):
+    if disk and port >= count:
+        vbox("storagectl", uid, "--name", ctrl, "--portcount", port+1)
+    vbox("storageattach", uid, "--storagectl", ctrl, "--port", port,
+         "--device", 0, "--type", "hdd", "--medium", disk or "none")
+
+
+def main(base=Path("/root/.vbox-resources")):
+    require(os.geteuid() == 0, "Run on Debian as administrator")
+    os.umask(0o077)
+    hostname = socket.gethostname()
+    require(input("Confirm host "+hostname+": ") == hostname, "Cancelled")
+    account = pwd.getpwnam(input("VirtualBox owner: ").strip())
+    ctl.owner = account
+    registry = host.registry(account)
+    uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
+    cfg = registry[uid]
+    require(host.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration")
+    folder = base / uid
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = open(folder/"lock", "a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    data = host.check_config(uid, cfg, account)
+    host.service_check(uid, account)
+    running = data["VMState"] == "running"
+    require(running or data["VMState"] == "poweroff", "Invalid power state")
+    print("Current CPUs", data["cpus"], "RAM MiB", data["memory"])
+    for k in sorted(data):
+        if re.fullmatch("nic[1-8]", k) and data[k] != "none":
+            print("Slot", k[3:], data[k], data.get("nictype"+k[3:]), data.get("bridgeadapter"+k[3:], ""))
+    plan = settings(data)
+    undo = folder/"settings.undo"
+    if plan == "Undo":
+        require(undo.is_file(), "No prior settings change recorded")
+        saved = json.loads(undo.read_text())
+        verify(data, saved["after"])
+        plan = saved["before"]
+    storage = isinstance(plan, str)
+    if storage:
+        require(running, "Storage automation needs a running guest for SSH verification")
+        vol, disk, ctrl, count, port = volume_plan(plan, folder, cfg, data, uid)
+        endpoint = input("Trusted SSH alias or user@host for guest: ").strip()
+        require(re.fullmatch("[A-Za-z0-9_][A-Za-z0-9_.@-]*", endpoint), "Invalid SSH target")
+        guest(endpoint, "probe", vol)
+    else:
+        previous = {k: data[k] for k in plan if k in data}
+        for key in plan:
+            if re.fullmatch("nic[1-8]", key):
+                bridge = "bridgeadapter"+key[3:]
+                if data[key] == "bridged":
+                    previous[bridge] = data[bridge]
+                else:
+                    previous.pop(bridge, None)
+        require(previous, "Previous configuration unavailable")
+        if "memory" in plan:
+            free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1])
+            extra = int(plan["memory"]) - (int(data["memory"]) if running else 0)
+            require(extra <= 0 or extra + 1024 <= free // 1024, "Insufficient available RAM")
+        require(previous != plan, "Already configured")
+        print("Change", previous, "to", plan)
+    print("Target", hostname, uid, cfg, "as", account.pw_name)
+    if plan != "Repair":
+        print("Graceful stop and restart." if running else "VM stays off.")
+    print("Network changes can disconnect clients. Detached disks retain data and consume space.")
+    print("Confirm a verified backup, recovery console and maintenance window.")
+    require(input("Type APPLY "+uid+": ") == "APPLY "+uid, "Cancelled")
+    fresh = host.check_config(uid, cfg, account)
+    # Runtime counters may change during operator review.
+    verify(fresh, {k: data[k] for k in data if k in ("VMState", "cpus", "memory", "hardwareuuid")
+                   or k.startswith(("nic", "bridgeadapter", '"'))})
+    if plan == "Repair":
+        guest(endpoint, "mount", vol)
+        return
+    if plan == "Add":
+        require(Path("/usr/sbin/mkfs.ext4").is_file(), "Missing host e2fsprogs")
+        create(account, disk, vol)
+        with (folder/(vol["name"]+".json")).open("x") as out:
+            json.dump(vol, out)
+    if plan == "Unmount":
+        guest(endpoint, "remove", vol)
+    if running:
+        try:
+            host.transition(uid, cfg, account, "stop")
+        except ValueError as exc:
+            # Older installed services may fail their poll during console teardown.
+            if "VBOX_E_INVALID_OBJECT_STATE" not in str(exc):
+                raise
+            require(ctl.check_state(uid, str(cfg))["VMState"] == "poweroff", "Stop incomplete")
+    offline = host.check_config(uid, cfg, account)
+    require(offline["VMState"] == "poweroff", "VM must be off")
+    host.disk_check(cfg, account)
+    backup = folder/(str(time.time_ns())+".vbox")
+    backup.write_bytes(cfg.read_bytes())
+    print("Saved configuration", backup)
+    if storage:
+        require(sata(cfg)[:2] == (ctrl, count), "Controller changed")
+        removing = plan == "Unmount"
+        if removing:
+            require(attached(offline, ctrl, port) == vol["medium"], "Attachment changed")
+        else:
+            require(port not in sata(cfg)[2], "Port occupied")
+        if plan == "Reattach" and parked(disk).exists():
+            move(account, parked(disk), disk)
+        attach(uid, ctrl, count, port, None if removing else disk)
+        after = host.check_config(uid, cfg, account)
+        require(attached(after, ctrl, port) == ("" if removing else vol["medium"]), "Disk check failed")
+        if removing:
+            require(str(disk) not in after.values(), "Disk still attached")
+            move(account, disk, parked(disk))
+    else:
+        verify(offline, previous)
+        try:
+            modify(uid, plan)
+            verify(ctl.check_state(uid, str(cfg)), plan)
+            tmp = undo.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"before": previous, "after": plan}))
+            tmp.replace(undo)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            if ctl.check_state(uid, str(cfg))["VMState"] == "poweroff":
+                modify(uid, previous)
+                verify(ctl.check_state(uid, str(cfg)), previous)
+                print("Restored previous settings")
+                if running:
+                    host.transition(uid, cfg, account, "start")
+            raise
+    if running:
+        host.transition(uid, cfg, account, "start")
+        if storage and not removing:
+            guest(endpoint, "mount", vol, wait=True)
+    print("Verified", uid, plan)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, EOFError, KeyboardInterrupt, subprocess.SubprocessError, ET.ParseError) as exc:
+        sys.exit(f"Stopped: {exc}. Check VM power and volume state before retrying.")

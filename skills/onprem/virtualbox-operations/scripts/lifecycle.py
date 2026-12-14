@@ -99,7 +99,13 @@ def operate(uid, action, cfg, *, recovery=False):
     deadline = time.monotonic() + (180 if action == "stop" else 60)
     while time.monotonic() < deadline:
         time.sleep(2)
-        raw = command(VBOX, "showvminfo", uid, "--machinereadable")
+        try:
+            raw = command(VBOX, "showvminfo", uid, "--machinereadable")
+        except ValueError as error:
+            # The console can disappear while ACPI shutdown releases its session.
+            if action == "stop" and "VBOX_E_INVALID_OBJECT_STATE" in str(error):
+                continue
+            raise
         if action=="start" and 'VMState="aborted"' in raw.splitlines():
             raise ValueError("Startup returned to aborted. Inspect the newest VBox.log before retrying.")
         if 'VMState="'+want+'"' in raw.splitlines():

@@ -1,6 +1,6 @@
 ---
 name: virtualbox-debian
-description: Diagnose slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, reversible CPU and NIC trials, graceful ACPI shutdown, owner-aware headless start and optional systemd autostart.
+description: Create and verify timestamped offline VM backups on separate disks. Diagnose KVM conflicts, failed autostart and slow Oracle VirtualBox guests on Debian-based hosts. Use for bridged network and SSH delays, CPU or disk pressure, timer warnings, reversible CPU and NIC trials, graceful ACPI shutdown, owner-aware headless start and optional systemd autostart.
 ---
 
 # VirtualBox on Debian
@@ -41,7 +41,13 @@ For an approved automated trial after a manual change, use [the owner-aware laun
 
 For a writable virtual disk warning, use [the permission workflow](README.md#protect-a-vm-disk-without-stopping-the-guest). Confirm the VM file owner and backup requirements. Action `p` previews the modes. Require explicit approval for disk-only or dedicated directory changes. Recheck access from the VM owner. Action `u` can restore the recorded modes after approval, potentially reopening access.
 
+For a first backup, follow [the offline backup workflow](README.md#back-up-a-vm-to-another-disk). Use [006-vm-backup.sh](scripts/006-vm-backup.sh) with [the interactive guide](README.md#run-the-guided-inspection-and-backup) to select a separate ext4 partition, check mount flags and inspect sizes. Prefer `disks` and `preview` for strictly read-only checks. Require distinct confirmation before mounting, detaching or switching to writable storage. Preserve all existing directories. Never format or change disk ownership. Identify the guest and a separate physical destination. Explain downtime, file scope and recovery limits. Obtain approval for creation and graceful shutdown, then separate approval for restart. Never count a partial archive or configuration copy as a tested restore.
+
 For host maintenance with an installed startup unit, follow [the pre-reboot procedure](README.md#before-rebooting-a-debian-host). Use the [dedicated launcher](scripts/003-pre-reboot.sh) after confirming scope. Stop on any failed check. A VM shutdown approval does not authorize rebooting the physical host.
+
+After a reboot or a VT-x or AMD-V conflict, run the [post-boot audit](README.md#after-rebooting-a-debian-host) before any retry. Use [the launcher](scripts/004-post-boot.sh) with `--kvm-only` for host diagnostics without VM selection. Treat missing visibility as unresolved. Check scheduled workloads separately. Never infer permission to unload KVM, change boot parameters or start a guest from an empty process list.
+
+For a confirmed KVM reservation conflict, follow [Configure KVM on demand](README.md#configure-kvm-on-demand). Start with the read-only preview. Obtain separate approval for installation, rollback and reboot. Verify the intended boot kernel and recovery access.
 
 ## Verification
 
@@ -49,7 +55,7 @@ Use the original registration. Check actual VM state separately from the oneshot
 
 ## Rollback
 
-Obtain approval to revert. Action `d` disables future boot starts without interrupting the guest. Shut down cleanly, select the same UUID and choose `r` to restore the pending CPU or NIC trial. Verify restored settings and boot from the console. If the recorded state no longer matches, inspect the original XML and JSON records before manual recovery. XML cannot restore guest disks, jobs or data. For service and temporary NAT rollback use the workflow notes.
+For backup failures check guest state and preserve existing backups. Follow [the isolated restore procedure](references/workflows.md#restore-a-cold-backup-in-isolation) before any approved recovery. Obtain approval to revert. Action `d` disables future boot starts without interrupting the guest. Shut down cleanly, select the same UUID and choose `r` to restore the pending CPU or NIC trial. Verify restored settings and boot from the console. If the recorded state no longer matches, inspect the original XML and JSON records before manual recovery. XML cannot restore guest disks, jobs or data. For service and temporary NAT rollback use the workflow notes.
 
 ## Safety notes
 

@@ -142,4 +142,77 @@ Resuming brings back the conversation. The server’s state can change while you
 
 In my case, the pre-reboot check had passed. After reboot, the journal showed that VirtualBox had tried to start the guest and failed with `VERR_VMX_IN_VMX_ROOT_MODE`. KVM was loaded with `enable_virt_at_load` set to `Y`. That gave me a specific lead to investigate before touching the guest again.
 
+## The guest started once I released VT-x
+
+The boot service had done its job far enough to expose a second problem. VirtualBox couldn’t get hardware virtualization. I checked the physical host from a root shell because a restricted Codex session could see only a few processes. An empty process list there would have been misleading.
+
+From the VirtualBox skill directory, these are the two checks I use now.
+
+```bash
+./scripts/004-post-boot.sh --kvm-only
+./scripts/004-post-boot.sh
+```
+
+The first looks for KVM device handles and possible hypervisor processes. The second also checks the current boot journal, the service owner and the VM’s actual state. I found no active KVM users. I also checked for configured guests, services and scheduled jobs.
+
+With the guest powered off, I temporarily unloaded the Intel KVM module and retried the existing systemd service. VirtualBox started the guest under its usual account with two vCPUs, 16 GB of RAM and the VirtIO adapter bridged to the original interface. The service reported `active (exited)`. The guest UUID appeared in the owner’s running list. That second check mattered because the startup service finishes once it has launched the VM.
+
+I left hardware virtualization enabled in the BIOS. On this kernel, [KVM can acquire virtualization resources when a guest needs them](https://docs.kernel.org/admin-guide/kernel-parameters.html). My proposed persistent setting is `options kvm enable_virt_at_load=0`. A KVM guest could still compete with VirtualBox if I started both.
+
+## The backup I needed before the next reboot
+
+One line in my maintenance checklist stopped me. Could I restore the guest if the next change went wrong?
+
+I had saved copies of the VM settings. Those files could tell me how many CPUs I’d assigned. They couldn’t bring back a database on the virtual disk. I added a [guided offline backup](../../skills/onprem/virtualbox-debian/README.md#back-up-a-vm-to-another-disk) before going any further.
+
+The host confirmed that the third partition was unmounted. Its label said `ext3`, but its filesystem type was ext4. I used the filesystem UUID to identify it. Writing to an empty mount directory could have filled the system disk.
+
+I created a mount point and inspected the partition with `ro,noload,nodev,nosuid,noexec`. The [ext4 documentation](https://www.kernel.org/doc/html/latest/admin-guide/ext4.html) explains why I used `noload`. Even a read-only mount can replay the journal. My mount report displayed `norecovery`, another name for the same option.
+
+| What I measured | Result |
+| --- | ---: |
+| Space available on the backup filesystem | About 869 GiB |
+| Existing directory named `vm` | 22 GiB |
+| Production VM directory on the source disk | 11 GiB |
+
+That 22 GiB directory changed my plan. I didn’t know what was in it or whether I could restore it. I left it alone. The production directory’s 11 GiB figure came from `du`. Sparse virtual disks can have a much larger logical size, so the backup helper uses the logical file sizes and adds a reserve before offering a destination.
+
+## Turning the disk inspection into one guided command
+
+I put those manual steps into the [backup guide](../../skills/onprem/virtualbox-debian/README.md#run-the-guided-inspection-and-backup). In the skill directory on the host, I can now run one command.
+
+```bash
+./scripts/006-vm-backup.sh guide
+```
+
+The guide offers to run tests, checks the selected VM and shows the disk choices. It recognizes an existing inspection mount. For an unmounted partition it asks before creating the mount point and mounting read-only. It then lists the top-level entries, including hidden ones, and measures the directories on both disks.
+
+I can finish at the inspection prompt with the disk still read-only. To write a backup, I have to confirm the device. The guide unmounts it, checks the UUID and filesystem state again, then mounts it writable. The mount lasts for the current session without changing the host’s startup configuration. The VM stays online through this step.
+
+The disk’s top directory belonged to the VM owner and had mode `0700`. Changing ownership recursively would have affected the existing files. The helper accepts that private directory for the selected owner and keeps new archives in a separate administrator-owned folder. I still want an independent copy because the owner of the parent directory can rename a folder inside it.
+
+For this VM I chose a cold backup. That costs downtime while the guest shuts down, the files are copied and the archive is checked. The tradeoff is that I can compare the archive against a disk that has stopped changing. The helper supports a dedicated directory with ordinary local VDI files. Snapshot chains and external disks need a different plan.
+
+During an approved maintenance window, typing `BACKUP` brings up a separate confirmation that includes the VM UUID. It requests a graceful shutdown, checks disk release and archives the directory under the VM owner’s account. Each run gets a private folder. An example looks like this.
+
+```text
+VirtualBox-Backups/
+  <VM-UUID>/
+    2026-12-14T073000.000000Z/
+      vm.tar
+      SHA256SUMS
+```
+
+A folder ending in `.partial` is unfinished. After the archive matches the source, the helper records its checksum and finalizes the timestamped folder. The guide also offers to restart the guest and recheck the checksum. I can later run `./scripts/006-vm-backup.sh verify "$backup"` with the completed directory in `backup`. The real recovery test is to restore a copy on an isolated host, disconnect its network adapters and check the data and applications. I also need a way to reach the physical console if Debian fails to boot.
+
+## What remains to prove
+
+I ran `./scripts/005-kvm-fix.sh preview`. The running kernel supported the option, and its early boot image contained the KVM module. The preview found no existing override. I stopped there.
+
+Once recovery is tested, the planned `apply` step checks for package activity, saves the current initramfs, creates the module configuration and refreshes the image for the running kernel. The `verify` step checks the files on disk. A separate `rollback` action removes the unchanged managed setting and rebuilds the image. None of those operations reboots the host.
+
+For the next approved reboot, I’ll use `003-pre-reboot.sh` to shut the guest down cleanly and check the startup unit. After the host returns, I’ll run `005-kvm-fix.sh post-boot` and `004-post-boot.sh` before trying any manual start. I’ll check SSH, Webmin and the applications from the usual client. So far I’ve verified a manual service start and a sample archive restore. The production backup, persistent change and unattended boot test are still ahead.
+
+## The two checks I’d keep
+
 If I had to troubleshoot this again, I’d run the loopback check and the 30-process test before changing a single setting. Those two measurements saved me from redesigning the network to fix a delay I could reproduce entirely inside the guest.

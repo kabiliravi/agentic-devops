@@ -21,6 +21,8 @@ Confirm the physical hostname, VM name and UUID, current owner, guest availabili
 
 ## Steps
 
+Before maintenance, use the companion virtualbox-debian skill if installed. Its `006-vm-backup.sh disks` and `preview` actions help select a separate disk. Use its `guide` action for interactive mount inspection and backup before changing boot settings. Require a tested restore and console access before boot changes. On a failed boot use `004-post-boot.sh` to compare owner state and journal evidence, then `005-kvm-fix.sh preview` for a confirmed KVM conflict. Each mutation needs separate approval.
+
 1. Run `./scripts/check-boot.sh` in this skill folder. The [read-only audit](scripts/check-boot.sh) asks for the local hostname and UUID. Compare the unit state with the running VM list. Stop on mismatches.
 2. Check for competing desktop sessions, cron jobs and native VirtualBox autostart. On a failed boot, check driver readiness, filesystem mounts and competing hypervisors. Do not unload KVM modules automatically.
 3. Explain administrator privileges, guest downtime, service files, resource use and the recovery limits. Obtain explicit approval before changes. For a non-root registration, use the virtualbox-debian administrator launcher `./scripts/002-auto.sh`, select the actual owner and verify the service UID. Use `t` for a verified start or `v` for a running guest. For a root-owned registration in virtualbox-debian run `./scripts/001-start.sh` and select the same UUID. Choose `s` for a graceful stop or `h` for background start. Wait for verified state before further changes.

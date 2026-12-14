@@ -243,11 +243,14 @@ def pre_reboot(uid,cfg,account):
 
 
 def main():
-    require(sys.argv[1:] in ([],["--pre-reboot"]),"Unexpected launcher arguments")
+    require(sys.argv[1:] in ([],["--pre-reboot"],["--post-boot"],["--post-boot","--kvm-only"]),"Unexpected launcher arguments")
     ctl.root_owner()
     host=socket.gethostname()
     print("Debian host",host)
     require(input("Confirm host name: ").strip()==host,"Cancelled or host mismatch")
+    if sys.argv[1:] == ["--post-boot", "--kvm-only"]:
+        import post_boot
+        sys.exit(0 if post_boot.kvm() else 2)
     account=pwd.getpwnam(input("Linux account that saved the VM settings: ").strip())
     ctl.owner=account
     selected=registry(account)
@@ -255,6 +258,10 @@ def main():
     entries=list(selected.items())
     index=v.select([f"{uid}  {cfg}" for uid,cfg in entries])
     uid,cfg=entries[index]
+    if sys.argv[1:] == ["--post-boot"]:
+        import post_boot
+        require(root.get(uid, cfg) == cfg, "Conflicting root registration.")
+        sys.exit(post_boot.audit(uid, cfg, account))
     folder=v.base/uid
     folder.mkdir(parents=True,exist_ok=True)
     report=folder/("auto-"+str(time.time_ns())+".log")

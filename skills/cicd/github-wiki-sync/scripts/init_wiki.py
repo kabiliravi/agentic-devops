@@ -145,8 +145,6 @@ def main():
         if old == src:
             print("error: --migrate-from is already the source folder", file=sys.stderr)
             return 1
-        tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", str(old)],
-                                 capture_output=True).returncode == 0
         for item in sorted(old.rglob("*")):
             if item.is_dir():
                 continue
@@ -156,6 +154,10 @@ def main():
                 skipped.append(target)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
+            tracked = subprocess.run(
+                ["git", "-C", str(repo), "ls-files", "--error-unmatch", str(item)],
+                capture_output=True,
+            ).returncode == 0
             if tracked:
                 subprocess.run(["git", "-C", str(repo), "mv", "-f", str(item), str(target)], check=True)
             else:

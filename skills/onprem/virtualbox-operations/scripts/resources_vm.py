@@ -17,6 +17,7 @@ import automate as host
 import lifecycle as ctl
 import post_boot
 import vm_backup
+import settings_owner
 import vm_sessions
 import vm_power
 from lifecycle import require
@@ -327,6 +328,12 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = open(folder/"lock", "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if sessions:
+        ctl.root_owner()
+        settings_owner.report(cfg, account)
+        if account.pw_uid and cfg.lstat().st_uid == 0:
+            settings_owner.recover(uid, cfg, account)
+            return
     cpu_trial = None
     if power:
         cpu_trial = vm_power.run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview)

@@ -284,6 +284,8 @@ class Resources(unittest.TestCase):
                 vm.main(self.folder, selected=self.uid)
             recover.assert_called_once()
             settings.assert_not_called()
+            mock(vm.ctl, "root_owner")
+            mock(vm.settings_owner, "report")
             self.audit.return_value = ("running", "111")
             with patch("builtins.input", side_effect=inputs + ["1"]):
                 vm.main(self.folder, sessions=True)

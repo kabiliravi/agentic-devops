@@ -16,7 +16,7 @@ from console_ui import say as print, ask as input, ReportStream
 require = ctl.require
 
 
-def registry(account):
+def registry(account, *, direct_uuid=None):
     entries = {}
     for location in (".config/VirtualBox/VirtualBox.xml", ".VirtualBox/VirtualBox.xml"):
         f = Path(account.pw_dir) / location
@@ -24,7 +24,10 @@ def registry(account):
             continue
         for elem in ET.parse(f).iterfind(".//{*}MachineEntry"):
             uid = str(uuid.UUID(elem.attrib["uuid"].strip("{}")))
-            path = (f.parent / elem.attrib["src"]).resolve()
+            source = f.parent / elem.attrib["src"]
+            path = source.resolve()
+            if uid == direct_uuid:
+                require(source == path, "Ownership repair requires a direct settings path without links.")
             require(uid not in entries or entries[uid] == path, "Conflicting VM registries for this account.")
             entries[uid] = path
         break

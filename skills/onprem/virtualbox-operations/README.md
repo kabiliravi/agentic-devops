@@ -445,9 +445,21 @@ If both accounts report poweroff while a matching process exists, treat the gues
 | Result | Next action |
 | --- | --- |
 | Owner session verified | Check power state. Use **16** for the resource preview. A shared registration alone needs no restart. |
-| Wrong settings owner | Reopen **17** with the login for the reported settings UID. |
+| Root-owned private settings after shutdown | Choose **17** with the intended non-root owner for [offline repair](#repair-a-root-owned-settings-file-after-shutdown). |
+| Other settings owner mismatch | Reopen **17** with the login for the reported settings UID. |
 | Both accounts claim the VM, paths differ, a process is missing, service state conflicts or access is incomplete | Stop and resolve the reported discrepancy from the host console. Never use a second start to test the result. |
 | Root alone runs the matching VM and the selected non-root owner reports poweroff | Review the proposed handoff. Press Enter to cancel without a shutdown. |
+
+### Repair a root-owned settings file after shutdown
+
+From a root login on the physical host, run `./start.sh` and choose **1 → 17**. Enter the intended non-root Linux login and select the VM by UUID and settings path. The [ownership helper](scripts/settings_owner.py) shows account groups, directory entries, numeric ownership, permissions, byte sizes and whether that login can read the configuration. It does not print file contents.
+
+If root owns an unreadable, single-link, mode `0600` settings file, the helper checks both registrations, the XML UUID, root's powered-off state, the owner's running list, VM processes, service state and open files. It requires the intended owner to own the private VM directory and attached local VDI files. Snapshots, ambiguous paths, active sessions and busy files block repair.
+
+1. Check the proposed file, UID and primary GID. Press Enter to cancel or type the displayed `REPAIR <UUID>` exactly.
+2. The helper repeats the checks and verifies the same open file before assigning its owner, group and mode `0600`. It leaves disks, previous settings, logs, service definitions and registration records alone.
+3. Look for **Configuration readable by selected owner**, **Verified poweroff and disk release** and **Ownership repair verified**. If a later check fails, the ownership change may already have succeeded. Repeat **17** to inspect the current state. Review any failed startup service separately.
+4. The guest stays off. Use **16 → 1** for a CPU change, choose a backup and review the approval. Verify the saved count before starting through **18 → 4**.
 
 ### Return a running guest to the settings owner
 

@@ -55,7 +55,7 @@ Back on my usual workstation, I can now open `./start.sh` and choose **3 Trusted
 
 Two registrations can coexist while only one account runs the guest. If that’s the intended owner and the checks agree, there’s nothing to move. If the evidence is incomplete or contradictory, the wizard stops.
 
-There’s one case the helper can correct. Root must be the only account running the matching VM, and the non-root settings owner must have the same VM registered and report it powered off. With the service checks satisfied, the wizard offers a handoff. Pressing Enter leaves the VM alone.
+For a running guest, the helper can offer a handoff. Root must be the only account running the matching VM, and the non-root settings owner must have the same VM registered and report it powered off. With the service checks satisfied, the wizard offers a handoff. Pressing Enter leaves the VM alone.
 
 I’d schedule downtime and check a tested backup and console access before typing `HANDOFF` followed by the displayed UUID. The script checks the process again, saves a settings copy and requests a graceful shutdown through the running account. It waits for both accounts to report poweroff and checks that the process has exited and released the disks. It can then start the guest under the intended owner and verify the new session. If a check fails, the VM may stay off.
 
@@ -72,6 +72,14 @@ A password login worked from my terminal even though the automated key check fai
 For the four-CPU trial I’d choose **3** in that menu, review the two-to-four proposal and decide on a backup. The first approval covers shutdown. Only after the process exits and the disks are released does the wizard ask me to approve the edit and restart. On the SSH path it checks the guest’s visible CPU count again after boot.
 
 The emergency options are deliberately separate. Cutting virtual power or terminating a VM process can corrupt a database. The script never escalates after a timeout. It binds any approved signal to the verified process using a Linux PID descriptor, so a reused process number can’t redirect it. After a forced stop, I’d reassess recovery before starting anything. I’ve exercised the sequence in tests with simulated VM and SSH calls. I haven’t used it to terminate the production guest.
+
+## Why the owner still couldn’t open the VM after shutdown
+
+After the SSH connection closed, the headless process disappeared and the disk check showed no holders. The guest’s directory and virtual disk belonged to the expected account. The current `.vbox` file belonged to root and had mode `0600`. That explained why the intended owner couldn’t read the settings.
+
+I added the checks to **Physical host → 17**. The report shows permissions and ownership alongside the account’s actual read access. The helper checks both registrations, the running list, service state, VM processes and open files before offering a repair.
+
+I’d verify the file and proposed owner before typing `REPAIR` followed by the displayed UUID. The helper repeats the checks and changes just that settings file. It keeps mode `0600`, tests access as the intended owner and repeats the offline audit. The VM stays off so I can review the result before choosing **16** for the CPU change.
 
 ## Read the preview before choosing a resource
 

@@ -195,6 +195,8 @@ def audit(uid, cfg, account, *, details=False, power=False):
     identifier, saved = xmlinfo(cfg)
     require(identifier == uid, "Settings file UUID mismatch")
     print("Session audit", uid, "| settings UID", owner, "| selected UID", account.pw_uid)
+    if owner == 0 and account.pw_uid != 0:
+        print("Root owns the settings. Run physical host option 17 with the intended owner to check repair eligibility.")
     errors = []
 
     def probe(label, fn, *args):

@@ -76,7 +76,7 @@ def changed_files(repo_dir, base, head):
         out = wikilib.git(repo_dir, "diff", "--name-status", "--no-renames", f"{base}..{head}")
         commits = wikilib.git(repo_dir, "log", "--format=%h %s", f"{base}..{head}")
     else:
-        out = "\n".join(f"A\t{path}" for path in wikilib.git(repo_dir, "ls-files").splitlines())
+        out = "\n".join(f"A\t{path}" for path in wikilib.git(repo_dir, "ls-tree", "-r", "--name-only", head).splitlines())
         commits = "(first review: every tracked file)"
     changes = []
     for line in out.splitlines():

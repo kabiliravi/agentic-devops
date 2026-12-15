@@ -228,10 +228,9 @@ def action_menu(folder):
     pending = (folder/'pending.json').is_file()
     if pending:
         print('Pending trial:', (folder/'pending.json').read_text())
-    else:
-        print(NO_TRIAL, kind="info")
     print("1  Host bridge counters, hardware, VirtualBox timing (read only)", icon="📊")
     print("2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)", icon="🌐")
+    print("3  VM health dashboard (all checks or individual metrics)", icon="📈")
     if pending:
         print("r  Offline rollback of the pending trial", icon="↩️")
         print("a  Keep the tested change and archive its rollback record", icon="✅")
@@ -283,6 +282,9 @@ def main():
         guided(uid,d,folder)
     elif a=='1':report(d,15)
     elif a=='2':compare(d)
+    elif a=='3':
+        from vm_health import run as health_dashboard
+        health_dashboard(uid,d,logfile)
     elif a in ('c','n','r'):change(uid,folder,a)
     elif a=='a':
         accept(uid,folder,d)

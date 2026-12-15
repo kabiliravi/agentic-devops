@@ -130,6 +130,31 @@ For maintenance, start with [a VM backup on a separate disk](#back-up-a-vm-to-an
 
 In the Debian owner diagnostics submenu start with **action 1** on the physical host while the guest is running slowly. This checks the host network adapter and VirtualBox timing logs. Run **action 2** next to compare SSH through the bridge with SSH inside the guest. Both checks leave VM settings unchanged.
 
+## VM health dashboard
+
+From the physical Debian host run `./start.sh` → **1 Physical host → 11 VM health dashboard**. Confirm the hostname, select the VM and choose **3 📈 VM health dashboard**. Choose one check per run.
+
+| Key | Check | Measurements |
+| --- | --- | --- |
+| 1 📊 | All checks | All guest checks below, then host counters alongside latency tests |
+| 2 🌐 | Network | Receive and transmit Mbit/s, errors and drops per second by interface |
+| 3 ⏱️ | Latency | TCP connect, SSH greeting after connect and optional ICMP round trips in milliseconds |
+| 4 💽 | Disk I/O | Read and write MiB/s, IOPS, request wait in ms, device busy time and root filesystem space |
+| 5 📈 | CPU | Online CPUs, aggregate busy time, I/O wait and steal percentages |
+| 6 🧠 | Memory | RAM usage, available and total GiB, swap use and capacity |
+| 0 🔙 | Cancel | Leave without sampling |
+
+The VM must be running under its settings owner. A root login with a second registration checks the owner's inventory. If the guest is off, use **17** to verify its state. Diagnostics never start it and require no pending trial.
+
+Enter the Linux guest SSH login as `user@IPv4` on port 22. The account running the launcher needs a verified SSH host key. Enter passwords only at SSH prompts. The [sampler](scripts/health_probe.py) uses guest Python 3 and Linux counters without sudo, installation or a disk write benchmark. It checks the DMI UUID in either SMBIOS byte order. When DMI is inaccessible it compares a configured NIC MAC with guest interfaces. A MAC match supplements SSH host key verification.
+
+The [dashboard](scripts/vm_health.py) prints trends and saves a private, self-contained `.health.html` file beside the log under `$XDG_STATE_HOME/vbox-repair/<UUID>/` or `~/.local/state/vbox-repair/<UUID>/`. Open the printed path in a browser or transfer the file privately to a workstation. Hover over graphs to see samples. Reports contain machine identifiers.
+
+- The guest sample covers five one-second intervals. Host values follow the guest sample and include other workloads. Host root filesystem space may differ from the VM storage volume.
+- Percentages use a fixed scale. Other charts scale to each row's peak. Compare numbers across rows. Disk wait averages only active intervals. Idle disks have no latency observation.
+- Latency uses five new TCP connections to the guest SSH port without additional logins. Missing ICMP replies may indicate filtering. The SSH greeting excludes authentication. Use action **2** in the parent menu for a guest loopback comparison.
+- For hosted application checks use **Trusted client → 4**.
+
 ## One run after a manual CPU change
 
 Use [the owner-aware launcher](scripts/002-auto.sh) on the Debian host when the VM was edited in another user's GUI or when you want to automate a trial. Start a host administrator shell.
@@ -202,6 +227,7 @@ Use the address on the guest's `lo` interface for the loopback prompt. Verify th
 | --- | --- |
 | `1` | Inspect host hardware, physical NIC counters and timer warnings. |
 | `2` | Compare SSH greeting and process-start times on the host and guest. |
+| `3` | Run the [VM health dashboard](#vm-health-dashboard) for all metrics or a single category. |
 | `g` | Open [guided checks and service tools](references/workflows.md). Choose workflow 1 for prompted diagnostics or 12 for combined checks. Some other choices change guest settings. |
 | `c` | Test a lower vCPU count with the VM powered off. |
 | `n` | Test VirtIO on one bridged adapter with the VM powered off. Verify guest driver support first. |

@@ -26,7 +26,7 @@ ROLES = {"host": "Physical host / VirtualBox owner", "guest": "Inside the guest 
 DEBIAN = {
     "audit": ("Debian post-boot and KVM audit", "004-post-boot.sh"),
     "legacy": ("Debian owner-aware CPU, NIC, storage and service workflow", "002-auto.sh"),
-    "performance": ("Debian owner diagnostics and network trials", "001-start.sh"),
+    "performance": ("Debian VM health dashboard, owner diagnostics and network trials", "001-start.sh"),
     "cold": ("Debian guided disk inspection and backup", "006-vm-backup.sh", "guide"),
     "recovery": ("Debian restore rehearsal menu", "007-vm-restore.sh"),
     "kvm": ("Debian KVM preview, apply, verification or rollback", "005-kvm-fix.sh"),

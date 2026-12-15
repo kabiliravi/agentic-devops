@@ -158,6 +158,14 @@ Storage automation needs a running Linux guest, a trusted SSH connection, existi
 
 There’s a scheduling wrinkle with removal. If I request a fresh backup, the guest has to start again after the copy so the helper can unmount the filesystem inside Linux. Detaching the disk then takes another shutdown.
 
+## How I’d compare two CPUs with four
+
+I’d open `./start.sh` on the Debian host, choose **1 → 11**, select the running guest and choose **3 📈 VM health dashboard**. **1 All checks** gives me a five-second guest sample followed by a host sample while it measures latency. I’d save the private HTML report and repeat the run under a comparable workload after the CPU change.
+
+The individual checks help narrow down a pause. **2 Network** shows throughput, drops and errors. **3 Latency** separates TCP connection time from the wait for an SSH greeting. **4 Disk I/O** shows how much work the disks completed and how long requests took. **5 CPU** separates busy time, I/O wait and steal. **6 Memory** shows available RAM and swap usage.
+
+I’d compare the numbers on the graphs. Each throughput or latency row scales to its own peak, so equally tall bars can mean very different speeds. An idle disk has no completed requests to time. I’d repeat that check while the application is doing real work.
+
 ## What would convince me to keep four?
 
 I’d first confirm the new count through **Physical host → Inspect one registered VM**. From my usual workstation I’d open the launcher and choose **Trusted client / workstation → Application checks only** to check SSH, Webmin and an application page with recognizable content.

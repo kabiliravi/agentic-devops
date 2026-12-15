@@ -84,6 +84,8 @@ For a recovery rehearsal use [007-vm-restore.sh](scripts/007-vm-restore.sh) and 
 
 For service checks choose trusted client, then health checks in the launcher on an authorized client using [existing profiles](README.md#check-application-health-after-a-restart). Report each failed or skipped category. Keep secrets out of prompts. Do not infer application health solely from a running VM or successful HTTP status.
 
+For performance questions use `./start.sh` → **1 → 11 → select VM → 3** and the [VM health dashboard](README.md#vm-health-dashboard). Choose **1** for all performance checks or **2–6** for network, latency, disk I/O, CPU or memory. Report terminal trends and the private HTML path. Distinguish guest samples from subsequent host counters, unavailable metrics from zero and SSH greeting from authentication. Never start a VM or change configuration for a diagnostic request.
+
 ## Verification
 
 Use the original registration. Check actual VM state separately from the oneshot service status. Verify MAC, address, route, SSH and application access from an actual client. Compare repeated samples under similar load. Check timeouts even when the script exits successfully. Use `a` only after acceptance to retire automatic rollback. The host tools are designed for VirtualBox 7.x. Automated tests use simulated changes. Live mutations require validation on the target platform.

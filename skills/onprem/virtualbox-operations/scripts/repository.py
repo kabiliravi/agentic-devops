@@ -60,7 +60,7 @@ def clone():
 def publish(root):
     origin(root)
     review(root)
-    paths = [SKILL.as_posix(), "README.md", "skills/onprem/virtualbox-autostart/SKILL.md",
+    paths = [SKILL.as_posix(), "README.md",
              "articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md",
              ".github/workflows/virtualbox-portable.yml"]
     old = "skills/onprem/virtualbox-debian"

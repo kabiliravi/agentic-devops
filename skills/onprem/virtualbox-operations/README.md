@@ -310,7 +310,7 @@ systemctl show "$unit" -p ActiveState -p Result -p ExecMainStatus
 VBoxManage list runningvms
 ```
 
-Use `d` and type `DISABLE` to prevent future boot starts. This leaves the installed files and any active guest in place. For downtime, request shutdown separately via `s`. To re-enable, choose `b`. The companion skill `virtualbox-autostart` provides a separate read-only audit.
+Use `d` and type `DISABLE` to prevent future boot starts. This leaves the installed files and any active guest in place. For downtime, request shutdown separately via `s`. To re-enable, choose `b`.
 
 ## Back up a VM to another disk
 

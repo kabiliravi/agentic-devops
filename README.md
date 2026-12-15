@@ -28,7 +28,6 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [github-actions-pipelines](skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
-| [virtualbox-autostart](skills/onprem/virtualbox-autostart/SKILL.md) | onprem | Audit headless VirtualBox boot services and graceful shutdown on Debian. |
 | [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
 | [linux-server-admin](skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
@@ -56,7 +55,7 @@ For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an un
 
 ## Medium articles
 
-- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox diagnostics and autostart skills.
+- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox Operations skill.
 - [How I plan a VirtualBox CPU change from the terminal](articles/medium/changing-virtualbox-resources-from-the-terminal.md) — a Debian walkthrough covering VM inspection, backups, CPU and RAM changes, networking, storage and rollback.
 
 ## Use with coding agents

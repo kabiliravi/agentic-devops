@@ -102,10 +102,7 @@ First, other local users could write to the virtual disk. After checking ownersh
 
 Second, I wanted the VM to come up without a desktop login. I enabled a per-VM systemd service to start it headless under the selected owner and request a graceful ACPI shutdown when the host stops. I verified the installed unit and boot link. The real test would come when I rebooted the physical server.
 
-I turned the workflow into two reusable skills.
-
-- [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md) compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../skills/onprem/virtualbox-operations/SKILL.md) explain where to stop for approval.
-- [VirtualBox autostart](../../skills/onprem/virtualbox-autostart/SKILL.md) checks the systemd unit against the actual VM state. An enabled service and a running guest are separate things to verify.
+I turned the workflow into [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md). It compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../skills/onprem/virtualbox-operations/SKILL.md) explain where to stop for approval.
 
 From the repository root, I start with the read-only checks.
 

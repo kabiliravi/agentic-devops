@@ -1,6 +1,6 @@
 ---
 name: virtualbox-operations
-description: Guide VirtualBox CPU and RAM resizing, NIC changes, automated data disk mounts, headless provisioning, diagnostics, backup, restore rehearsal and guarded retirement from the host, guest or trusted client. Use for resumable service checks across platforms and Debian-specific boot, KVM and performance issues.
+description: Manage Debian guests on Windows, macOS, Debian-family Linux, RHEL, Fedora, CentOS and compatible BSD hosts. Guide VirtualBox CPU and RAM resizing, NIC changes, automated data disk mounts, headless provisioning, diagnostics, backup, restore rehearsal and guarded retirement from the host, guest or trusted client. Use for resumable service checks across platforms and Debian-specific boot, KVM and performance issues.
 ---
 
 # VirtualBox Operations
@@ -12,6 +12,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Use for one identified guest at a time. Start with the [role and platform guide](README.md#platform-and-role-boundaries). Trusted clients and guests can run portable checks without VirtualBox. Local hypervisor features depend on host and driver support. The optional service workflows assume Debian, systemd and Webmin. Hypervisor migration, public address reassignment and disk moves are outside these helpers.
 
 ## Prerequisites
+
+For a Debian guest, select the [physical host procedure](references/hosts.md) first. Use [portable offline settings](scripts/portable_settings.py) for CPU, RAM and adapter 1 cable changes. Reserve systemd, KVM and owner repair for compatible Debian hosts. Use NetBSD as a controller unless a compatible local host port is verified.
 
 For the portable menu use Python 3.8+ on the current account with [start.sh](start.sh) or the native Windows [PowerShell](start.ps1) and [batch](start.bat) launchers. Prefer a supported Python version. The client uses existing trusted SSH profiles and optional database clients. For VM creation use a compatible VirtualBox 7.2 host and matching trusted media.
 
@@ -25,7 +27,7 @@ Start with the normal launcher. Keep a visible key, icon and text label on every
 
 ## Inputs to gather
 
-- Confirm the local hypervisor hostname and VM UUID interactively. Verify the operating account with `id -un` and compare `VBoxManage list vms` with `VBoxManage list runningvms`.
+- Confirm the local hypervisor hostname and VM UUID interactively. Verify the operating account with `whoami` on Windows or `id -un` on Unix and compare `VBoxManage list vms` with `VBoxManage list runningvms`.
 - Let the operator enter SSH usernames, guest hostnames, addresses, interface names and storage paths in the terminal when prompted. Confirm host keys separately. Use the operator's actual loopback address for local probes.
 - Identify the slow operation, normal load, downtime tolerance, recovery access and tested backup. Get the exact change scope before acting.
 
@@ -39,7 +41,7 @@ For a different physical server choose **4 Remote physical host** at the main me
 
 1. Start the [launcher](scripts/workflow.py) without arguments through [start.sh](start.sh), [start.ps1](start.ps1) or [start.bat](start.bat). Choose physical host, guest or trusted client. Offer T for dependency checks and G for repository actions. Confirm every package installation or external write independently. Run read-only diagnostics first. For one client session use [the end-to-end workflow](README.md#one-run-from-the-trusted-client).
 2. Review [local checkpoints](README.md#checkpoints-and-recovery). Recheck machine identity, registration and current state. Never treat a checkpoint as permission to mutate. A corrupt file starts a new diagnosis.
-3. For [headless provisioning](README.md#create-a-vm-without-a-desktop), validate architecture, media and licensing before confirming allocations. Offer standard Debian for an unlisted compatible Debian derivative. Never launch a GUI.
+3. For [headless provisioning](README.md#create-a-vm-without-a-desktop), validate architecture, media and licensing before confirming allocations. Use [live ISO selection](README.md#find-and-verify-a-guest-iso) or trusted local media. Confirm download, creation and installation separately. Use hidden prompts for distinct temporary credentials. Check unattended support before boot. Offer standard Debian for an unlisted compatible Debian derivative. Never launch a GUI.
 4. For [portable backup and retirement](README.md#back-up-recover-or-retire-a-portable-vm) preserve a separate verified copy. Confirm each shutdown, registration change, quarantine or purge individually. Never use destructive cleanup for an unmanaged VM.
 
 ### Debian host extensions

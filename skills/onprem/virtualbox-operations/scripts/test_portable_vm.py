@@ -77,7 +77,7 @@ class Portable(unittest.TestCase):
             vm.power(self.uid, False)
         run.assert_called_once_with("controlvm", self.uid, "acpipowerbutton")
 
-    @patch("portable_vm.profile", return_value="Debian_64")
+    @patch("portable_vm.profile", return_value=("Debian_64", "Debian", None))
     @patch("portable_vm.machines", return_value={})
     @patch("portable_vm.platform.machine", return_value="x86_64")
     def test_create_iso(self, arch, machines, profile):
@@ -134,7 +134,7 @@ class Portable(unittest.TestCase):
     def test_reject_incompatible_media(self):
         fake = self.root / "guest.iso"
         fake.write_bytes(b"bad")
-        with patch("portable_vm.profile", return_value="Debian_64"), patch("portable_vm.machines", return_value={}), \
+        with patch("portable_vm.profile", return_value=("Debian_64", "Debian", None)), patch("portable_vm.machines", return_value={}), \
                 patch("portable_vm.run", return_value="7.2.2") as run, patch("portable_vm.choose", return_value=1), \
                 patch("builtins.input", side_effect=["test", str(fake), "0"*64]), self.assertRaises(ValueError):
             vm.create()

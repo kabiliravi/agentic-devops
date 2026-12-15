@@ -101,32 +101,83 @@ def power(uid, start):
 
 def profiles(text, arm):
     entries = []
-    for block in re.split(r"(?m)(?=^ID:\s*)", text):
-        match = re.search(r"(?m)^ID:\s*(\S+)", block)
-        description = re.search(r"(?m)^Description:\s*(.+)", block)
+    for line in text.splitlines():
+        match = re.fullmatch(r"\s*ID(?:\s*/\s*Description)?\s*:\s*(\S+)(?:\s+--\s+(.+))?\s*", line, re.I)
         if match:
-            key = match[1]
-            if ("arm" in key.lower()) == arm and not key.lower().startswith("macos"):
-                entries.append((key, description[1].strip() if description else key))
-    return entries
+            entries.append((match[1], match[2] or match[1]))
+        elif entries and line.strip().startswith("Description:"):
+            entries[-1] = (entries[-1][0], line.split(":", 1)[1].strip())
+    return [(key, desc) for key, desc in entries if ("arm" in key.lower()) == arm
+            and not key.lower().startswith("macos")]
 
 
 def profile(arm):
+    import install_media
     families = list(FAMILIES)
     group = families[choose("Guest family", families)]
     options = FAMILIES[group]
     wanted = options[choose("Guest distribution", options)]
+    source = None
+    if choose("Installation source", ["Find versions online and select an ISO", "Use local ISO or VDI"],
+              default="1") == 0:
+        try:
+            source = install_media.discover(wanted, arm)
+        except (OSError, ValueError) as error:
+            if str(error) == "Cancelled":
+                raise
+            print("No usable online listing. Check the publisher and use local media or retry.")
+            need(confirm("Type LOCAL to continue with your own media: ", "LOCAL"), "Cancelled.")
     entries = profiles(run("list", "ostypes"), arm)
     need(entries, "No compatible OS profiles advertised by this CLI.")
-    def matching(text):
-        return [item for item in entries if text.lower() in item[1].lower()]
-    preferred = matching(wanted)
-    if not preferred:
-        print("No exact profile. Standard Debian is recommended for an unspecified Debian derivative.")
-        preferred = matching("Debian") if group == "Debian and derivatives" else []
-    ordered = preferred + [item for item in entries if item not in preferred]
-    print("Confirm the profile fits your media and architecture. The list comes from this host.")
-    return ordered[choose("OS profile", [f"{i} {d}" for i, d in ordered])][0]
+    aliases = {"Linux Mint": "Ubuntu", "Pop!_OS": "Ubuntu", "MX Linux": "Debian",
+               "Raspberry Pi OS": "Debian", "Kali": "Debian", "AlmaLinux": "RedHat",
+               "Rocky": "RedHat", "Oracle Linux": "Oracle", "openSUSE": "OpenSUSE",
+               "DragonFly": "Other", "Arch": "ArchLinux"}
+    match = aliases.get(wanted, wanted).replace(" ", "").lower()
+    def rank(item):
+        key, desc = item
+        base = re.sub(r"_(?:arm)?64$", "", key.lower())
+        return (base != match, not base.startswith(match), wanted.lower() not in desc.lower(),
+                not key.endswith("64"))
+    entries.sort(key=rank)
+    print("Confirm the profile fits the media. Include all other profiles only if needed.")
+    shortlist = [item for item in entries if not rank(item)[1] or not rank(item)[2]][:8]
+    if shortlist:
+        labels = [f"{i} {d}" for i, d in shortlist] + ["Show all profiles"]
+        index = choose("OS profile", labels, default="1")
+        if index < len(shortlist):
+            return shortlist[index][0], wanted, source
+    return entries[choose("OS profile", [f"{i} {d}" for i, d in entries])][0], wanted, source
+
+
+def password_prompt(label):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            while True:
+                secret = getpass.getpass(label + " (12+ characters): ")
+                need(secret, "Cancelled.")
+                if len(secret) >= 12 and secret.isprintable() and secret == getpass.getpass("Repeat " + label + ": "):
+                    return secret
+                print("Check length and matching entries. Enter cancels.")
+        except getpass.GetPassWarning:
+            raise ValueError("Password hiding unavailable. Use a private terminal.") from None
+
+
+def unattended(args, password, admin):
+    # VBoxManage accepts only one reliable password stream on stdin.
+    with tempfile.TemporaryDirectory() as private:
+        path = Path(private) / "admin"
+        with path.open("x", encoding="utf-8") as out:
+            out.write(admin)
+        command = [*args, "--admin-password-file=" + str(path)]
+        run(*command, "--dry-run", secret=password + "\n")
+        if confirm("Preview passed. Type INSTALL to install and boot headless: ", "INSTALL"):
+            run(*command, "--start-vm=headless", secret=password + "\n", timeout=600)
+            print("Installer launched. Verify guest readiness separately.")
+        else:
+            print("Blank VM retained. No installation started.")
 
 
 def hashed(path):
@@ -153,28 +204,57 @@ def create():
     version = run("--version").strip()
     need(re.match(r"^7\.[2-9]\.", version), "Provisioning uses the VirtualBox 7.2 CLI.")
     arm = platform.machine().lower() in ("arm64", "aarch64")
-    osid = profile(arm)
-    name = input("New VM name (letters, digits and hyphens): ").strip()
+    import install_media
+    osid, wanted, source = profile(arm)
+    if source:
+        choices = ["Download and verify only"]
+        if not arm:
+            choices.insert(0, "Download and continue with unattended VM creation")
+        if choices[choose("Next step", choices, default="1")] == "Download and verify only":
+            install_media.download(*source)
+            print("No VM created.")
+            return
+    suggested = re.sub("[^a-z0-9]", "", wanted.lower()) + "-vm"
+    name = input(f"New VM name [{suggested}]: ").strip() or suggested
     need(re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,47}", name) and name not in machines().values(),
          "Choose an unused simple VM name.")
     modes = ["Clone an existing bootable VDI", "Create blank disk with a self-installing ISO"]
     if not arm:
         modes.append("Create blank disk with VirtualBox unattended ISO installation")
-    method = choose("Headless provisioning method", modes)
-    medium = Path(input("Absolute path to trusted matching-architecture media: ").strip()).expanduser()
+    if source:
+        need(not arm, "Automatic unattended installation requires x86. Use a prepared Arm ISO or VDI.")
+        print("Using VirtualBox unattended installation. Unsupported installers require prepared local media.")
+        method = 2
+        medium = install_media.download(*source)
+    else:
+        method = choose("Headless provisioning method", modes)
+        medium = Path(input("Absolute path to trusted matching-architecture media: ").strip().strip('"')).expanduser()
     need(medium.is_absolute() and medium.is_file() and trusted(medium)
          and medium.suffix.lower() == (".vdi" if method == 0 else ".iso"), "Check source media.")
-    sha = input("Expected SHA-256 from trusted source (Enter to display digest for review): ").strip().lower()
-    actual = hashed(medium)
-    print("Media SHA-256", actual)
-    need(not sha or actual == sha, "Media checksum mismatch.")
+    if not source:
+        sha = input("Expected SHA-256 from trusted source (Enter to display digest for review): ").strip().lower()
+        actual = hashed(medium)
+        print("Media SHA-256", actual)
+        need(not sha or actual == sha, "Media checksum mismatch.")
     if method == 2:
-        detected = run("unattended", "detect", "--iso=" + str(medium), "--machine-readable")
-        print("ISO detection completed. Verify platform and installer support before proceeding.")
-        need(detected.strip(), "Unrecognized ISO.")
-    cpu = int(input("vCPUs [2]: ") or "2")
-    ram = int(input("Memory MiB [4096]: ") or "4096")
-    size = int(input("Dynamic VDI size GiB [64]: ") or "64") if method else 0
+        try:
+            detected = run("unattended", "detect", "--iso=" + str(medium), "--machine-readable")
+        except ValueError:
+            raise ValueError("VirtualBox could not detect this installer. ISO retained. No VM created. "
+                             "Use a prepared self-installing ISO or VDI.") from None
+        need(detected.strip() and not re.search(r'(?i)supported\s*=\s*"?[0fN]', detected),
+             "Unsupported ISO. Use prepared self-installing media instead.")
+        print("ISO detection completed. Verify support before creating files.")
+    defaults = (2, 4096, 64)
+    if wanted.startswith("Windows"):
+        defaults = (2, 8192, 100)
+    elif wanted in ("Debian", "Arch", "FreeBSD", "OpenBSD", "NetBSD", "DragonFly"):
+        defaults = (2, 2048, 32)
+    cores, memory, capacity = defaults
+    cores = min(cores, os.cpu_count() or 1)
+    cpu = int(input(f"vCPUs [{cores}]: ") or cores)
+    ram = int(input(f"Memory MiB [{memory}]: ") or memory)
+    size = int(input(f"Dynamic VDI size GiB [{capacity}]: ") or capacity) if method else 0
     need(1 <= cpu <= (os.cpu_count() or 1) and 512 <= ram <= 1048576
          and (not method or 8 <= size <= 2048), "Invalid resource request.")
     uid = str(uuid.uuid4())
@@ -183,15 +263,29 @@ def create():
     need(not os.path.lexists(folder), "VM directory already exists.")
     print("New VM", uid, osid, folder, cpu, "vCPUs", ram, "MiB", size or "clone", "GiB")
     print("No inbound forwarding. Installer media may retain credentials. Use a unique temporary password.")
+    if source:
+        print("Network installers need outbound access. NAT enables downloads without inbound forwarding.")
     network = "nat" if confirm("Type NAT to allow outbound networking, Enter for disconnected: ", "NAT") else "none"
+    if source and network == "none":
+        need(confirm("Network installs may fail. Type OFFLINE for self-contained media: ", "OFFLINE"), "Cancelled.")
     login = password = None
     if method == 2:
         import sys
         need(sys.stdin.isatty(), "Use an interactive terminal for secret input.")
-        login = input("New guest login: ").strip()
-        need(re.fullmatch("[a-z][a-z0-9_-]{0,30}", login), "Invalid guest login.")
-        password = getpass.getpass("Temporary guest password (never stored in workflow state): ")
-        need(len(password) >= 12 and not any(c in password for c in "\r\n\x00"), "Use 12 or more characters.")
+        hostname = input(f"Guest hostname [{name.lower()}.localdomain]: ").strip() or name.lower() + ".localdomain"
+        if "." not in hostname:
+            hostname += ".localdomain"
+        need(len(hostname) <= 253 and all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
+                                         for part in hostname.split(".")), "Invalid hostname.")
+        login = input("New guest login [vmuser]: ").strip() or "vmuser"
+        need(re.fullmatch("[a-z][a-z0-9_-]{0,30}", login) and login not in ("root", "administrator"),
+             "Choose a non-administrator guest login.")
+        print("A temporary administrator password file is removed after setup. Use a private temp folder.")
+        print("Use distinct temporary passwords. Installer files may retain them. Rotate after setup.")
+        password = password_prompt("Guest password")
+        admin = password_prompt("Administrator / root password")
+        need(password != admin, "Choose different passwords.")
+        print("Guest", hostname, login, "network", network, "ISO", medium)
     need(confirm("Confirm media, resources and new files. Type CREATE " + name + ": ", "CREATE " + name), "Cancelled.")
     owned_root()
     need(not os.path.lexists(folder), "Path changed.")
@@ -222,13 +316,8 @@ def create():
             "--type", "dvddrive", "--medium", medium if method == 1 else "emptydrive")
     if method == 2:
         args = ["unattended", "install", uid, "--iso=" + str(medium), "--user=" + login,
-                "--user-password-file=stdin", "--hostname=" + name.lower() + ".localdomain"]
-        run(*args, "--dry-run", secret=password + "\n")
-        if confirm("Unattended preview accepted. Type INSTALL to install and boot headless: ", "INSTALL"):
-            run(*args, "--start-vm=headless", secret=password + "\n", timeout=600)
-            print("Installer launched. Verify guest readiness separately.")
-        else:
-            print("Blank VM retained. No installation started.")
+                "--user-password-file=stdin", "--hostname=" + hostname]
+        unattended(args, password, admin)
         return
     print("Created", uid, "Verify the guest after installation. No GUI will open.")
     if confirm("Type BOOT to proceed to a headless start: ", "BOOT"):

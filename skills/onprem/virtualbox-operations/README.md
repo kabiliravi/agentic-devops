@@ -9,14 +9,14 @@ Download the packaged skill and extract it locally, or use an existing checkout.
 | Terminal | Launch command |
 | --- | --- |
 | macOS, Linux or BSD shell | `./start.sh` or `sh start.sh` if extraction removed execute permissions |
-| Windows PowerShell or PowerShell 7 | `.\start.ps1` |
+| Windows PowerShell or PowerShell 7 | `.\start.bat` or `.\start.ps1` where permitted |
 | Windows Command Prompt | `start.bat` |
 
-Windows uses PowerShell and Python. The batch launcher finds PowerShell and opens the same menu. The earlier `start.cmd` forwards to it. There is no Bash dependency on Windows. Use an approved script policy. If PowerShell is blocked by policy, ask your administrator to approve the reviewed package. The launcher does not change execution policies.
+Run `.\start.bat` even when PowerShell script execution is restricted. It starts installed Python directly. The earlier `start.cmd` forwards to it. If Python is missing, the launcher tries PowerShell setup. Where blocked, install an approved Python 3.8+ with TLS on PATH and reopen the terminal. No Bash or execution policy change is required.
 
 ### Terminal display and progress
 
-Start with `./start.sh` on Unix or `.\start.ps1` on Windows. Supported interactive terminals use bold headings and menu keys. Icons appear on UTF-8 consoles. The words and numbers carry the same meaning when styling is off. Font weight and glyph appearance depend on the terminal. Italics are unnecessary.
+Start with `./start.sh` on Unix or `.\start.bat` on Windows. Supported interactive terminals use bold headings and menu keys. Icons appear on UTF-8 consoles. The words and numbers carry the same meaning when styling is off. Font weight and glyph appearance depend on the terminal. Italics are unnecessary.
 
 | Example | Meaning |
 | --- | --- |
@@ -45,7 +45,7 @@ VBOX_PLAIN=1 ./start.sh
 - `VBOX_ASCII=1` replaces launcher icons and Unicode animation with ASCII equivalents or omits them. It preserves colors and original names.
 - `VBOX_NO_SPINNER=1` disables animated progress and leaves static stage labels.
 - `VBOX_PLAIN=1`, a nonempty `NO_COLOR` or `TERM=dumb` disables launcher styling and motion. If your shell exports `NO_COLOR`, use `NO_COLOR= ./start.sh` to try styling for one run.
-- In PowerShell set the matching variable, for example `$env:VBOX_PLAIN = '1'`, then run `.\start.ps1`. Use `Remove-Item Env:VBOX_PLAIN` to clear that setting.
+- In PowerShell set the matching variable, for example `$env:VBOX_PLAIN = '1'`, then run `.\start.bat`. Use `Remove-Item Env:VBOX_PLAIN` to clear that setting.
 
 Redirected output and saved diagnostic reports omit launcher styling. Remote JSON, archive data and checksum manifests stay machine-readable. Password prompts, confirmation phrases and operation approvals are unchanged. The console tests use simulated streams and a Linux pseudo-terminal. Windows console and installer behavior still need a native check.
 
@@ -88,7 +88,7 @@ The launcher shares [prompt defaults](scripts/prompt_defaults.py) across helpers
 
 ### Remote physical host over SSH and SCP
 
-On the workstation run `./start.sh` or `.\start.ps1` and select **4** from the first menu. Supply a trusted OpenSSH alias or `user@host` for the physical server. Verify the displayed hostname, login and addresses. The remote machine needs a Unix shell and VirtualBox, plus the normal prerequisites for each operation. Use OpenSSH with a verified host key and SCP with SFTP support for transfers.
+On the workstation run `./start.sh` or `.\start.bat` and select **4** from the first menu. Supply a trusted OpenSSH alias or `user@host` for the physical server. Verify the displayed hostname, login and addresses. The remote machine needs a Unix shell and VirtualBox, plus the normal prerequisites for each operation. Use OpenSSH with a verified host key and SCP with SFTP support for transfers.
 
 | Option | Operation |
 | --- | --- |
@@ -166,11 +166,44 @@ Reopen the same role on the same machine as the same account. The launcher reche
 
 Portable code targets Python 3.8+ and the standard library. Prefer a maintained Python. [Python's Windows notes](https://docs.python.org/3.9/using/windows.html) identify Python 3.8 as the legacy Windows 7 option. Both are obsolete. Avoid deploying them for new production services. The launcher cannot supply missing drivers, SSH keys, Git, Python or database clients. Native desktop and BSD platform testing is pending. See [Oracle's platform matrix and Arm limitations](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html) before selecting a host. Selecting a guest profile does not install support on the host.
 
+See [Debian guest management by host](references/hosts.md) for native inventory, offline edits and recovery. Choose **1 then 9** for portable settings or **1 then 19** with the Debian extensions. On the host, **10** runs portable tests without Debian extensions. With the extensions, **20** runs the Debian suite and **21** runs portable tests.
+
 ### Create a VM without a desktop
 
 Open the physical host menu as the intended VM owner. Select **Create a headless VM**. The [portable controller](scripts/portable_vm.py) uses the [VirtualBox 7.2 command line](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html). Select a guest family, distribution and compatible profile advertised by the installed CLI. If a Debian derivative is missing, consider the standard Debian profile for matching architecture. Check compatibility with the actual installation media.
 
-Choose a trusted bootable VDI to clone, a self-installing ISO with its own answer file, or a supported x86 ISO for VirtualBox unattended installation. An ordinary interactive installer ISO cannot finish a headless run by itself. The launcher does not download OS images, supply product licenses or bypass platform checks. Arm hosts require an Arm image and use only the clone or self-installing media paths. Match firmware, disk controller and OS requirements. Use a trusted digest, review CPU, memory and storage, and select disconnected networking or explicitly allow NAT. Use a fresh temporary password for unattended setup. Installer-generated media can retain credentials. Protect the directory and rotate the password after installation.
+If you saw `No compatible OS profiles advertised by this CLI`, close the old launcher and start the updated copy. The picker reads both the separate `ID` and `Description` fields and the combined `ID / Description` output verified with VirtualBox 7.2.22 on Windows. If the error persists, check `VBoxManage list ostypes` as the VM owner and confirm the host architecture. A failure at profile selection occurs before registration.
+
+#### Find and verify a guest ISO
+
+Restart the launcher after updating. On Windows use `.\start.bat`. Choose **1 Physical host**, **3 Create a headless VM**, confirm the host, then select the family and distribution. Choose **1 Find versions online** or **2 Use local ISO or VDI**. Online lookup contacts only the selected distribution's index and mirrors. The [media picker](scripts/install_media.py) reads the available versions at runtime. Enter accepts a numbered default. Review release support and architecture before proceeding.
+
+| Distribution | Preferred media or fallback |
+| --- | --- |
+| Debian | Current stable netinst, then archived point releases from major version 11 onward |
+| Ubuntu | Latest listed LTS Server first, then other listed releases and desktop media where available |
+| Fedora, CentOS Stream, Rocky, AlmaLinux, Kali, openSUSE | Server netinst, boot, minimal or network installer where listed |
+| Linux Mint, MX Linux, Raspberry Pi OS, Arch | Xfce, PC or standard ISO from the listed mirror. Raspberry Pi board images are incompatible. |
+| FreeBSD, NetBSD, OpenBSD, DragonFly | Boot-only, CD or release ISO. Verify unattended support separately. |
+| Oracle Linux, DragonFly | Provide a trusted SHA-256 manually if the index has no matching supported manifest. |
+| Windows, Red Hat Enterprise Linux, Pop!_OS | Review the publisher page and supply licensed or verified local media. Listed mentions do not guarantee downloads. Older Windows releases may be unavailable. |
+| Other Linux | Supply trusted local media and confirm the OS profile. |
+
+Select the matching VirtualBox profile. For **Debian** on x86-64 use **Debian_64**. Choose **Download and verify only** to stop before creation, or continue with unattended installation. Enter an absolute download directory such as `D:\ISOs`. The default is the Downloads directory under your home. The parent directory must exist and the target filesystem must support hard links, for example NTFS. Confirm with `DOWNLOAD`. A matching existing ISO is reused. A conflicting file stops the workflow. HTTPS checksum comparison does not verify a publisher signature. Check the signed manifest independently when available.
+
+#### Configure and install
+
+On x86, VirtualBox detection runs before creation. Use a prepared self-installing ISO or trusted bootable VDI when the distribution needs its own answer file. Arm hosts support verified downloads where offered, then local prepared media or a VDI. Ordinary interactive media alone cannot complete a headless installation. The local ISO path accepts an independently obtained digest. Do not proceed with unverified media.
+
+| Suggested settings | vCPUs | RAM MiB | Dynamic disk GiB |
+| --- | ---: | ---: | ---: |
+| Debian, Arch and BSD | 2 | 2048 | 32 |
+| Windows | 2 | 8192 | 100 |
+| Other listed systems | 2 | 4096 | 64 |
+
+These are editable starting points. Check guest minimums, host headroom, disk space and licensing. Allow outbound networking with `NAT` for netinstall. No inbound ports are forwarded. For Debian, the default VM name is `debian-vm`, hostname is `debian-vm.localdomain` and login is `vmuser`. Enter distinct temporary user and root or administrator passwords twice at the hidden prompts. No password defaults are provided. Setting root credentials can enable root login in the guest. Use a private temporary directory. The helper removes its temporary administrator password file on normal exit. Installer-generated media may retain credentials. Protect the VM directory and rotate both passwords after installation.
+
+Review the UUID, disk, network and account. Type `CREATE` followed by the exact VM name to create the VM. VirtualBox performs an unattended dry run on this new registration. Only `INSTALL` starts the headless installer. Declining leaves the new VM powered off. A failed preview can also leave files. Recheck the UUID and disk before recovery. Keep the ISO until installation finishes and the drive is detached. Remove only approved, unreferenced downloads. Test the wizard in a disposable lab before relying on an installer combination.
 
 After confirmation, new machines use a fresh folder under `~/Agentic-VMs/`. The installer or guest runs headless in the background. A successful launch only verifies the request. Check readiness from the guest and trusted client. If creation is interrupted, inspect the registration and files before retrying. Preserve any partial folder until its contents and ownership have been reviewed. A partially created VM may require administrator recovery. No automatic deletion occurs.
 
@@ -390,7 +423,7 @@ See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-iso
 
 ## Check guest availability during a session conflict
 
-Use the updated skill on your usual workstation. The host and workstation can have different routes, DNS and SSH credentials. Start `./start.sh` and choose **3 Trusted client / workstation → 4 Guest availability**. Windows users can launch `.\start.ps1` or `start.bat`.
+Use the updated skill on your usual workstation. The host and workstation can have different routes, DNS and SSH credentials. Start `./start.sh` and choose **3 Trusted client / workstation → 4 Guest availability**. Windows users can run `.\start.bat` from PowerShell.
 
 1. Press Enter for existing SSH keys or type `LOGIN` for OpenSSH prompts. Type `CHECK` to approve the probes. Enter credentials only into OpenSSH itself.
 2. Enter the guest SSH alias or `user@host` with a verified host key. The script checks an authenticated response.

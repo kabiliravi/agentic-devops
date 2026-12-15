@@ -263,7 +263,7 @@ I renamed the skill [VirtualBox Operations](../../skills/onprem/virtualbox-opera
 
 The launcher checks Python before it opens the main menu. If Python is missing, I can review the proposed installer and approve it. The **T** menu checks the tools on the machine in front of me. **G** lets me clone the repository, review changes or update a checkout. Publishing to GitHub needs a separate confirmation.
 
-On my Mac I choose **3** for the trusted client, then **2** for the complete diagnostic run. If I only need to check the applications after restarting the guest, I choose **3** for the client role and then **3** for application checks. In Windows PowerShell the entry point is `.\start.ps1`. From Command Prompt, `start.bat` launches PowerShell for me. The Windows workflow uses Python and native Windows tools.
+On my Mac I choose **3** for the trusted client, then **2** for the complete diagnostic run. If I only need to check the applications after restarting the guest, I choose **3** for the client role and then **3** for application checks. On Windows I would run `.\start.bat` from PowerShell or `start.bat` from Command Prompt. With Python installed, both open the menu directly even when PowerShell blocks script files.
 
 The first pass checks Python and the local tools. I can choose an existing SSH key or allow OpenSSH to prompt for my login in the terminal. With my approval it sends a small read-only Python probe over my existing SSH connections to the host and guest. No agent stays behind. I use the VirtualBox owner’s login for the host. That detail matters because running the inventory under a different account once gave me a misleading view of the server.
 
@@ -274,6 +274,22 @@ If the terminal closes halfway through a service check, I reopen the client menu
 ## From an empty VM to retirement
 
 I kept the host operations in a separate menu. For a new machine, I choose a guest profile advertised by the installed VirtualBox CLI, supply matching media and review CPU, memory, disk space and networking. If an installer needs me to click through a desktop, it isn’t ready for this workflow. The headless choices are a prepared disk, self-installing media or a supported unattended install.
+
+### How I would build a fresh Debian test guest on Windows
+
+A fresh guest would let me test the installer without touching the production VM. It would tell me very little about the original slowdown until I reproduced the workload and measured the same operations.
+
+From **1 Physical host**, I would choose **3 Create a headless VM**, then **Debian and derivatives** and **Debian**. One Windows issue used to stop the wizard here. VirtualBox 7.2.22 printed `ID / Description: Debian_64 -- Debian (64-bit)` on one line. The picker expected two lines. It now understands both layouts.
+
+Choosing **Find versions online** reads the [Debian release index](https://cdimage.debian.org/debian-cd/) at that moment. I would accept the current netinst image and `Debian_64` on an x86-64 host, then choose a folder such as `D:\ISOs`. The wizard can stop after verifying the ISO. That gives me a chance to check the media before allocating a disk.
+
+For a small test guest, the suggested settings are two vCPUs, 2,048 MiB of RAM and a 32 GiB dynamic disk. I would allow outbound NAT for the network installer, review `debian-vm.localdomain` and `vmuser`, and enter distinct temporary user and root passwords at the hidden prompts. The installer can retain credentials, so I would protect the files and rotate both passwords after setup.
+
+The three prompts mark different decisions. `DOWNLOAD` saves the image. `CREATE debian-vm` registers the guest and creates its disk. VirtualBox then previews the unattended setup. Only `INSTALL` starts the installer headlessly. If I stop at the preview, I have a powered-off VM to inspect. After a start, I still need to check that Debian boots from disk and that the services I care about respond.
+
+The [installation guide](../../skills/onprem/virtualbox-operations/README.md#find-and-verify-a-guest-iso) lists other distributions, including Ubuntu with LTS first, and explains when to bring licensed or prepared media. Release lookup and profile selection were checked on Windows. This example describes a planned installation.
+
+### Which host can run the guest?
 
 There’s an important distinction on a Mac. I can use it as a trusted client without installing VirtualBox at all. If I use Apple silicon as the host, [Oracle’s Arm limitations](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html) affect which guests and installation methods I can use. Host capabilities still depend on the local VirtualBox build and drivers.
 

@@ -14,6 +14,25 @@ That extra selection worried me because two Linux accounts on this host had regi
 
 That’s how the `CHANGE` prompt made its way into [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md). Here’s how I’d use it for the next CPU trial.
 
+## What changes when Windows owns the VM?
+
+The first decision is where to run the launcher. A Debian login prompt tells me what is running inside the VM. The computer that registered the guest determines which maintenance tools I can use.
+
+On Windows, I would open PowerShell as the VM owner and run these commands from the repository root.
+
+```powershell
+Set-Location .\skills\onprem\virtualbox-operations
+.\start.bat
+```
+
+With Python installed, the batch file opens the menu directly. That matters on a machine where PowerShell refuses to load `start.ps1`. I can leave the execution policy alone.
+
+For the same two-to-four CPU trial, I would choose **1 Physical host**, then **2 Inspect** and record the UUID and original CPU count. With downtime approved, a tested backup and console access, I would use **5 Graceful ACPI shutdown** and wait for the VM to power off. A saved state is a reason to stop.
+
+Then I would choose **9 Offline CPU, RAM or adapter 1 cable change**, select the same UUID and enter `4` for the total CPU count. The preview shows the old and new values. After approval the launcher reads the setting back and leaves the machine off. Starting it with **4 Start headless** is a separate decision. If the benchmark gets worse, I can repeat the approved offline change with `2`. That restores the CPU allocation. Recovering lost guest data would still require the backup.
+
+The [host guide](../../skills/onprem/virtualbox-operations/references/hosts.md) covers macOS, RHEL, Fedora, CentOS and compatible FreeBSD installations too. On NetBSD I would use remote management unless I had verified a local port. With the Debian extensions, the portable editor is **19**. The rest of this walkthrough uses the Debian host wizard for owner checks, backups and resource trials.
+
 ## Start with the machine you intend to stop
 
 I use an administrator shell on the physical Debian host. From the repository root I run the launcher.

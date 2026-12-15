@@ -46,9 +46,11 @@ CLIENT = {"full": "End-to-end host, guest and application checks over SSH",
           "availability": "Guest availability (SSH, Webmin and hosted applications)"}
 COMMON = {"diagnose": "Python, platform and role diagnostics", "test": "Run portable self-tests"}
 LABELS = dict(COMMON, **HOST, **CLIENT, **{k: v[0] for k, v in DEBIAN.items()})
+LABELS["configure"] = "Offline CPU, RAM or adapter 1 cable change"
 LABELS["local"] = "Check local guest service endpoints and database profiles"
 LABELS["suite"] = "Run complete Debian test suite with disposable files"
 ACTION_ICONS = {
+    "configure": "\U0001f527",
     "diagnose": "🔍", "inspect": "📋", "create": "🆕", "start": "🟢", "stop": "🛑",
     "backup": "💾", "restore": "📦", "retire": "🗑️", "audit": "🔎", "legacy": "🧰",
     "performance": "📊", "cold": "💽", "recovery": "♻️", "kvm": "🔩", "shutdown": "🔌",
@@ -68,7 +70,10 @@ def menu(role):
     if role == "host":
         actions.extend(HOST)
         if on_debian() and sys.version_info >= (3, 9):
-            actions += list(DEBIAN) + ["suite"]
+            actions += list(DEBIAN)
+        actions.append("configure")
+        if "audit" in actions:
+            actions.append("suite")
     elif role == "client":
         actions.extend(CLIENT)
     else:
@@ -134,7 +139,7 @@ def client_flow(action, state, resume):
 @activity("Running self-tests")
 def tests(full):
     suite = ["discover", "-s", str(HERE)] if full else [
-        "test_prompt_defaults", "test_remote_host", "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_setup_tools"]
+        "test_prompt_defaults", "test_remote_host", "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_portable_settings", "test_install_media", "test_setup_tools"]
     result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", *suite],
                             cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                             env={k: v for k, v in os.environ.items() if k != hints.ENV})
@@ -170,7 +175,7 @@ def execute(role, action, state, resume=""):
         hints.confirm_host()
     if action in ("create", "retire", "restore"):
         {"create": vm.create, "retire": vm.retire, "restore": vm.rehearse}[action]()
-    elif action in HOST:
+    elif action in HOST or action == "configure":
         uid, data = vm.pick()
         if action == "inspect" and "resources" in menu(role):
             if prompt.confirm("Type CHANGE to review resources and backup options for this VM, Enter returns: ", "CHANGE"):
@@ -178,7 +183,10 @@ def execute(role, action, state, resume=""):
                     return 2
                 state.save("resources", "pending", "")
                 return debian("resources", uid)
-        if action in ("start", "stop"):
+        if action == "configure":
+            import portable_settings
+            portable_settings.configure(uid, data)
+        elif action in ("start", "stop"):
             if on_debian():
                 vm.need(Path(data["CfgFile"]).stat().st_uid == os.geteuid(),
                         "Use the VM settings owner. Run Debian VM session diagnosis and owner recovery first.")
@@ -241,7 +249,7 @@ def prerequisites(action):
             print("Open a host administrator shell and run ./start.sh again.")
             return False
     required = []
-    if action in HOST and action != "restore":
+    if (action in HOST and action != "restore") or action == "configure":
         required.append("VBoxManage")
     if action in DEBIAN:
         required.append("bash")
@@ -290,7 +298,9 @@ def run(role, initial=None, home_menu=False):
         else:
             nav.location(ROLES[role])
             for i, key in enumerate(actions, 1):
-                if key == "audit":
+                if key == "configure":
+                    heading("Portable settings", "cpu")
+                elif key == "audit":
                     heading("Debian maintenance", "cpu")
                 elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
                     heading("Tests and tools", "info")

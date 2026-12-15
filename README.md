@@ -29,7 +29,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [github-wiki-sync](skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
-| [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for headless provisioning, health checks, backup, recovery and guarded retirement. |
+| [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
 | [linux-server-admin](skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
 | [monitoring-logging](skills/observability/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |
@@ -38,7 +38,12 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 
 ## Start VirtualBox Operations
 
-Open [the skill directory](skills/onprem/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.ps1` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
+Open [the skill directory](skills/onprem/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.bat` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
+
+On Windows, run `.\start.bat` even when PowerShell blocks scripts. With Python 3.8+ and TLS installed, it opens the menu directly without changing execution policy. Restart an open launcher after an update.
+
+- **New VM**. Choose **1 Physical host** then **3 Create a headless VM**. [Find an ISO](skills/onprem/virtualbox-operations/README.md#find-and-verify-a-guest-iso) online or use local media. For Debian, Enter selects the current netinst release. Ubuntu prioritizes LTS. Choose a download folder and verify the checksum. You can stop after downloading or [configure an unattended install](skills/onprem/virtualbox-operations/README.md#configure-and-install) on a compatible x86 host. Download, creation and installation each require approval.
+- **Existing VM**. Inspect with **1 then 2**. For one powered-off CPU, RAM or adapter 1 cable change, choose **1 then 9** or **1 then 19** when Debian extensions are available. See the [host guide](skills/onprem/virtualbox-operations/references/hosts.md) for Windows, macOS, Debian, RHEL, Fedora, CentOS and BSD prerequisites and recovery. Native NetBSD hosting remains unverified.
 
 VirtualBox Operations [suggests editable target details](skills/onprem/virtualbox-operations/README.md#editable-defaults) across steps in one session. From a workstation choose **4 Remote physical host** to [run the host menu over SSH or transfer scripts and reports with SCP](skills/onprem/virtualbox-operations/README.md#remote-physical-host-over-ssh-and-scp).
 
@@ -58,8 +63,8 @@ For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an un
 
 ## Medium articles
 
-- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox Operations skill.
-- [How I plan a VirtualBox CPU change from the terminal](articles/medium/changing-virtualbox-resources-from-the-terminal.md) — a Debian walkthrough covering VM inspection, backups, CPU and RAM changes, networking, storage and rollback.
+- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a production case study with a separate walkthrough for building a fresh Debian test VM.
+- [How I plan a VirtualBox CPU change from the terminal](articles/medium/changing-virtualbox-resources-from-the-terminal.md) — a Debian walkthrough with a Windows host example, offline changes, verification and rollback.
 
 ## Use with coding agents
 

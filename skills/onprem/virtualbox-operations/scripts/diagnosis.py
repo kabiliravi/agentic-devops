@@ -15,6 +15,10 @@ def vbox():
     paths = [shutil.which("VBoxManage")]
     if platform.system() == "Darwin":
         paths.append("/Applications/VirtualBox.app/Contents/MacOS/VBoxManage")
+    elif platform.system() == "FreeBSD":
+        paths.append("/usr/local/bin/VBoxManage")
+    elif platform.system() == "NetBSD":
+        paths.append("/usr/pkg/bin/VBoxManage")
     elif os.name == "nt":
         paths.append(str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) /
                          "Oracle/VirtualBox/VBoxManage.exe"))
@@ -33,8 +37,18 @@ def inspect(role):
     if sys.version_info < (3, 8):
         issues.append("Python 3.8 or newer required.")
     if role == "host":
+        if platform.system() == "Linux":
+            try:
+                release = Path("/etc/os-release").read_text(encoding="utf-8", errors="replace")
+                distro = re.search(r'^ID=["\']?([a-z0-9._-]+)', release, re.M)
+                if distro:
+                    report["Distribution"] = distro.group(1)
+            except OSError:
+                pass
         tool = vbox()
         if not tool:
+            if platform.system() == "NetBSD":
+                issues.append("No verified native NetBSD host package. Use menu 4 with a compatible Unix host.")
             issues.append("No local VBoxManage. Use a supported host or connect from the client role.")
         else:
             def output(*args):

@@ -18,6 +18,7 @@ import lifecycle as ctl
 import vm_sessions as sessions
 from vbox_repair import xmlinfo
 from application_health import ssh_target
+import navigation as nav
 from console_ui import activity, ask as input, say as print
 from lifecycle import require
 
@@ -285,7 +286,7 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
     preview(uid, cfg, data)
     print("Guest interruption can cause lost work. Stop application writes and check recovery access.")
     power_menu()
-    choice = input("Choose power action: ").strip()
+    choice = nav.read("Choose power action: ", "physical host")
     if choice in ("", "0"):
         return
     require(choice in ("1", "2", "3", "4", "5", "6", "7"), "Unknown power action")

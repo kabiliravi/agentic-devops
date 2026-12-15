@@ -1,4 +1,5 @@
 """Interactive editing and explicit choices for the backup guide."""
+import navigation as nav
 from console_ui import enable_editing, say as print, ask as input
 
 
@@ -12,11 +13,12 @@ def confirm(prompt, token):
         print(f"Unrecognized input. Type {token} exactly or press Enter to decline.")
 
 
-def number(prompt, count):
+def number(prompt, count, navigation=False):
     if not count:
         raise ValueError("No choices available")
     while True:
-        answer = input(f"{prompt} (1-{count}, Enter cancels): ").strip()
+        label = f"{prompt} (1-{count}, Enter cancels): "
+        answer = nav.read(label) if navigation else input(label).strip()
         if not answer:
             raise ValueError("Cancelled")
         if answer.isascii() and answer.isdecimal() and len(answer) <= 9 and 1 <= int(answer) <= count:
@@ -33,4 +35,4 @@ def choose(label, items):
     }.get(label)
     for index, item in enumerate(items, 1):
         print(index, item, icon=icons[index - 1] if icons else "🔹")
-    return number(label, len(items))
+    return number(label, len(items), navigation=True)

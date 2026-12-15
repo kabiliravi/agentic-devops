@@ -65,6 +65,8 @@ The handoff ends there. I’d test SSH and the application before reopening the 
 
 A process ID in a terminal transcript goes stale. I don’t want to paste it into a shutdown command an hour later. The [guarded power menu](../../skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) opens through **Physical host → 18**. It finds the process again, checks the VirtualBox executable and startup UUID, and verifies that its open files match the guest’s actual virtual disks.
 
+When I’m already at the CPU prompt, I can press **B** to return to the resource list for that guest or **M** to choose another role. The launcher shows the current menu path. **R** at role selection takes me back to my last role in this session. Reopening a paused workflow asks for fresh details and approvals.
+
 I use the same visual cues across the launcher, setup tools and nested menus. On Debian, **17 🔐** opens session recovery and **18 ⚡** opens power controls. A **🔹** marks a selectable VM or partition.
 
 Each power action now has its own icon. The menu reads **1 🛑 Stop**, **2 🔄 Restart**, **3 🔧 Change vCPUs and restart**, **4 🟢 Start**, **5 🚨 Hard power-off**, **6 ⚠️ SIGTERM**, **7 ❌ SIGKILL** and **0 🔙 Cancel**. I use the numbers to select an action. The emergency choices stay highlighted because an abrupt stop can lose guest data.

@@ -22,16 +22,18 @@ import vm_sessions
 import vm_power
 from lifecycle import require
 from vbox_repair import select
+import navigation as nav
 from console_ui import say as print, ask as input, activity, section
 
 
 def choose(items):
     items = list(items)
-    return items[select(items)]
+    return items[select(items, "resources")]
 
 
-def number(label, low, high):
-    value = int(input(f"{label} ({low}..{high}): "))
+def number(label, low, high, parent=None):
+    prompt = f"{label} ({low}..{high}): "
+    value = int(nav.read(prompt, parent) if parent else input(prompt))
     require(low <= value <= high, "Outside supported range")
     return value
 
@@ -126,10 +128,14 @@ def preview(uid, cfg, data):
     print("=== End of preview ===\n")
 
 
+BACK_TO_RESOURCES = object()
+
+
 def settings(data):
     options = ["vCPUs", "RAM (MiB)", "Network adapter model", "Network attachment",
                "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
                "Repair persistent mount", "Undo last CPU, RAM or network change"]
+    nav.location("Physical host", "16 Resources", data.get("name", "Selected VM"))
     print("Which resource do you want to change?")
     icons = "🔧 🧠 🌐 🔗 ➕ 📤 📥 🛠️ ↩️".split()
     for index, label in enumerate(options, 1):
@@ -139,15 +145,25 @@ def settings(data):
             section("Recovery and exit", "info")
         print(index, label, icon=icons[index - 1])
     print("0 Return to host menu without changes", icon="🔙")
-    choice = number("Choose operation", 0, len(options))
+    choice = number("Choose operation", 0, len(options), "physical host")
     if not choice:
         return None
     action = options[choice-1]
+    nav.location("Physical host", "16 Resources", action)
+    try:
+        return resource_value(data, action)
+    except nav.Jump as jump:
+        if jump.code != nav.PARENT:
+            raise
+        return BACK_TO_RESOURCES
+
+
+def resource_value(data, action):
     if action == "vCPUs":
-        return {"cpus": str(number("New total vCPUs", 1, cpu_limit()))}
+        return {"cpus": str(number("New total vCPUs", 1, cpu_limit(), "resources"))}
     if action == "RAM (MiB)":
         limit = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 1048576
-        return {"memory": str(number(action, 128, limit - 1024))}
+        return {"memory": str(number(action, 128, limit - 1024, "resources"))}
     if action.startswith("Network"):
         slot = choose(sorted(k[3:] for k in data if re.fullmatch("nic[1-8]", k)
                              and data[k] in ("nat", "bridged")))
@@ -246,7 +262,7 @@ def volume_plan(action, folder, cfg, data, uid):
         name = input("New mount name under /mnt: ").strip()
         require(re.fullmatch("[a-z][a-z0-9_-]{0,31}", name), "Use lowercase letters, digits, _ or -")
         require(not (folder/(name+".json")).exists(), "Volume already recorded")
-        size = number("Disk GiB", 1, max(0, shutil.disk_usage(cfg.parent).free // 2**30 - 2))
+        size = number("Disk GiB", 1, max(0, shutil.disk_usage(cfg.parent).free // 2**30 - 2), "resources")
         vol = dict(name=name, fs=str(uuid.uuid4()), medium=str(uuid.uuid4()), gib=size,
                    machine=str(uuid.UUID(data.get("hardwareuuid", uid).strip("{}"))))
     else:
@@ -280,12 +296,13 @@ def attach(uid, ctrl, count, port, disk):
          "--device", 0, "--type", "hdd", "--medium", disk or "none")
 
 
-def ask_backup():
+def ask_backup(parent=None):
     section("Backup decision", "backup")
     print("A full offline backup includes the VM directory and local disks. It extends downtime.")
     print("NO skips a new archive. Use it only with a tested backup. A settings copy excludes disk data.")
     while True:
-        reply = input("Create a full VM backup before this change? [yes/no, Enter cancels] ").strip().lower()
+        prompt = "Create a full VM backup before this change? [yes/no, Enter cancels] "
+        reply = (nav.read(prompt, parent) if parent else input(prompt)).strip().lower()
         if not reply:
             raise ValueError("Cancelled before shutdown")
         if reply in ("yes", "y", "no", "n"):
@@ -322,7 +339,7 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
         uid = selected
     else:
         print("Select the VM by its UUID and settings file")
-        uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
+        uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()], "physical host")]
     cfg = registry[uid]
     ctl.name(uid)
     folder = base / uid
@@ -355,55 +372,73 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
     running = data["VMState"] == "running"
     require(running or data["VMState"] == "poweroff", "Invalid power state")
     preview(uid, cfg, data)
-    if cpu_trial:
-        require(not running and data["cpus"] == cpu_trial[0], "CPU or power state changed after shutdown")
-        plan = {"cpus": cpu_trial[1]}
-    else:
-        plan = settings(data)
-    if plan is None:
-        print("Preview complete. No VM changes requested.")
-        return
-    undo = folder/"settings.undo"
-    if plan == "Undo":
-        require(undo.is_file(), "No prior settings change recorded")
-        saved = json.loads(undo.read_text())
-        verify(data, saved["after"])
-        plan = saved["before"]
-    storage = isinstance(plan, str)
-    if storage:
-        require(running, "Storage automation needs a running guest for SSH verification")
-        vol, disk, ctrl, count, port = volume_plan(plan, folder, cfg, data, uid)
-        endpoint = input("Trusted SSH alias or user@host for guest: ").strip()
-        require(re.fullmatch("[A-Za-z0-9_][A-Za-z0-9_.@-]*", endpoint), "Invalid SSH target")
-        guest(endpoint, "probe", vol)
-    else:
-        previous = {k: data[k] for k in plan if k in data}
-        for key in plan:
-            if re.fullmatch("nic[1-8]", key):
-                bridge = "bridgeadapter"+key[3:]
-                if data[key] == "bridged":
-                    previous[bridge] = data[bridge]
-                else:
-                    previous.pop(bridge, None)
-        require(previous, "Previous configuration unavailable")
-        if "memory" in plan:
-            free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1])
-            extra = int(plan["memory"]) - (int(data["memory"]) if running else 0)
-            require(extra <= 0 or extra + 1024 <= free // 1024, "Insufficient available RAM")
-        require(previous != plan, "Already configured")
-        if "cpus" in plan:
-            print(f"Proposed vCPU change: {previous['cpus']} -> {plan['cpus']}")
+    while True:
+        if cpu_trial:
+            require(not running and data["cpus"] == cpu_trial[0], "CPU or power state changed after shutdown")
+            plan = {"cpus": cpu_trial[1]}
         else:
-            print("Change", previous, "to", plan)
-    if plan != "Repair":
-        preflight(uid, cfg, account, data, plan)
-    print("Target", hostname, uid, cfg, "as", account.pw_name)
-    if cpu_trial:
-        print("APPLY authorizes the CPU change and verified owner restart. Cancelling leaves the VM off.")
-    elif plan != "Repair":
-        print("Graceful stop and restart." if running else "VM stays off.")
-    print("Network changes can disconnect clients. Detached disks retain data and consume space.")
-    requested = cpu_trial[2] if cpu_trial else ask_backup()
+            plan = settings(data)
+            if plan is BACK_TO_RESOURCES:
+                continue
+        if plan is None:
+            print("Preview complete. No VM changes requested.")
+            return
+        undo = folder/"settings.undo"
+        if plan == "Undo":
+            require(undo.is_file(), "No prior settings change recorded")
+            saved = json.loads(undo.read_text())
+            verify(data, saved["after"])
+            plan = saved["before"]
+        storage = isinstance(plan, str)
+        if storage:
+            require(running, "Storage automation needs a running guest for SSH verification")
+            try:
+                vol, disk, ctrl, count, port = volume_plan(plan, folder, cfg, data, uid)
+            except nav.Jump as jump:
+                if jump.code != nav.PARENT:
+                    raise
+                continue
+            endpoint = input("Trusted SSH alias or user@host for guest: ").strip()
+            require(re.fullmatch("[A-Za-z0-9_][A-Za-z0-9_.@-]*", endpoint), "Invalid SSH target")
+            guest(endpoint, "probe", vol)
+        else:
+            previous = {k: data[k] for k in plan if k in data}
+            for key in plan:
+                if re.fullmatch("nic[1-8]", key):
+                    bridge = "bridgeadapter"+key[3:]
+                    if data[key] == "bridged":
+                        previous[bridge] = data[bridge]
+                    else:
+                        previous.pop(bridge, None)
+            require(previous, "Previous configuration unavailable")
+            if "memory" in plan:
+                free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1])
+                extra = int(plan["memory"]) - (int(data["memory"]) if running else 0)
+                require(extra <= 0 or extra + 1024 <= free // 1024, "Insufficient available RAM")
+            require(previous != plan, "Already configured")
+            if "cpus" in plan:
+                print(f"Proposed vCPU change: {previous['cpus']} -> {plan['cpus']}")
+            else:
+                print("Change", previous, "to", plan)
+        if plan != "Repair":
+            preflight(uid, cfg, account, data, plan)
+        print("Target", hostname, uid, cfg, "as", account.pw_name)
+        if cpu_trial:
+            print("APPLY authorizes the CPU change and verified owner restart. Cancelling leaves the VM off.")
+        elif plan != "Repair":
+            print("Graceful stop and restart." if running else "VM stays off.")
+        print("Network changes can disconnect clients. Detached disks retain data and consume space.")
+        if cpu_trial:
+            requested = cpu_trial[2]
+        else:
+            nav.location("Physical host", "16 Resources", "Backup decision")
+            try:
+                requested = ask_backup("resources")
+            except nav.Jump as jump:
+                if jump.code != nav.PARENT:
+                    raise
+                continue
+        break
     if requested:
         print("If backup fails, the change stops and the VM may remain powered off.")
     if requested and plan == "Repair":

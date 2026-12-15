@@ -44,6 +44,8 @@ For a [VM performance dashboard](skills/onprem/virtualbox-operations/README.md#v
 
 For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](skills/onprem/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.
 
+Follow the [current menu path](skills/onprem/virtualbox-operations/README.md#menu-navigation). Where offered, **B** goes back one menu, **M** returns to role selection and **R** reopens the last role or paused workflow.
+
 Interactive terminals show **bold menu keys**, color-coded results and progress during long operations. See [terminal display and progress](skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) for plain text, ASCII and reduced motion.
 
 Role selection, host, guest and client tools, installation and nested menus show an icon beside each choice in supported terminals. Select by number or letter. The guarded power menu uses a distinct icon for each choice, including **1 🛑 Stop**, **4 🟢 Start** and **0 🔙 Cancel**. The [complete action table](skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) lists all eight choices.

@@ -10,6 +10,25 @@ from checkpoint import State
 
 
 class Workflow(unittest.TestCase):
+    def test_child_navigation_and_paused_checkpoint(self):
+        for code in (w.nav.MAIN, w.nav.PARENT):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(w, "local", return_value={"Findings": []}), \
+                    patch.object(w, "prerequisites", return_value=True), patch.object(w, "execute", return_value=code) as act, \
+                    patch.object(w, "input", side_effect=["2", "0"]):
+                state = State("host", w.menu("host"), Path(tmp))
+                with patch.object(w, "State", return_value=state):
+                    self.assertEqual(w.run("host"), code == w.nav.MAIN)
+                self.assertEqual(state.read()["status"], "paused")
+                self.assertEqual(state.read()["step"], "inspect")
+                act.assert_called_once()
+
+    def test_return_to_last_role_without_action(self):
+        with patch.object(w.sys, "argv", ["launcher"]), patch.object(w.os, "umask"), \
+                patch.object(w.setup_tools, "refresh"), patch.object(w, "input", side_effect=["1", "r", "0"]), \
+                patch.object(w, "run", return_value=True) as run:
+            w.main()
+        self.assertEqual([c.args for c in run.call_args_list], [("host",), ("host",)])
+
     def test_role_separation(self):
         with patch("workflow.on_debian", return_value=False):
             for role in ("guest", "client"):

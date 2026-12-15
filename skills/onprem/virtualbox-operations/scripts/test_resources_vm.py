@@ -260,6 +260,33 @@ class Resources(unittest.TestCase):
             modify.assert_not_called()
             self.assertFalse((self.folder/self.uid/"settings.undo").exists())
 
+    def test_back_from_cpu_and_backup_keeps_vm_selection(self):
+        import pwd
+        from contextlib import ExitStack
+        owner = pwd.getpwuid(0)
+        with ExitStack() as stack:
+            def mock(obj, key, **kwargs):
+                return stack.enter_context(patch.object(obj, key, **kwargs))
+            mock(vm.os, "geteuid", return_value=0)
+            mock(vm.ctl, "owner")
+            registry = mock(vm.host, "registry", return_value={self.uid: self.cfg})
+            mock(vm.host, "service_check")
+            mock(vm.host, "check_config", return_value=dict(VMState="running", cpus="4", memory="4096"))
+            mock(vm, "cpu_limit", return_value=8)
+            mock(vm, "preview")
+            mock(vm, "preflight")
+            transition = mock(vm.host, "transition")
+            modify = mock(vm, "vbox")
+            backup = mock(vm, "full_backup")
+            answers = [vm.socket.gethostname(), owner.pw_name, "1", "1", "B", "1", "2", "B", "M"]
+            with patch("builtins.input", side_effect=answers), self.assertRaises(vm.nav.Jump) as jump:
+                vm.main(self.folder)
+            self.assertEqual(jump.exception.code, vm.nav.MAIN)
+            registry.assert_called_once()
+            transition.assert_not_called()
+            modify.assert_not_called()
+            backup.assert_not_called()
+
     def test_backup_requires_explicit_choice(self):
         with patch("builtins.input", side_effect=["invalid", "YES", "n", ""]):
             self.assertTrue(vm.ask_backup())

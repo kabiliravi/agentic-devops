@@ -17,6 +17,7 @@ import backup_mount as mounts
 import backup_prompts as prompts
 import lifecycle as ctl
 from vm_backup import digest, inventory, private
+import navigation as nav
 from console_ui import say as print, ask as input, activity
 
 require = ctl.require
@@ -291,7 +292,12 @@ def main():
         for index, label in enumerate(MENU, 1):
             print(index, label, icon=icons[index - 1])
         print("0 Exit")
-        choice = input("Recovery option: ").strip()
+        try:
+            choice = nav.read("Recovery option: ", "physical host")
+        except nav.Jump:
+            if session.disk:
+                print("Check the backup mount. Exit does not detach it.")
+            raise
         if choice == "0":
             if session.disk:
                 print("Check the backup mount. Exit does not detach it.")

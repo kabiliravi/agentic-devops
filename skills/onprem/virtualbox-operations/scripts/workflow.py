@@ -18,6 +18,7 @@ import repository
 import setup_tools
 import portable_vm as vm
 from checkpoint import State
+import navigation as nav
 from console_ui import say as print, ask as input, activity, section as heading
 
 HERE = Path(__file__).resolve().parent
@@ -185,10 +186,16 @@ def execute(role, action, state, resume=""):
 
 
 def advice(role, report, last, status):
+    if status == "paused":
+        return "Use R to reopen the last menu with fresh prompts or select another step."
     if last == "power":
         return "Audit with option 17. Verify guest services from the workstation. Never repeat an interrupted action blindly."
+    if last == "sessions" and status == "complete":
+        return "Review the verified VM state. Use 16 for resource changes or 18 for power actions."
     if last == "sessions":
         return "Check guest availability on your usual workstation (3 then 4). Resolve any session conflict before starting."
+    if last == "resources" and status == "complete":
+        return "Inspect the saved settings with 2. For an offline VM use 18 then 4 only after verifying disk release."
     if last == "resources" and status != "complete":
         return "Review the session audit. For guest availability, run the launcher on your usual workstation (3 then 4)."
     if last in ("cold", "shutdown", "stop"):
@@ -268,7 +275,7 @@ def run(role, initial=None, home_menu=False):
     if previous:
         last, status = previous["step"], previous["status"]
         print("Last local step:", LABELS[last], status, previous["section"])
-        if status != "complete":
+        if status not in ("complete", "paused"):
             resume = previous["section"]
             print("Recheck the selected target. A pending operation may already have changed it.")
     else:
@@ -278,27 +285,33 @@ def run(role, initial=None, home_menu=False):
         if initial:
             action, initial = initial, None
         else:
-            heading(ROLES[role])
+            nav.location(ROLES[role])
             for i, key in enumerate(actions, 1):
                 if key == "audit":
                     heading("Debian maintenance", "cpu")
                 elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
                     heading("Tests and tools", "info")
                 print(i, LABELS[key], icon=ACTION_ICONS[key])
+            if last:
+                print("Last step", LABELS[last], "|", status)
             if last and status != "complete":
                 print("R  Reopen", LABELS[last], "with fresh prompts")
             print("T  Check software and install missing tools")
             print("G  Git clone, status, update or publish")
-            if home_menu:
-                print("B  Back to role selection")
+            print("B  Back to role selection", icon="🔙")
+            print("M  Main menu", icon="🏠")
             print("0  Exit and keep checkpoint")
             selection = input("Choose step: ").strip().lower()
             if selection == "0":
                 return False
-            if selection == "b" and home_menu:
+            if selection in ("b", "m"):
                 return True
             if selection in ("t", "g"):
-                utility(selection, role)
+                try:
+                    utility(selection, role)
+                except nav.Jump as jump:
+                    if jump.code == nav.MAIN:
+                        return True
                 continue
             if selection == "r" and last and status != "complete":
                 action = last
@@ -310,7 +323,9 @@ def run(role, initial=None, home_menu=False):
         if not prerequisites(action):
             print("Step deferred. Choose T for setup or select another step.")
             continue
+        nav.location(ROLES[role], LABELS[action])
         section = resume if action == last else ""
+        result = None
         state.save(action, "pending", section)
         try:
             if action == "diagnose":
@@ -319,6 +334,8 @@ def run(role, initial=None, home_menu=False):
             else:
                 result = execute(role, action, state, section)
             status = "complete" if result == 0 else "review"
+        except nav.Jump as jump:
+            result, status = jump.code, "review"
         except ERRORS as exc:
             print("Stopped.", ascii(str(exc)))
             status = "review"
@@ -326,8 +343,15 @@ def run(role, initial=None, home_menu=False):
         if action == "inspect" and progress.get("step") == "resources":
             action = "resources"
         last = action
+        if result in (nav.PARENT, nav.MAIN):
+            status = "paused"
         resume = progress.get("section", "") if status == "review" else ""
         state.save(action, status, resume)
+        if result in (nav.PARENT, nav.MAIN):
+            print("Left", LABELS[action], "without completing the step. R opens fresh prompts.")
+            if result == nav.MAIN:
+                return True
+            continue
         print("Step", status, "— always verify the actual outcome before making changes.")
 
 
@@ -341,25 +365,35 @@ def main():
     prompt.enable_editing()
     setup_tools.refresh()
     print("VirtualBox Operations |", platform.system(), platform.machine(), "| Python", platform.python_version())
+    last_role = args.role
     if args.health or args.all:
+        last_role = "client"
         vm.need(args.role in (None, "client") and not (args.health and args.all), "Choose a single client flow.")
-        run("client", "health" if args.health else "full")
-    elif args.role:
-        run(args.role)
-    else:
-        while True:
-            print("\nVirtualBox Operations")
-            for number, role in enumerate(ROLES, 1):
-                print(number, ROLES[role], icon=ROLE_ICONS[role])
-            print("T Check software and install missing tools on this machine")
-            print("G Git clone, status, update or publish")
-            print("0 Exit")
-            key = input("Choose your role or setup: ").strip().lower()
-            if key == "0":
-                return
-            if key in ("t", "g"):
+        if not run("client", "health" if args.health else "full"):
+            return
+    elif args.role and not run(args.role):
+        return
+    while True:
+        print("\nVirtualBox Operations")
+        for number, role in enumerate(ROLES, 1):
+            print(number, ROLES[role], icon=ROLE_ICONS[role])
+        if last_role:
+            print("R Return to", ROLES[last_role], icon="🔄")
+        print("T Check software and install missing tools on this machine")
+        print("G Git clone, status, update or publish")
+        print("0 Exit")
+        key = input("Choose your role or setup: ").strip().lower()
+        if key == "0":
+            return
+        if key in ("t", "g"):
+            try:
                 utility(key)
-            elif key in ("1", "2", "3") and not run(list(ROLES)[int(key)-1], home_menu=True):
+            except nav.Jump:
+                continue
+        elif key in ("1", "2", "3") or (key == "r" and last_role):
+            if key != "r":
+                last_role = list(ROLES)[int(key)-1]
+            if not run(last_role, home_menu=True):
                 return
 
 

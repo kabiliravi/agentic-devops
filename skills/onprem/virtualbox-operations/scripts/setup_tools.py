@@ -8,6 +8,7 @@ from pathlib import Path
 
 from backup_prompts import confirm
 from diagnosis import vbox
+import navigation as nav
 from console_ui import say as print, ask as input, stage
 
 HERE = Path(__file__).resolve().parent
@@ -187,7 +188,7 @@ def panel(role=None):
             return
         print("R Rescan tools", icon="🔄")
         print("0 Return", icon="🔙")
-        reply = input("Missing tool number for setup, R to rescan, Enter to return: ").strip()
+        reply = nav.read("Missing tool number for setup, R to rescan, Enter to return: ")
         if not reply or reply == "0":
             return
         if reply in {str(i) for i in range(1, len(missing)+1)}:

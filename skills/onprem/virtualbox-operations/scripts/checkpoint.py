@@ -39,7 +39,7 @@ class State:
             data = blob["state"]
             if (checksum(data) != blob["sha256"] or data["schema"] != 1 or data["role"] != self.role
                     or data["machine"] != self.machine or data["step"] not in self.allowed
-                    or data["status"] not in ("pending", "review", "complete")
+                    or data["status"] not in ("pending", "review", "complete", "paused")
                     or data["section"] not in ("", "Host", "Guest", "SSH", "Webmin", "Website",
                                                "Database", "Application")):
                 raise ValueError

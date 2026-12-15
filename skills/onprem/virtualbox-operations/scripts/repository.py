@@ -5,6 +5,7 @@ from pathlib import Path
 
 from backup_prompts import choose, confirm
 from setup_tools import locate, setup
+import navigation as nav
 from console_ui import say as print, ask as input
 
 HTTPS = "https://github.com/kabiliravi/agentic-devops.git"
@@ -113,7 +114,7 @@ def panel():
         print("3 Update clean checkout (fast-forward only)", icon="🔄")
         print("4 Review, commit and optionally publish", icon="📤")
         print("0 Back", icon="🔙")
-        choice = input("Repository action: ").strip()
+        choice = nav.read("Repository action: ")
         if choice in ("", "0"):
             return
         if choice == "1":

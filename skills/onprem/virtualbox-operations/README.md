@@ -87,6 +87,18 @@ Option **2** shows status, change summaries and whitespace checks. Option **3** 
 3. Type `CHECK` for the [application probes](#check-application-health-after-a-restart). For each URL, optionally supply public success text. Press Enter on an empty target to finish a category. SSH trust and client profiles are established through your normal onboarding process. Revisit skipped and failed checks in the menu.
 4. Follow the next-step guidance. Use **B** to change roles when appropriate. Run the host and guest roles on the actual machines. A new menu choice does not change the machine you are logged in to.
 
+### Menu navigation
+
+Start a new session at the role menu. Follow the path at the top of the current screen. When continuing, use the prompt already on screen. For instance, at **Physical host → Choose step**, enter **16** for resources. At **Choose operation**, enter **1** for CPUs. At **New total vCPUs**, enter the desired total.
+
+| Key | When displayed |
+| --- | --- |
+| 🔙 **B** | Return to the parent menu. In option 11 use uppercase **B**. Lowercase **b** opens boot service setup. |
+| 🏠 **M** | Go directly to the main role menu. |
+| 🔄 **R** | At the main menu, return to the last role in this session. Within a role, reopen a paused or incomplete step with fresh prompts. |
+
+In option 16, **B** at the CPU count or backup decision discards the proposed change and keeps the selected VM open at the resource menu. **M** discards the unsubmitted plan. Use the specific instructions at credentials, approvals and active operations. Navigation cannot undo a change. The checkpoint remembers the step, not an approval or a partially entered form.
+
 ### Checkpoints and recovery
 
 The [launcher](scripts/workflow.py) saves a small JSON file under `~/.agentic-devops/virtualbox-operations/` for each role. Windows uses the current account's home. Files contain a machine fingerprint, workflow step, checkpoint status, section and checksum. Keep the folder private. No passwords, target URLs, approvals or commands are saved. A checksum detects accidental corruption. It is not a signature.

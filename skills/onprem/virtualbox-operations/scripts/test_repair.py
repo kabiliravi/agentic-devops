@@ -2,6 +2,12 @@ import tempfile,unittest,ipaddress,socket,getpass,uuid,session
 from unittest.mock import patch
 import vbox_repair as v
 class Trial(unittest.TestCase):
+ def test_back_is_distinct_from_boot_service(self):
+  with tempfile.TemporaryDirectory() as tmp, patch('builtins.input',side_effect=['B','b']):
+   with self.assertRaises(v.nav.Jump) as jump:
+    v.action_menu(v.P(tmp))
+   self.assertEqual(jump.exception.code,v.nav.PARENT)
+   self.assertEqual(v.action_menu(v.P(tmp)),'b')
  def test_missing_trial(self):
   with tempfile.TemporaryDirectory() as tmp:
    folder=v.P(tmp)

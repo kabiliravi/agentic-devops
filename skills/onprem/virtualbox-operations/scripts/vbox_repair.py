@@ -5,6 +5,7 @@ from lifecycle import lifecycle, offer
 import lifecycle as control
 from pathlib import Path as P
 from datetime import datetime
+import navigation as nav
 from console_ui import say as print, ask as input, activity, ReportStream
 os.umask(0o077)
 os.environ['LC_ALL']='C'
@@ -26,10 +27,10 @@ def info(uid):
         k,sep,v=line.partition('=')
         if sep:d[k.strip('"')]=v.strip('"')
     return d
-def select(items):
+def select(items, parent=None):
     check(items,'No entries found. Run as the account which owns the VirtualBox VM.')
     for i,v in enumerate(items,1):print(i,v)
-    n=int(input('Select number: '))
+    n=int(nav.read('Select number: ', parent) if parent else input('Select number: '))
     check(1<=n<=len(items),'Invalid selection')
     return n-1
 def xmlinfo(path):
@@ -244,7 +245,7 @@ def action_menu(folder):
     print("d  Disable the managed boot service without stopping this VM", icon="🚫")
     print("Enter quits. Run again for each step. No automatic reboot or IP changes.", icon="🚪")
     while True:
-        action = input('Action: ').lower().strip()
+        action = nav.read("Action (lowercase b for boot service): ", "physical host", lowercase_b=True).lower()
         if action in ('a', 'r') and not pending:
             print(NO_TRIAL, kind="warn")
         elif action in ('c', 'n') and pending:
@@ -264,7 +265,7 @@ def main():
         check(len(sys.argv)==1,'Use no arguments or --inventory /path/to/VM.vbox')
         print('Run as the VM owner. VirtualBox',vb('--version').strip())
         entries=re.findall(r'^"(.*)" \{([0-9a-fA-F-]+)\}$',vb('list','vms'),re.M)
-        uid=entries[select([n+' '+u for n,u in entries])][1]
+        uid=entries[select([n+' '+u for n,u in entries], 'physical host')][1]
         d=info(uid)
     check(re.fullmatch('[a-fA-F0-9-]{36}',uid),'Invalid UUID')
     folder=base/uid
@@ -274,7 +275,17 @@ def main():
     sys.stdout = ReportStream(sys.stdout, logfile)
     print('Selected',d['name'],uid,d['VMState'])
     if readonly:report(d);return
-    a=action_menu(folder)
+    while True:
+        nav.location("Physical host", "11 Diagnostics", d["name"])
+        a=action_menu(folder)
+        if a != '3':
+            break
+        from vm_health import run as health_dashboard
+        try:
+            return health_dashboard(uid,d,logfile)
+        except nav.Jump as jump:
+            if jump.code != nav.PARENT:
+                raise
     if a in ('s','h','b','d'):
         lifecycle(uid,folder,a)
     elif a=='g':
@@ -282,9 +293,6 @@ def main():
         guided(uid,d,folder)
     elif a=='1':report(d,15)
     elif a=='2':compare(d)
-    elif a=='3':
-        from vm_health import run as health_dashboard
-        health_dashboard(uid,d,logfile)
     elif a in ('c','n','r'):change(uid,folder,a)
     elif a=='a':
         accept(uid,folder,d)

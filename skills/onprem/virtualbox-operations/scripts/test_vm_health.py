@@ -68,9 +68,9 @@ class Health(unittest.TestCase):
 
     def test_all_and_focused_menu(self):
         for key, (_, _, groups) in health.MENU.items():
-            with patch.object(health, "ask", return_value=key):
+            with patch("builtins.input", return_value=key):
                 self.assertEqual(health.selection(), groups)
-        with patch.object(health, "ask", side_effect=["x", "0"]):
+        with patch("builtins.input", side_effect=["x", "0"]):
             self.assertEqual(health.selection(), ())
 
     def test_poweroff_blocks_connection(self):
@@ -118,7 +118,7 @@ class Health(unittest.TestCase):
 
     def test_full_report(self):
         sample = dict(rows=[["CPU", "CPU busy", "%", [20, 40]]], errors=[])
-        with patch.object(health, "ask", side_effect=["1", "user@192.0.2.5"]), \
+        with patch("builtins.input", side_effect=["1", "user@192.0.2.5"]), \
              patch.object(health.shutil, "which", return_value="ssh"), \
              patch.object(health, "collect", return_value=("test", "NIC MAC", list(sample["rows"]), [])), \
              patch.object(probe, "sample", return_value=sample), \

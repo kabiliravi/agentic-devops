@@ -18,6 +18,7 @@ import time
 import uuid
 
 from application_health import ssh_options, ssh_target
+import navigation as nav
 from console_ui import activity, ask, say, unicode_ok, terminal
 import health_probe
 
@@ -32,12 +33,12 @@ MENU = {
 
 
 def selection():
-    say("VM health dashboard", kind="title")
+    nav.location("Physical host", "11 Diagnostics", "3 VM health dashboard")
     for key, (icon, label, _) in MENU.items():
         say(key, label, icon=icon)
     say("0 Return without sampling", icon="🔙")
     while True:
-        reply = ask("Health check (Enter cancels): ").strip()
+        reply = nav.read("Health check (Enter cancels): ", "diagnostics")
         if reply in ("", "0"):
             return ()
         if reply in MENU:

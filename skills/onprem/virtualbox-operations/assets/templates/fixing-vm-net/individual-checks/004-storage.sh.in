@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record storage
+disk='@@DISK@@'
+findmnt -T "$disk" -o SOURCE,TARGET,FSTYPE
+df -h "$disk"
+du -h "$disk"
+lsblk -o NAME,TYPE,SIZE,MODEL,ROTA,FSTYPE,MOUNTPOINTS
+echo 'Reload Webmin now.'
+if command -v iostat >/dev/null; then iostat -y -dx 1 15; else
+  python3 - <<'PY'
+import time,os
+devices=set(os.listdir("/sys/block"))
+def read():
+    return {p[2]:list(map(int,p[3:])) for line in open('/proc/diskstats') if (p:=line.split())[2] in devices and len(p)>=20}
+a=read()
+print('device reads writes flushes read_ms write_ms flush_ms busy_pct')
+for _ in range(15):
+    time.sleep(1)
+    b=read()
+    for dev in a.keys() & b.keys():
+        d=[y-x for x,y in zip(a[dev],b[dev])]
+        print(dev,d[0],d[4],d[15],*[round(d[j]/d[i],2) if d[i] else '-' for i,j in [(0,3),(4,7),(15,16)]],d[9]/10,flush=True)
+    a=b
+PY
+fi

@@ -1,0 +1,35 @@
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")"
+vm=@@UUID@@
+cfg='@@CFG@@'
+log='@@LOG@@'
+target=@@TARGET@@
+
+[[ $target == "@@TARGET@@" ]] || { echo 'Unexpected guest login'; exit 1; }
+mkdir -p results
+stamp=$(date +%Y%m%d-%H%M%S)
+die(){ echo "$*" >&2; exit 1; }
+record(){ exec > >(tee "results/$1-$stamp.log") 2>&1; }
+info(){
+  data=$(VBoxManage showvminfo "$vm" --machinereadable)
+  grep -Fxq "CfgFile=\"$cfg\"" <<<"$data" || die "Unexpected VM file. Check VirtualBox owner and $cfg"
+  grep -Fxiq 'macaddress1="@@MAC@@"' <<<"$data" || die 'Unexpected primary MAC.'
+  grep -Fxq 'nic1="bridged"' <<<"$data" || die 'Primary NIC is not bridged.'
+  grep -Fxq 'bridgeadapter1="@@BRIDGE@@"' <<<"$data" || die 'Unexpected bridge.'
+}
+offline(){
+  info
+  grep -Fxq 'VMState="poweroff"' <<<"$data" || die 'Shut down the VM cleanly first.'
+  if ps -C VirtualBoxVM -C VBoxHeadless -C VBoxSDL -o args= | grep -F -e '@@VM@@' -e '@@UUID@@' >/dev/null; then die 'VM process still present.'; fi
+  if command -v fuser >/dev/null && fuser -s "@@DISK@@"; then die 'VM disk is open.'; fi
+  cp -- "$cfg" "results/$stamp-$1.vbox.backup"
+}
+testnic(){
+  grep -Fxiq 'macaddress2="@@TESTMAC@@"' <<<"$data" && grep -Fxq 'nic2="nat"' <<<"$data" || die 'Test adapter is missing or different.'
+}
+confirm(){
+  read -r -p "$(vbox_prompt "Type $1 to continue: ")" answer
+  [[ $answer == "$1" ]] || die 'Cancelled.'
+}

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record ssh-compare
+date -Is
+probe(){
+cat <<'PY'
+import socket,time,sys
+host=sys.argv[1]
+for i in range(2):
+    t=time.monotonic()
+    try:
+        with socket.create_connection((host,22),timeout=35) as sock:
+            connected=time.monotonic()
+            print(host, 'TCP %.3fs'%(connected-t),flush=True)
+            with sock.makefile('rb') as f:
+                greeting=f.readline(256)
+            print(host,'wait after TCP %.3fs'%(time.monotonic()-connected),'SSH greeting' if greeting.startswith(b'SSH-') else 'no SSH greeting',flush=True)
+    except OSError as e:
+        print(host,str(e),flush=True)
+PY
+}
+echo 'Host to VM. No password required for greeting checks.'
+probe | python3 -u - @@IP@@
+echo 'Sign in once for the VM loopback check. Password entry is invisible.'
+probe | ssh -T -o ConnectTimeout=90 "$target" 'date -Is; uptime; ps -eo comm,pcpu --sort=-pcpu | head; python3 -u - @@LOOP@@'
+date -Is

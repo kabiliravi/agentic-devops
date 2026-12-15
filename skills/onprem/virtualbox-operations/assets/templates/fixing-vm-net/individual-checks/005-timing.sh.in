@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record timing
+date -Is
+grep -F 'Giving up catch-up' "$log" | tail -8 || true
+ps -C VirtualBoxVM -C VBoxHeadless -o user,pid,etime,pcpu,comm || true
+echo "${TIMING_NOTE:-Reload Webmin now. Guest and host samples overlap.}"
+vmstat -t 1 16 & monitor=$!
+echo "Host start $(date +%s.%N)"
+ssh "$target" 'date +%s.%N; cat /sys/devices/system/clocksource/clocksource0/current_clocksource; cat /proc/pressure/{cpu,io}; ip -s link; vmstat -t 1 16; date +%s.%N; ps -eo pid,comm,pcpu --sort=-pcpu | head -15' >"results/guest-time-$stamp.log"
+echo "Host end $(date +%s.%N)"
+wait "$monitor"
+cat "results/guest-time-$stamp.log"
+grep -F 'Giving up catch-up' "$log" | tail -5 || true

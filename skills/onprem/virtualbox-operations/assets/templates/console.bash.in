@@ -1,0 +1,20 @@
+# Bash only. read -p writes to stderr, including when the prompt uses $(...).
+vbox_prompt() {
+    if [[ -t 0 && -t 2 && ${TERM:-} != dumb && -z ${NO_COLOR:-}${VBOX_PLAIN:-} ]]; then
+        local color=36
+        [[ $1 == Type* ]] && color=33
+        printf '\033[1;%sm> %s\033[0m' "$color" "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
+vbox_menu_option() {
+    local icon='' locale=${LC_ALL:-${LC_CTYPE:-${LANG:-}}}
+    if [[ -t 1 && ${TERM:-} != dumb && -z ${VBOX_ASCII:-}${NO_COLOR:-}${VBOX_PLAIN:-} ]]; then
+        case $locale in
+            *UTF-8*|*utf8*|*utf-8*|*UTF8*) icon="$2  " ;;
+        esac
+    fi
+    printf '%s  %s%s\n' "$1" "$icon" "$3"
+}

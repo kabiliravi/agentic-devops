@@ -1,0 +1,4 @@
+scripts/results/
+*.log
+.target
+*.vbox.backup

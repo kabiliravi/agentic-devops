@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record remaining
+date -Is
+echo 'Read-only host checks. Leave the VM running.'
+ps -C VirtualBoxVM -C VBoxSVC -C VBoxHeadless -o user,pid,ppid,etime,pcpu,stat,comm || true
+grep -F 'Giving up catch-up' "$log" | tail -5 || true
+ip neigh show @@IP@@ || true
+realssh=$(command -v ssh)
+work=$(mktemp -d /tmp/vm-check.XXXXXXXX)
+socket=$work/control
+cleanup(){
+  if [[ -S $socket ]]; then "$realssh" -S "$socket" -O exit "$target" >/dev/null 2>&1 || true; fi
+  rm -f -- "$work/ssh" "$socket"
+  rmdir "$work" || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+failed=()
+run_check(){
+  echo "Running $1"
+  if timeout --foreground 300 bash "$@"; then echo "Finished $1"; else
+    echo "Incomplete $1 (exit $?)"
+    failed+=("$1")
+  fi
+}
+echo "Sign into $target once. Allow up to 90 seconds for the password prompt."
+if "$realssh" -o ConnectTimeout=90 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -M -S "$socket" -fN "$target"; then
+  export VM_CHECK_SOCKET="$socket" VM_CHECK_SSH="$realssh"
+  cat > "$work/ssh" <<'WRAP'
+#!/bin/bash
+exec "$VM_CHECK_SSH" -S "$VM_CHECK_SOCKET" -o BatchMode=yes -o ConnectTimeout=30 "$@"
+WRAP
+  chmod 700 "$work/ssh"
+  export PATH="$work:$PATH"
+  run_check individual-checks/003-ssh-compare.sh
+  echo 'Refresh Webmin for the next 20 seconds while timing and disk samples run.'
+  bash individual-checks/004-storage.sh & diskpid=$!
+  run_check individual-checks/005-timing.sh
+  wait "$diskpid" || failed+=(individual-checks/004-storage.sh)
+  run_check individual-checks/006-https.sh --bridge-only
+  run_check individual-checks/007-nat-readiness.sh
+else
+  echo 'SSH login failed. Continuing with host storage checks.'
+  failed+=(SSH)
+  run_check individual-checks/004-storage.sh
+fi
+echo "Logs in $(realpath results)"
+if (( ${#failed[@]} )); then echo "Incomplete checks: ${failed[*]}"; exit 1; fi
+echo 'Finished. Review logs before making any VM changes.'

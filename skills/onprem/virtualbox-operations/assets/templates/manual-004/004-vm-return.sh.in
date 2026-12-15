@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run with source so exit closes the interactive guest shell.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo 'Run source ./004-vm-return.sh to close the guest SSH shell.'
+  exit 1
+fi
+if [[ $- == *i* && -n ${SSH_CONNECTION:-} && $PWD == "$HOME/fixing-vm/manual-004" ]]; then
+  exit 0
+fi
+echo 'Use this in the interactive VM session opened by 002.'

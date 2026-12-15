@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -u
+export LC_ALL=C
+measure_https() {
+  local i
+  for i in 1 2 3; do
+    date -Is
+    curl -q -ksS --noproxy '*' --connect-timeout 5 --max-time 15 "$@" \
+      -o /dev/null -w 'HTTP=%{http_code} DNS=%{time_namelookup} TCP=%{time_connect} TLS=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total}\n' \
+      https://@@IP@@:10000/ || echo 'Request failed or timed out'
+  done
+}
+if [[ ${1:-} == --public-only ]]; then measure_https; exit; fi
+if [[ ${1:-} == --connect-to ]]; then
+  measure_https --connect-to "@@IP@@:10000:$2:10000"
+  exit
+fi
+date -Is
+hostname
+uptime
+free -h
+df -h /
+lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+ip -br addr
+ip -br link
+cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+grep . /proc/pressure/{cpu,io,memory} || true
+ip route
+ip -s link
+ss -lnt 'sport = :10000'
+systemctl is-active webmin || true
+command -v VBoxControl >/dev/null && VBoxControl --version
+if command -v journalctl >/dev/null; then
+  journalctl -q -u webmin --since '1 hour ago' -p warning -n 12 --no-pager | wc -l
+  journalctl -k --since '1 hour ago' --no-pager | grep -Eio 'I/O error|timed out|blocked for more|out of memory|NETDEV WATCHDOG' | sort | uniq -c
+fi
+if [[ -r /var/webmin/miniserv.error ]]; then
+  grep -c scheduled_collect_system_info /var/webmin/miniserv.error || true
+fi
+echo 'Guest DNS lookup of hostname and reverse lookup of SSH client'
+SSH_CONNECTION=${SSH_CONNECTION:-}
+for name in "$(hostname)" ${SSH_CONNECTION%% *}; do
+  time timeout 5 getent hosts "$name" || echo "Lookup failed or timed out for $name"
+done
+tcp_counts() {
+  awk '/^Tcp:/{if(!n++){for(i=2;i<=NF;i++)key[i]=$i}else for(i=2;i<=NF;i++)if(key[i]~/^(RetransSegs|OutSegs|InErrs)$/)print key[i],$i}' /proc/net/snmp
+}
+tcp_counts
+vmstat 1 12 & v=$!
+if command -v iostat >/dev/null; then
+  iostat -y -dx 2 6 & disk=$!
+else
+  echo 'iostat unavailable. Recording before and after disk counters.'
+  cat /proc/diskstats
+fi
+echo 'Guest loopback, preserving public Host header'
+measure_https --connect-to @@IP@@:10000:@@LOOP@@:10000
+wait "$v"
+if [[ -n ${disk:-} ]]; then wait "$disk"; else cat /proc/diskstats; fi
+tcp_counts
+ip -s link
+echo 'Guest checks complete'

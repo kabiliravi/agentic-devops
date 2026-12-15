@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record ssh
+date -Is
+grep -F 'Giving up catch-up' "$log" | tail -3 || true
+echo "Connecting once to $target. Enter the VM password at the SSH prompt if requested."
+python3 -u - "$target" <<'PY'
+import subprocess,sys,time
+clock=time.monotonic
+start=clock()
+cmd=['ssh','-v','-T','-o','ControlPath=none','-o','ConnectTimeout=90','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3',sys.argv[1],
+     'echo READY; while read -r token; do echo "$token"; done']
+events={'Connection established.':'TCP connected','Remote protocol version':'SSH banner','SSH2_MSG_NEWKEYS received':'key exchange complete','Authenticated to ':'authenticated','Sending command:':'session command sent'}
+p=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+sent=None
+seq=0
+for line in p.stdout:
+    now=clock()
+    line=line.strip()
+    if line.startswith('debug'):
+        for k,v in events.items():
+            if k in line: print(f'{now-start:.3f}s {v}')
+        continue
+    if line=='READY':
+        print(f'{now-start:.3f}s guest shell ready (includes time typing password)')
+    elif sent is not None and line==f'probe{seq}':
+        print(f'echo {seq}: {(now-sent)*1000:.1f} ms')
+        if seq==10:
+            p.stdin.close()
+            sent=None
+            continue
+        time.sleep(.5)
+    else:
+        if line: print('SSH client returned a status message (omitted).')
+        continue
+    seq+=1
+    sent=clock()
+    print(f'probe{seq}',file=p.stdin,flush=True)
+sys.exit(p.wait())
+PY

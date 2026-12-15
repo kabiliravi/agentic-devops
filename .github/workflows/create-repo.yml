@@ -40,6 +40,7 @@ on:
           - docker-image
           - agent-skills
           - docs-site
+          - algorithms
       visibility:
         description: "Visibility"
         required: true
@@ -55,6 +56,11 @@ on:
         description: "Comma-separated topics (optional)"
         required: false
         type: string
+      wiki:
+        description: "Set up a GitHub wiki published from docs/wiki"
+        required: true
+        default: false
+        type: boolean
       create:
         description: "Create the repository (leave unchecked for a preview)"
         required: true
@@ -77,6 +83,8 @@ env:
   IN_VISIBILITY: ${{ inputs.visibility }}
   IN_LICENSE: ${{ inputs.license }}
   IN_TOPICS: ${{ inputs.topics }}
+  IN_WIKI: ${{ inputs.wiki }}
+  WIKI_SKILL_DIR: skills/cicd/github-wiki-sync
 
 jobs:
   preview:
@@ -95,12 +103,19 @@ jobs:
           python3 "$SKILL_DIR/scripts/scaffold_repo.py" \
             --name "$IN_NAME" --owner "$IN_OWNER" --purpose "$IN_PURPOSE" \
             --archetype "$IN_ARCHETYPE" --license "$IN_LICENSE" --out "$RUNNER_TEMP/scaffold"
+          wiki_args=()
+          if [[ "$IN_WIKI" == "true" ]]; then
+            template=generic; [[ "$IN_ARCHETYPE" == "algorithms" ]] && template=algorithms
+            python3 "$WIKI_SKILL_DIR/scripts/init_wiki.py" --repo-dir "$RUNNER_TEMP/scaffold" \
+              --title "$IN_NAME" --description "$IN_PURPOSE" --template "$template"
+            wiki_args=(--wiki)
+          fi
           topic_args=()
           IFS=',' read -ra raw_topics <<<"$IN_TOPICS"
           for t in "${raw_topics[@]}"; do t="$(echo "$t" | xargs)"; [[ -n "$t" ]] && topic_args+=(--topic "$t"); done
           bash "$SKILL_DIR/scripts/create_repo.sh" --owner "$IN_OWNER" --name "$IN_NAME" \
             --source "$RUNNER_TEMP/scaffold" --visibility "$IN_VISIBILITY" \
-            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}"
+            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}" "${wiki_args[@]}"
           {
             echo "## Preview: $IN_OWNER/$IN_NAME"
             echo
@@ -130,10 +145,17 @@ jobs:
           python3 "$SKILL_DIR/scripts/scaffold_repo.py" \
             --name "$IN_NAME" --owner "$IN_OWNER" --purpose "$IN_PURPOSE" \
             --archetype "$IN_ARCHETYPE" --license "$IN_LICENSE" --out "$RUNNER_TEMP/scaffold"
+          wiki_args=()
+          if [[ "$IN_WIKI" == "true" ]]; then
+            template=generic; [[ "$IN_ARCHETYPE" == "algorithms" ]] && template=algorithms
+            python3 "$WIKI_SKILL_DIR/scripts/init_wiki.py" --repo-dir "$RUNNER_TEMP/scaffold" \
+              --title "$IN_NAME" --description "$IN_PURPOSE" --template "$template"
+            wiki_args=(--wiki)
+          fi
           topic_args=()
           IFS=',' read -ra raw_topics <<<"$IN_TOPICS"
           for t in "${raw_topics[@]}"; do t="$(echo "$t" | xargs)"; [[ -n "$t" ]] && topic_args+=(--topic "$t"); done
           bash "$SKILL_DIR/scripts/create_repo.sh" --owner "$IN_OWNER" --name "$IN_NAME" \
             --source "$RUNNER_TEMP/scaffold" --visibility "$IN_VISIBILITY" \
-            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}" --yes
+            ${IN_LICENSE:+--license "$IN_LICENSE"} "${topic_args[@]}" "${wiki_args[@]}" --yes
           echo "Created https://github.com/$IN_OWNER/$IN_NAME" >>"$GITHUB_STEP_SUMMARY"

@@ -120,6 +120,7 @@ class Health(unittest.TestCase):
         sample = dict(rows=[["CPU", "CPU busy", "%", [20, 40]]], errors=[])
         with patch("builtins.input", side_effect=["1", "user@192.0.2.5"]), \
              patch.object(health.shutil, "which", return_value="ssh"), \
+             patch.object(health.hints, "discover", return_value=""), \
              patch.object(health, "collect", return_value=("test", "NIC MAC", list(sample["rows"]), [])), \
              patch.object(probe, "sample", return_value=sample), \
              patch.object(health, "latency", return_value=([("Latency", "TCP", "ms", [4])], [])):

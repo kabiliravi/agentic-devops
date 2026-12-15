@@ -101,7 +101,7 @@ class InspectResources(unittest.TestCase):
         with patch.object(w, "on_debian", return_value=True), \
                 patch.object(w.os, "geteuid", create=True, return_value=-1), \
                 patch.object(w.vm, "pick", return_value=("vm", {"CfgFile": __file__})), \
-                patch.object(w.prompt, "confirm", return_value=True), patch.object(w.vm, "power") as power:
+                patch.object(w.hints, "confirm_host"), patch.object(w.vm, "power") as power:
             for operation in ("start", "stop"):
                 with self.assertRaisesRegex(ValueError, "settings owner"):
                     w.execute("host", operation, None)

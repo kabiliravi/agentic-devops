@@ -19,6 +19,7 @@ import setup_tools
 import portable_vm as vm
 from checkpoint import State
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity, section as heading
 
 HERE = Path(__file__).resolve().parent
@@ -84,7 +85,8 @@ def local(role):
 
 
 def remote(role, interactive=False):
-    target = input(f"Trusted {role} SSH alias or user@host (Enter skips): ").strip()
+    field = "remote" if role == "host" else "client"
+    target = hints.prompt(f"Trusted {role} SSH alias or user@host", hints.get("client", field))
     if not target:
         print(role, "skipped. Run the matching local role there if remote Python is unavailable.")
         return False
@@ -103,6 +105,7 @@ def remote(role, interactive=False):
     report = json.loads(result.stdout)
     vm.need(isinstance(report, dict) and report.get("Role") == role and
             isinstance(report.get("Findings"), list), "Unexpected remote response.")
+    hints.remember("client", **{field: target})
     diagnosis.display(report)
     return not report["Findings"]
 
@@ -131,9 +134,10 @@ def client_flow(action, state, resume):
 @activity("Running self-tests")
 def tests(full):
     suite = ["discover", "-s", str(HERE)] if full else [
-        "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_setup_tools"]
+        "test_prompt_defaults", "test_remote_host", "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_setup_tools"]
     result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", *suite],
-                            cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                            cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                            env={k: v for k, v in os.environ.items() if k != hints.ENV})
     print(result.stderr if result.returncode else "\n".join(result.stderr.splitlines()[-3:]))
     return result.returncode
 
@@ -163,8 +167,7 @@ def execute(role, action, state, resume=""):
         return debian(action)
     vm.need(role == "host", "Host action unavailable.")
     if action != "inspect":
-        host = socket.gethostname()
-        vm.need(prompt.confirm(f"Confirm physical hostname (type {host}, Enter cancels): ", host), "Cancelled.")
+        hints.confirm_host()
     if action in ("create", "retire", "restore"):
         {"create": vm.create, "retire": vm.retire, "restore": vm.rehearse}[action]()
     elif action in HOST:
@@ -377,6 +380,7 @@ def main():
         print("\nVirtualBox Operations")
         for number, role in enumerate(ROLES, 1):
             print(number, ROLES[role], icon=ROLE_ICONS[role])
+        print("4 Remote physical host over SSH / SCP", icon="🌐")
         if last_role:
             print("R Return to", ROLES[last_role], icon="🔄")
         print("T Check software and install missing tools on this machine")
@@ -385,6 +389,15 @@ def main():
         key = input("Choose your role or setup: ").strip().lower()
         if key == "0":
             return
+        if key == "4":
+            import remote_host
+            try:
+                remote_host.panel()
+            except nav.Jump:
+                continue
+            except ERRORS as exc:
+                print("Remote operation stopped.", ascii(str(exc)), kind="warn")
+            continue
         if key in ("t", "g"):
             try:
                 utility(key)
@@ -399,7 +412,8 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        with hints.session():
+            main()
     except (EOFError, KeyboardInterrupt):
         print("Stopped. Reopen the same role to review progress. No action will automatically repeat.", file=sys.stderr, kind="error")
         sys.exit(1)

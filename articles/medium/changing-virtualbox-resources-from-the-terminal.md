@@ -31,6 +31,14 @@ After the short inventory line, the launcher asks me to type `CHANGE` or press E
 
 There’s a second route for a host administrator whose own VirtualBox inventory is empty. From the physical host menu, choose **16 Debian change CPUs, RAM, network adapters or guest storage**. This route asks for the owner first and lists that account’s registered machines.
 
+## Keeping the host and guest straight
+
+One mistake was easy to make. I entered the guest login where the script expected a hostname. The launcher now shows the physical hostname and available addresses, suggests the VirtualBox owner and follows the VM UUID between menus. I can accept a bracketed suggestion with Enter or replace it. Guest Additions or a matching neighbor entry can supply the guest address. A login suggestion still needs a check because the VM owner and Debian account can differ.
+
+From a workstation I’d choose **4 Remote physical host**, connect to the trusted SSH destination and check the server name and login. **1** shows its VirtualBox inventory. **2** opens the remote host menu. If the launcher is missing, **3** copies the runtime to a new private directory and suggests that directory on my next launch. The existing checkout stays untouched.
+
+After the run, **5** fetches the HTML health report over SCP. The report stays private on my workstation. I still approve every transfer and VM change explicitly. Closing the launcher clears the temporary defaults on a normal exit.
+
 ## When two accounts disagree
 
 On my first live attempt with `CHANGE`, the script stopped before showing the resource menu. The settings file belonged to the account I’d entered. The current and previous XML both showed two CPUs. Then I saw this message.

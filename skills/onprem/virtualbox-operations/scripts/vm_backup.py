@@ -20,6 +20,7 @@ import backup_prompts as prompts
 import lifecycle as ctl
 import permissions
 from kvm_fix import package_check
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity, hash_blocks
 
 require = ctl.require
@@ -213,18 +214,13 @@ def backup(create, guided=False):
     ctl.root_owner()
     host = socket.gethostname()
     print("Physical host", host)
-    require(prompts.confirm(f"Confirm physical hostname (type {host}, Enter cancels): ", host), "Cancelled")
-    while True:
-        login = input("VM owner's Linux login (Enter cancels): ").strip()
-        require(login, "Cancelled")
-        try:
-            account = pwd.getpwnam(login)
-            break
-        except KeyError:
-            print("Unknown Linux account. Enter the host login of the registered VM owner.")
+    hints.confirm_host()
+    account = hints.owner(admin.registry)
     ctl.owner = account
     entries = list(admin.registry(account).items())
-    uid, cfg = entries[prompts.choose("Select VM number", [f"{u} {p}" for u, p in entries])]
+    uid, cfg = entries[prompts.choose("Select VM number", [f"{u} {p}" for u, p in entries],
+                                       default=hints.vm_index([u for u,_ in entries], account.pw_name))]
+    hints.selected(uid, account.pw_name)
     require(admin.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration.")
     data = admin.check_config(uid, cfg, account)
     result = backup_selected(uid, cfg, account, data, create, guided)

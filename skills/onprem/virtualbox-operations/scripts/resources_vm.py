@@ -23,6 +23,7 @@ import vm_power
 from lifecycle import require
 from vbox_repair import select
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity, section
 
 
@@ -330,8 +331,8 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
     require(os.geteuid() == 0, "Run on Debian as administrator")
     os.umask(0o077)
     hostname = socket.gethostname()
-    require(input("Confirm host "+hostname+": ") == hostname, "Cancelled")
-    account = pwd.getpwnam(input("VirtualBox owner: ").strip())
+    hints.confirm_host()
+    account = hints.owner(host.registry)
     ctl.owner = account
     registry = host.registry(account)
     if selected:
@@ -339,7 +340,9 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
         uid = selected
     else:
         print("Select the VM by its UUID and settings file")
-        uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()], "physical host")]
+        uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()], "physical host",
+                                    hints.vm_index(registry, account.pw_name))]
+    hints.selected(uid, account.pw_name)
     cfg = registry[uid]
     ctl.name(uid)
     folder = base / uid
@@ -398,9 +401,10 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
                 if jump.code != nav.PARENT:
                     raise
                 continue
-            endpoint = input("Trusted SSH alias or user@host for guest: ").strip()
+            endpoint = hints.prompt("Trusted SSH alias or user@host for guest", hints.destination(uid, data))
             require(re.fullmatch("[A-Za-z0-9_][A-Za-z0-9_.@-]*", endpoint), "Invalid SSH target")
             guest(endpoint, "probe", vol)
+            hints.connected(uid, endpoint)
         else:
             previous = {k: data[k] for k in plan if k in data}
             for key in plan:

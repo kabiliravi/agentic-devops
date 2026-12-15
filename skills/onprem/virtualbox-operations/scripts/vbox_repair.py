@@ -6,6 +6,7 @@ import lifecycle as control
 from pathlib import Path as P
 from datetime import datetime
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity, ReportStream
 os.umask(0o077)
 os.environ['LC_ALL']='C'
@@ -27,10 +28,11 @@ def info(uid):
         k,sep,v=line.partition('=')
         if sep:d[k.strip('"')]=v.strip('"')
     return d
-def select(items, parent=None):
+def select(items, parent=None, default=""):
     check(items,'No entries found. Run as the account which owns the VirtualBox VM.')
     for i,v in enumerate(items,1):print(i,v)
-    n=int(nav.read('Select number: ', parent) if parent else input('Select number: '))
+    label = f"Select number [{default}]: " if default else "Select number: "
+    n=int((nav.read(label, parent) if parent else input(label)) or default)
     check(1<=n<=len(items),'Invalid selection')
     return n-1
 def xmlinfo(path):
@@ -99,12 +101,14 @@ def compare(d):
     slot=dev[select(['NIC '+i+' '+d['bridgeadapter'+i] for i in dev])]
     mac=d['macaddress'+slot].lower().replace(':','')
     check(re.fullmatch('[0-9a-f]{12}',mac),'No valid guest MAC')
-    ip=str(ipaddress.IPv4Address(input('Guest IPv4 address for SSH: ').strip()))
-    host=input('Expected guest short hostname: ').strip()
+    uid = d.get("UUID", "").strip("{}")
+    login, address, name = hints.guest_hints(uid, d, slot)
+    ip=str(ipaddress.IPv4Address(hints.prompt("Guest IPv4 address for SSH", address)))
+    host=hints.prompt("Expected guest short hostname", name)
     check(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9-]*',host),'Invalid guest hostname')
-    loop=ipaddress.IPv4Address(input('Guest loopback IPv4 address: ').strip())
+    loop=ipaddress.IPv4Address(hints.prompt("Guest loopback IPv4 address", hints.get(uid, "loopback") or "127.0.0.1"))
     check(loop.is_loopback,'Local comparison requires a loopback address')
-    user=input('Guest SSH username: ').strip()
+    user=hints.prompt("Guest SSH username", login)
     check(re.fullmatch('[a-zA-Z_][a-zA-Z0-9_.-]*',user),'Invalid user')
     route=run('ip','route','get',ip).strip()
     print(route)
@@ -146,9 +150,13 @@ u=resource.getrusage(resource.RUSAGE_CHILDREN)
 print('30 process launches: %.3fs elapsed, %.3fs child CPU'%(time.monotonic()-t,u.ru_utime+u.ru_stime-z.ru_utime-z.ru_stime))
 """
     print('Host',run(sys.executable,'-c',work))
-    r=sp.run(['ssh','-T' ,'-o','ConnectTimeout=90',user+'@'+ip,'python3 -u - '+str(loop)],input=remote+work,text=True,stdout=sp.PIPE,timeout=240)
+    r=sp.run(['ssh','-T','-oStrictHostKeyChecking=yes','-oForwardAgent=no','-oClearAllForwardings=yes','-o','ConnectTimeout=90',user+'@'+ip,'python3 -u - '+str(loop)],input=remote+work,text=True,stdout=sp.PIPE,timeout=240)
     print(r.stdout)
     check(r.returncode==0,'SSH comparison incomplete')
+    if uid:
+        hints.connected(uid, user+"@"+ip)
+        hints.remember((uid, slot), address=ip)
+        hints.remember(uid, hostname=host, loopback=str(loop))
     print('If both paths are slow, investigate guest CPU and virtualization first. A bridge-only delay warrants a NIC trial.')
 def offline(uid):
     d=info(uid)
@@ -257,7 +265,7 @@ def main():
     import socket
     local=socket.gethostname()
     print('Running on',local)
-    check(input('Confirm local hypervisor hostname: ').strip()==local,'Wrong host or cancelled')
+    hints.confirm_host()
     readonly=len(sys.argv)==3 and sys.argv[1]=='--inventory'
     if readonly:
         uid,d=xmlinfo(P(sys.argv[2]).resolve())
@@ -265,7 +273,11 @@ def main():
         check(len(sys.argv)==1,'Use no arguments or --inventory /path/to/VM.vbox')
         print('Run as the VM owner. VirtualBox',vb('--version').strip())
         entries=re.findall(r'^"(.*)" \{([0-9a-fA-F-]+)\}$',vb('list','vms'),re.M)
-        uid=entries[select([n+' '+u for n,u in entries], 'physical host')][1]
+        import pwd
+        login = pwd.getpwuid(os.geteuid()).pw_name
+        default = hints.vm_index([u for _,u in entries], login)
+        uid=entries[select([n+' '+u for n,u in entries], 'physical host', default)][1]
+        hints.remember("owner:" + login, vm=uid)
         d=info(uid)
     check(re.fullmatch('[a-fA-F0-9-]{36}',uid),'Invalid UUID')
     folder=base/uid

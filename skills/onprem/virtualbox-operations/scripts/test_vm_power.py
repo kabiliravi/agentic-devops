@@ -136,6 +136,7 @@ class Power(unittest.TestCase):
         self.mock(power.ctl, "command", return_value=f'UUID="{self.uid}"\nCfgFile="{self.cfg}"\ncpus=2\nioapic="on"')
         self.mock(power.os, "pidfd_open", create=True, return_value=999)
         self.mock(power.os, "close")
+        self.mock(resources.hints, "host_addresses", return_value=[])
         self.mock(power, "identify", return_value=(0, "stamp", (self.cfg,)))
         remote = self.mock(power, "guest", side_effect=[2, power.ShutdownUnconfirmed()] if disconnect else [2, 2, 4])
         self.mock(Path, "is_char_device", return_value=True)

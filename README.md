@@ -40,6 +40,8 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 
 Open [the skill directory](skills/onprem/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.ps1` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
 
+VirtualBox Operations [suggests editable target details](skills/onprem/virtualbox-operations/README.md#editable-defaults) across steps in one session. From a workstation choose **4 Remote physical host** to [run the host menu over SSH or transfer scripts and reports with SCP](skills/onprem/virtualbox-operations/README.md#remote-physical-host-over-ssh-and-scp).
+
 For a [VM performance dashboard](skills/onprem/virtualbox-operations/README.md#vm-health-dashboard) on a Debian host choose **1 → 11 → select VM → 3**. Run all checks or select network, latency, disk I/O, CPU or memory. The launcher prints trends and saves a private HTML report.
 
 For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](skills/onprem/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.

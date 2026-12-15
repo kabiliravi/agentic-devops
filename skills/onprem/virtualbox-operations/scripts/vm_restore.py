@@ -18,6 +18,7 @@ import backup_prompts as prompts
 import lifecycle as ctl
 from vm_backup import digest, inventory, private
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity
 
 require = ctl.require
@@ -284,8 +285,7 @@ def main():
     ctl.root_owner()
     prompts.enable_editing()
     host = socket.gethostname()
-    if not prompts.confirm(f"Confirm recovery host (type {host}, Enter cancels): ", host):
-        return
+    hints.confirm_host()
     session = Rehearsal()
     while True:
         icons = "🔎 📥 📋 📅 🔐 👀 📦 ✅ 🧪 📤".split()

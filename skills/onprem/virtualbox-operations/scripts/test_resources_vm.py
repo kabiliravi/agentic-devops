@@ -282,7 +282,7 @@ class Resources(unittest.TestCase):
             with patch("builtins.input", side_effect=answers), self.assertRaises(vm.nav.Jump) as jump:
                 vm.main(self.folder)
             self.assertEqual(jump.exception.code, vm.nav.MAIN)
-            registry.assert_called_once()
+            self.assertEqual(registry.call_count, 2)  # Discovery, then selected owner.
             transition.assert_not_called()
             modify.assert_not_called()
             backup.assert_not_called()

@@ -9,6 +9,7 @@ import time
 from urllib.parse import urlsplit
 
 from backup_prompts import confirm, enable_editing
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity
 
 
@@ -117,11 +118,13 @@ def main(progress=None, resume="", interactive=False, install=None, availability
         if progress:
             progress(label)
         if label == "SSH":
-            alias = input("Guest SSH alias or user@host (verified key): ").strip()
+            alias = hints.prompt("Guest SSH alias or user@host (verified key)", hints.get("client", "client"), reader=input)
             if alias and install and not install("ssh"):
                 results.append(None)
             else:
                 results.append(check("SSH", ssh, alias, interactive) if alias else None)
+            if results[-1] is True:
+                hints.remember("client", client=alias)
             if results[-1] is False:
                 retry = label
             continue

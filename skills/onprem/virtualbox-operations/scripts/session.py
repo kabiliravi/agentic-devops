@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import uuid
+import prompt_defaults as hints
 from console_ui import say as print, ask as input
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "assets/templates"
@@ -29,18 +30,24 @@ def profile(uid, d, nat):
     mac = safe(d["macaddress1"].upper(), "[A-F0-9]{12}")
     test = "02" + hashlib.sha256(uid.encode()).hexdigest()[:10].upper()
     print("Selected", d["name"], uid, "primary bridge", d["bridgeadapter1"], colon(mac))
-    user = safe(input("Guest SSH username: ").strip())
-    name = safe(input("Guest short hostname: ").strip(), "[a-zA-Z0-9][a-zA-Z0-9-]*")
-    address = input("Guest IPv4 with prefix length: ").strip()
+    login, ip, hostname = hints.guest_hints(uid, d, "1")
+    user = safe(hints.prompt("Guest SSH username", login))
+    name = safe(hints.prompt("Guest short hostname", hostname), "[a-zA-Z0-9][a-zA-Z0-9-]*")
+    if ip:
+        print("Suggested guest IPv4", ip, "Confirm the network prefix.")
+    prior = hints.get(uid, "cidr")
+    address = hints.prompt("Guest IPv4 with prefix length", prior if prior.startswith(ip + "/") else "")
     if "/" not in address:
         raise ValueError("Include the network prefix length")
     guest = ipaddress.IPv4Interface(address)
-    nic = safe(input("Guest interface name for the primary MAC: ").strip())
-    loop = ipaddress.IPv4Address(input("Loopback IPv4 for local comparisons: ").strip())
+    nic = safe(hints.prompt("Guest interface name for the primary MAC", hints.get(uid, "interface")))
+    loop = ipaddress.IPv4Address(hints.prompt("Loopback IPv4 for local comparisons", hints.get(uid, "loopback") or "127.0.0.1"))
     if not loop.is_loopback or guest.ip.is_loopback or guest.ip.is_multicast or guest.ip.is_unspecified:
         raise ValueError("Check loopback and guest addresses")
     cfg = Path(d["CfgFile"])
-    disk = input("Absolute guest disk path on the host for storage checks: ").strip()
+    disks = [v for v in d.values() if isinstance(v, str) and v.startswith("/") and v.lower().endswith(".vdi")]
+    disk = hints.prompt("Absolute guest disk path for storage checks",
+                        hints.get(uid, "disk") or (disks[0] if len(disks) == 1 else ""))
     if not Path(disk).is_file():
         raise ValueError("Guest disk not found")
     log = Path(d.get("LogFldr") or cfg.parent/"Logs")/"VBox.log"
@@ -54,6 +61,8 @@ def profile(uid, d, nat):
                 or addr.network.overlaps(guest.network) or not 5 <= int(addr.ip) % 256 <= 254):
             raise ValueError("Use an unused private /24 with a host number from 5 to 254")
         network, temp = str(addr.network), str(addr.ip)
+    hints.remember(uid, user=user, hostname=name, address=str(guest.ip), cidr=str(guest),
+                   interface=nic, loopback=str(loop), disk=disk, endpoint=user+"@"+str(guest.ip))
     return dict(USER=user, HOST=name, IP=str(guest.ip), TARGET=user+"@"+str(guest.ip),
                 PREFIX=str(guest.network.prefixlen), NIC=nic, LOOP=str(loop), VM=safe(d["name"],r"[a-zA-Z0-9_][a-zA-Z0-9_ .-]*"),
                 UUID=uid, MAC=mac, COLON=colon(mac), TESTMAC=test, TESTCOLON=colon(test),

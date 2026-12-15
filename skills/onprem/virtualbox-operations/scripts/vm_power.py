@@ -19,6 +19,7 @@ import vm_sessions as sessions
 from vbox_repair import xmlinfo
 from application_health import ssh_target
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import activity, ask as input, say as print
 from lifecycle import require
 
@@ -26,9 +27,9 @@ from lifecycle import require
 HEADLESS = Path("/usr/lib/virtualbox/VBoxHeadless")
 
 
-def guest_endpoint():
+def guest_endpoint(default=""):
     while True:
-        value = input("Guest SSH alias or user@host (Enter cancels): ").strip(" ")
+        value = hints.prompt("Guest SSH alias or user@host", default)
         require(value, "Guest check cancelled")
         try:
             ssh_target(value)
@@ -312,7 +313,7 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
         endpoint = None
         if state == "detached":
             print("Neither inventory controls this process. Verify the guest over trusted SSH.")
-            endpoint = guest_endpoint()
+            endpoint = guest_endpoint(hints.destination(uid, data))
             print("1 Terminal (password or key)", icon="💻")
             print("2 Noninteractive key", icon="🔑")
             mode = input("SSH login (Enter cancels): ").strip()
@@ -320,6 +321,7 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
             if mode == "1":
                 endpoint = TerminalLogin(endpoint)
             guest(endpoint, "probe", uid)
+            hints.connected(uid, endpoint.destination if isinstance(endpoint, TerminalLogin) else endpoint)
         else:
             require(data.get("acpi") == "on", "ACPI unavailable")
         print("Graceful method", "guest SSH poweroff" if endpoint else "owner ACPI")

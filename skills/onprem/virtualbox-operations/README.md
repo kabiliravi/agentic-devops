@@ -68,11 +68,40 @@ Windows uses [WinGet](https://learn.microsoft.com/windows/package-manager/winget
 | **1** | Physical host as the VM owner | Inventory, creation, headless start, ACPI stop, backup, rehearsal and guarded retirement. Debian-specific service actions require the appropriate login. |
 | **2** | Inside the guest VM | OS, space, CPU, local listeners and optional service checks |
 | **3** | Trusted client, including a Mac without VirtualBox | Choose **2** for full host, guest and application diagnostics, **3** for full application health checks, **4** for guest availability or **5** for portable self-tests. |
+| **4** | Workstation managing a remote physical server | [SSH launcher and SCP transfers](#remote-physical-host-over-ssh-and-scp) |
 | **T** | Any machine | Check local software and get guided installation help |
 | **G** | Any machine | Clone, review status, update or explicitly publish a checkout |
 | **B** | Inside a role menu | Return to role selection |
 | **R** | When an incomplete checkpoint exists | Reopen the step after rechecking current state |
 | **0** | Main menu or role | Exit and retain progress |
+
+### Editable defaults
+
+The launcher shares [prompt defaults](scripts/prompt_defaults.py) across helpers for the current session. Press **Enter** to accept a value in brackets, type a replacement or enter **-** to cancel a field marked that way. Numbered menus use the displayed navigation keys. Follow the prompt when no suggestion appears.
+
+- The physical host comes from the running system. Where available, the launcher also lists local IPv4 addresses. A different host requires **4** at the main menu.
+- The launcher suggests a VirtualBox owner from registered settings files or the owning directory when a root session saved the file. Review the actual account. Repeated VM selections follow the UUID even when the list order changes.
+- The guest address comes from an earlier selection, VirtualBox Guest Additions or a unique matching MAC in the Linux neighbor cache. No subnet scan runs. With multiple interfaces, verify which address is reachable from the current machine.
+- A guest login can come from the current session, one reported logged-in user or the non-root settings owner. These are suggestions. The guest hostname can differ from the VM name. Confirm SSH trust and identity before making changes.
+- Defaults are private temporary files scoped to the launcher, physical hostname and relevant VM or endpoint. Normal exit removes them. An abrupt process termination may leave a temporary directory. Long-lived checkpoints remain separate. Passwords, private keys, backup decisions, power actions and approvals are never prompt defaults.
+
+### Remote physical host over SSH and SCP
+
+On the workstation run `./start.sh` or `.\start.ps1` and select **4** from the first menu. Supply a trusted OpenSSH alias or `user@host` for the physical server. Verify the displayed hostname, login and addresses. The remote machine needs a Unix shell and VirtualBox, plus the normal prerequisites for each operation. Use OpenSSH with a verified host key and SCP with SFTP support for transfers.
+
+| Option | Operation |
+| --- | --- |
+| 1 🔍 | Show hostname, SSH login and VirtualBox registered and running lists for that account |
+| 2 🖥️ | Run the remote host menu in an existing skill directory. Accept the suggested path or supply the correct path |
+| 3 📦 | Upload the local launcher, scripts and templates into a fresh private remote directory. Choose 2 to launch the copy |
+| 4 📤 | Send one local file into a new private directory in the remote home |
+| 5 📥 | Fetch one remote file, such as a health report, into a fresh local directory |
+| B 🔙 | Select another physical server |
+| M 🏠 | Return to the local main menu |
+
+The [remote menu](scripts/remote_host.py) requires an explicit target-specific phrase before launching or transferring. It uses strict SSH host key checking and disables agent forwarding. SSH handles passwords. Each connection can prompt again. The login needs the privileges for the selected operation. The launcher never silently elevates privileges. Debian administrator workflows still require the normal host administrator login.
+
+Use simple absolute or home-relative remote paths without spaces, shell expressions or parent traversal. The default skill path is `projects/agentic-devops/skills/onprem/virtualbox-operations` relative to the SSH account's home. The runtime copy is separate from Git and omits VM data, logs and local session files. Review the local scripts before uploading. Uploaded files remain on the server. Exit the remote launcher with **0** to return to the workstation. If connectivity drops during a change, check the server's actual state before retrying.
 
 ### Repository menu
 
@@ -451,7 +480,7 @@ Run **1 → 17** first. If both accounts report poweroff and one target process 
 
 The host needs Linux PID descriptors, Python 3.9+, access to procfs, the packaged `/usr/lib/virtualbox/VBoxHeadless` executable and ordinary local VDI files in a dedicated directory without snapshots. The helper checks the executable, exact `--startvm` UUID, process owner and start time, and matches the open disk files by device and inode. The process must belong to root or the selected owner. An ambiguous match blocks the operation. No PID is entered by hand.
 
-At the guest SSH prompt, use a trusted alias or include the guest username with an IPv4 address. Ctrl+U clears the line in terminals with GNU readline. Enter on an empty line cancels. The initial identity check cannot request shutdown. Verify the guest UUID before approving downtime.
+At the guest SSH prompt, use a trusted alias or include the guest username with an IPv4 address. Ctrl+U clears the line in terminals with GNU readline. Enter accepts a displayed default. Type `-` to cancel. The initial identity check cannot request shutdown. Verify the guest UUID before approving downtime.
 
 A tracked session uses VirtualBox ACPI. For a detached process, use a trusted SSH destination from the host administrator account. Keep strict host key checking enabled. The guest needs Linux, systemd, DMI identity, Python 3, sudo, free and df.
 

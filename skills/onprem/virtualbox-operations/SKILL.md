@@ -29,6 +29,10 @@ Start with the normal launcher. Keep a visible key, icon and text label on every
 - Let the operator enter SSH usernames, guest hostnames, addresses, interface names and storage paths in the terminal when prompted. Confirm host keys separately. Use the operator's actual loopback address for local probes.
 - Identify the slow operation, normal load, downtime tolerance, recovery access and tested backup. Get the exact change scope before acting.
 
+Use [editable session defaults](README.md#editable-defaults) for repeated target details. Present the detected physical hostname and local addresses, owner, VM identity and suggested guest SSH login for review. Let operators accept or correct suggestions. Keep physical and guest identities separate. Never infer authentication or approval from a default.
+
+For a different physical server choose **4 Remote physical host** at the main menu. Follow the [SSH and SCP procedure](README.md#remote-physical-host-over-ssh-and-scp). Confirm the remote login, hostname and permissions. Use **1** for inventory, **2** for an existing launcher, **3** to stage a private runtime, **4** to send a file and **5** to retrieve a report. Require explicit approval for each transfer or remote launch. Keep host key verification enabled. Never transfer credentials or approve operations on behalf of the user.
+
 ## Steps
 
 1. Start the [launcher](scripts/workflow.py) without arguments through [start.sh](start.sh), [start.ps1](start.ps1) or [start.bat](start.bat). Choose physical host, guest or trusted client. Offer T for dependency checks and G for repository actions. Confirm every package installation or external write independently. Run read-only diagnostics first. For one client session use [the end-to-end workflow](README.md#one-run-from-the-trusted-client).

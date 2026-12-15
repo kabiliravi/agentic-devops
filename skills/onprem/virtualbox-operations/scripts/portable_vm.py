@@ -17,6 +17,7 @@ from pathlib import Path
 
 from backup_prompts import choose, confirm
 from diagnosis import vbox as binary
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, activity, hash_blocks
 
 FAMILIES = {
@@ -66,8 +67,12 @@ def info(uid):
 
 def pick():
     entries = list(machines().items())
-    uid, name = entries[choose("VM number", [f"{ascii(n)} {u}" for u, n in entries])]
+    import getpass
+    login = getpass.getuser()
+    default = hints.vm_index([u for u,_ in entries], login)
+    uid, name = entries[choose("VM number", [f"{ascii(n)} {u}" for u, n in entries], default=default)]
     data = info(uid)
+    hints.remember("owner:" + login, vm=uid)
     print("VM", ascii(name), uid, data["VMState"], data.get("cpus"), "CPUs", data.get("memory"), "MiB")
     return uid, data
 

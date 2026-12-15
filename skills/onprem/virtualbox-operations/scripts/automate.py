@@ -11,6 +11,7 @@ from pathlib import Path
 
 import lifecycle as ctl
 import vbox_repair as v
+import prompt_defaults as hints
 from console_ui import say as print, ask as input, ReportStream
 
 require = ctl.require
@@ -259,17 +260,18 @@ def main():
     ctl.root_owner()
     host=socket.gethostname()
     print("Debian host",host)
-    require(input("Confirm host name: ").strip()==host,"Cancelled or host mismatch")
+    hints.confirm_host()
     if sys.argv[1:] == ["--post-boot", "--kvm-only"]:
         import post_boot
         sys.exit(0 if post_boot.kvm() else 2)
-    account=pwd.getpwnam(input("Linux account that saved the VM settings: ").strip())
+    account=hints.owner(registry)
     ctl.owner=account
     selected=registry(account)
     root=registry(pwd.getpwuid(0)) if account.pw_uid else {}
     entries=list(selected.items())
-    index=v.select([f"{uid}  {cfg}" for uid,cfg in entries])
+    index=v.select([f"{uid}  {cfg}" for uid,cfg in entries], default=hints.vm_index(selected, account.pw_name))
     uid,cfg=entries[index]
+    hints.selected(uid, account.pw_name)
     if sys.argv[1:] == ["--post-boot"]:
         import post_boot
         require(root.get(uid, cfg) == cfg, "Conflicting root registration.")

@@ -19,6 +19,7 @@ import uuid
 
 from application_health import ssh_options, ssh_target
 import navigation as nav
+import prompt_defaults as hints
 from console_ui import activity, ask, say, unicode_ok, terminal
 import health_probe
 
@@ -61,9 +62,9 @@ def owner_view(uid, data):
     return owner.pw_name
 
 
-def endpoint():
+def endpoint(default=""):
     while True:
-        value = ask("Guest SSH username@IPv4 (Enter cancels): ").strip()
+        value = hints.prompt("Guest SSH username@IPv4", default)
         if not value:
             return None
         try:
@@ -109,6 +110,11 @@ def collect(uid, data, login, groups):
             if not any(r[2] == "IOPS" for r in rows):
                 notes.append("No whole-disk I/O counters available")
             notes.append("Disk await includes only intervals with completed requests. Idle requests have no latency sample.")
+        if not isinstance(item["name"], str):
+            raise ValueError
+        short = item["name"].split(".")[0]
+        if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,62}", short):
+            hints.remember(uid, hostname=short)
         return ascii(item["name"]), item["match"], rows, notes
     except (ValueError, KeyError, TypeError, OverflowError) as exc:
         raise ValueError("Invalid guest health response. Verify guest Python and SSH shell output.") from exc
@@ -235,10 +241,11 @@ def run(uid, data, logfile):
     if not shutil.which("ssh"):
         raise ValueError("SSH client missing. Use T in the launcher.")
     say("Selected owner", owner, "| configured CPUs", data.get("cpus"), "| RAM MiB", data.get("memory"))
-    login = endpoint()
+    login = endpoint(hints.destination(uid, data, numeric=True))
     if not login:
         return
     name, match, rows, notes = collect(uid, data, login, groups)
+    hints.connected(uid, "@".join(login))
     if "Latency" in groups:
         label = "Timing TCP, SSH and optional ICMP"
         if len(groups) > 1:

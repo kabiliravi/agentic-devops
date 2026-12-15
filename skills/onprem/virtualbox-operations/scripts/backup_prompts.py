@@ -1,21 +1,5 @@
 """Interactive editing and explicit choices for the backup guide."""
-import sys
-from console_ui import say as print, ask as input
-
-
-def enable_editing():
-    if not sys.stdin.isatty():
-        return
-    try:
-        import readline
-    except ImportError:
-        return
-    readline.set_auto_history(False)
-    if "libedit" not in (readline.__doc__ or ""):
-        for binding in (r'"\C-?": backward-delete-char', r'"\C-h": backward-delete-char',
-                        r'"\e[3~": delete-char', r'"\e[D": backward-char',
-                        r'"\e[C": forward-char', r'"\C-u": unix-line-discard'):
-            readline.parse_and_bind(binding)
+from console_ui import enable_editing, say as print, ask as input
 
 
 def confirm(prompt, token):

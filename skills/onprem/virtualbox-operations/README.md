@@ -29,6 +29,8 @@ Start with `./start.sh` on Unix or `.\start.ps1` on Windows. Supported interacti
 
 Menu rows show a key, an emoji and a label. For example, **17 🔐** opens session recovery and **18 ⚡** opens guarded power actions on Debian. **🔹** marks selectable items such as VM names or partitions. Select by typing the displayed number or letter. **🔙** returns to the previous menu and **🚪** exits.
 
+In interactive Python prompts with GNU Readline, use Left and Right to move, Backspace to erase the previous character, Delete to erase the next character and Ctrl+U to clear back to the start. These keys also work while Debian diagnostics write a report. Automatic input history is disabled.
+
 The installer shows numbered stages and leaves interactive package manager prompts visible. Tools such as Git and package managers control their own output. Silent operations such as archive creation, comparison, restore, diagnostics and VM power transitions show a spinner after a short delay. SHA-256 file checks show the percentage of bytes read, with a bar when the terminal is wide enough. A complete read still needs a matching digest. Closing a terminal during an operation can interrupt it.
 
 Use one of these commands from the skill directory for a single run.

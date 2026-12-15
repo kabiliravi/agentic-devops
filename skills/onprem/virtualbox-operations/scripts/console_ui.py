@@ -103,6 +103,11 @@ class ReportStream:
         self.output = output
         self.path = path
         self.encoding = getattr(output, "encoding", None)
+        self.errors = getattr(output, "errors", None)
+
+    def fileno(self):
+        # CPython input() needs the original terminal descriptor for Readline.
+        return self.output.fileno()
 
     def isatty(self):
         return self.output.isatty()
@@ -131,7 +136,28 @@ def say(*args, sep=" ", end="\n", file=None, flush=False, kind=None, icon=None):
         builtins.print(styled(text, stream, kind, icon), end=end, file=stream, flush=flush)
 
 
+_editing_ready = False
+
+
+def enable_editing():
+    global _editing_ready
+    if _editing_ready or not getattr(sys.stdin, "isatty", lambda: False)():
+        return
+    try:
+        import readline
+    except ImportError:
+        return
+    readline.set_auto_history(False)
+    _editing_ready = True
+    if "libedit" not in (readline.__doc__ or ""):
+        for binding in (r'"\C-?": backward-delete-char', r'"\C-h": backward-delete-char',
+                        r'"\e[3~": delete-char', r'"\e[D": backward-char',
+                        r'"\e[C": forward-char', r'"\C-u": unix-line-discard'):
+            readline.parse_and_bind(binding)
+
+
 def ask(prompt=""):
+    enable_editing()
     # Print styling outside the line editor so cursor movement counts only typed text.
     if prompt and terminal(sys.stdout) and sys.stdin.isatty():
         kind = "warn" if re.search(r"\b(APPLY|HANDOFF|INSTALL|STOP|DELETE|PURGE|WRITE|DETACH|BACKUP)\b", prompt) else "prompt"

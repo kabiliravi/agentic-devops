@@ -31,6 +31,8 @@ Start with the normal launcher. Keep a visible key, icon and text label on every
 
 Use [editable session defaults](README.md#editable-defaults) for repeated target details. Present the detected physical hostname and local addresses, owner, VM identity and suggested guest SSH login for review. Let operators accept or correct suggestions. Keep physical and guest identities separate. Never infer authentication or approval from a default.
 
+For [remote Linux health checks](README.md#remote-linux-health-checks), use **5** for a guest or **4 → select server → 6** for a physical host. Verify SSH trust, hostname and login. The selected role does not prove VM identity. Offer **1** to stream over SSH, **2** to upload only the sampler to a private directory under the login user's home, or **3** to reuse a copy. Keep upload and run approvals separate. Require a matching SHA-256 before running a copy through the menu. Report missing counters, distinguish loopback latency from network latency and give the local HTML path. Remove only the specific copy and empty directory if cleanup is requested.
+
 For a different physical server choose **4 Remote physical host** at the main menu. Follow the [SSH and SCP procedure](README.md#remote-physical-host-over-ssh-and-scp). Confirm the remote login, hostname and permissions. Use **1** for inventory, **2** for an existing launcher, **3** to stage a private runtime, **4** to send a file and **5** to retrieve a report. Require explicit approval for each transfer or remote launch. Keep host key verification enabled. Never transfer credentials or approve operations on behalf of the user.
 
 ## Steps

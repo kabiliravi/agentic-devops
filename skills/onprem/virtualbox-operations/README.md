@@ -69,6 +69,7 @@ Windows uses [WinGet](https://learn.microsoft.com/windows/package-manager/winget
 | **2** | Inside the guest VM | OS, space, CPU, local listeners and optional service checks |
 | **3** | Trusted client, including a Mac without VirtualBox | Choose **2** for full host, guest and application diagnostics, **3** for full application health checks, **4** for guest availability or **5** for portable self-tests. |
 | **4** | Workstation managing a remote physical server | [SSH launcher and SCP transfers](#remote-physical-host-over-ssh-and-scp) |
+| **5** | Workstation checking a Linux guest | [Remote Linux health checks](#remote-linux-health-checks) |
 | **T** | Any machine | Check local software and get guided installation help |
 | **G** | Any machine | Clone, review status, update or explicitly publish a checkout |
 | **B** | Inside a role menu | Return to role selection |
@@ -96,12 +97,30 @@ On the workstation run `./start.sh` or `.\start.ps1` and select **4** from the f
 | 3 📦 | Upload the local launcher, scripts and templates into a fresh private remote directory. Choose 2 to launch the copy |
 | 4 📤 | Send one local file into a new private directory in the remote home |
 | 5 📥 | Fetch one remote file, such as a health report, into a fresh local directory |
+| 6 📊 | [Check the Linux physical host over SSH or SCP](#remote-linux-health-checks) |
 | B 🔙 | Select another physical server |
 | M 🏠 | Return to the local main menu |
 
 The [remote menu](scripts/remote_host.py) requires an explicit target-specific phrase before launching or transferring. It uses strict SSH host key checking and disables agent forwarding. SSH handles passwords. Each connection can prompt again. The login needs the privileges for the selected operation. The launcher never silently elevates privileges. Debian administrator workflows still require the normal host administrator login.
 
 Use simple absolute or home-relative remote paths without spaces, shell expressions or parent traversal. The default skill path is `projects/agentic-devops/skills/onprem/virtualbox-operations` relative to the SSH account's home. The runtime copy is separate from Git and omits VM data, logs and local session files. Review the local scripts before uploading. Uploaded files remain on the server. Exit the remote launcher with **0** to return to the workstation. If connectivity drops during a change, check the server's actual state before retrying.
+
+### Remote Linux health checks
+
+From the workstation launch `./start.sh`. Choose **5** for a guest or **4 → enter server → 6** for a physical host. Enter a trusted SSH alias or `user@host`. Check the displayed hostname, addresses and login before continuing. Both paths require a verified SSH host key and Linux with Python 3. SSH handles authentication. No sudo access is required.
+
+| Action | What happens |
+| --- | --- |
+| 1 📊 | Type `RUN <target>` to stream the sampler through SSH without installing a file. |
+| 2 📦 | Type `UPLOAD <target>` to copy only `health_probe.py` via SCP into a new private `~/vbox-transfer.XXXXXXXXXX/` directory. Type `RUN <target>` to check and execute it or press Enter to keep the copy for later. |
+| 3 🔄 | Accept the suggested path for this session or enter the printed path relative to the remote home, without `~/`. Confirm the run. |
+| B 🔙 / M 🏠 | Return to the parent menu or the workstation main menu. |
+
+Replace `<target>` with the exact SSH destination. Copies need SCP with SFTP support and GNU `sha256sum` for verified runs. The menu compares the remote script with the local script before execution. If versions differ, upload a fresh copy. To clean up, remove only the uploaded file and its empty transfer directory. The printed standalone Python command runs directly on the target and prints a text summary without the launcher's checksum check.
+
+The launcher samples CPU, memory, disk I/O and network counters over five seconds and tests TCP connections to port 22 on the target's loopback interface. This latency excludes the path from your workstation. Host mode also counts registered and running VMs visible to the SSH login when VBoxManage is available. Review incomplete checks and open the private HTML report under `~/vbox-health-*/` on the workstation.
+
+The remote menu checks the SSH hostname and login again at execution. You select the role. For VM identity verification against a VirtualBox UUID or configured MAC, use **1 → 11 → select VM → 3** on the physical host.
 
 ### Repository menu
 

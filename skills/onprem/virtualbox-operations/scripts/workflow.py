@@ -381,6 +381,7 @@ def main():
         for number, role in enumerate(ROLES, 1):
             print(number, ROLES[role], icon=ROLE_ICONS[role])
         print("4 Remote physical host over SSH / SCP", icon="🌐")
+        print("5 Remote guest VM health over SSH / SCP", icon="🩺")
         if last_role:
             print("R Return to", ROLES[last_role], icon="🔄")
         print("T Check software and install missing tools on this machine")
@@ -389,10 +390,10 @@ def main():
         key = input("Choose your role or setup: ").strip().lower()
         if key == "0":
             return
-        if key == "4":
+        if key in ("4", "5"):
             import remote_host
             try:
-                remote_host.panel()
+                remote_host.panel("guest" if key == "5" else "host")
             except nav.Jump:
                 continue
             except ERRORS as exc:

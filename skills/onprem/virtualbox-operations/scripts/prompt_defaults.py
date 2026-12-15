@@ -14,7 +14,7 @@ import tempfile
 from console_ui import ask, say
 
 ENV = "VBOX_MENU_SESSION"
-FIELDS = {"owner", "vm", "address", "user", "hostname", "loopback", "endpoint", "remote", "path", "client", "cidr", "interface", "disk"}
+FIELDS = {"owner", "vm", "address", "user", "hostname", "loopback", "endpoint", "remote", "path", "client", "cidr", "interface", "disk", "health_path"}
 
 
 @contextmanager

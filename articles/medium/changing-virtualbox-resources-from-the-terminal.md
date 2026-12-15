@@ -39,6 +39,14 @@ From a workstation I’d choose **4 Remote physical host**, connect to the trust
 
 After the run, **5** fetches the HTML health report over SCP. The report stays private on my workstation. I still approve every transfer and VM change explicitly. Closing the launcher clears the temporary defaults on a normal exit.
 
+## Check the guest and host from one workstation
+
+After a CPU change I want to see what Debian is doing and how busy the physical server is. From `./start.sh` I choose **5** for the guest, enter its SSH alias and check the hostname and login. **1** streams a small Python sampler over SSH. I can repeat the check on the host with **4 → select server → 6 → 1**. Each run saves a separate HTML report on my workstation.
+
+For repeated checks, **2** copies just the sampler into a private directory in the SSH user's home over SCP. I can approve the run separately or use **3** later. The launcher compares the copy's SHA-256 with my local version before running it. Both machines need Python 3 and verified SSH host keys.
+
+The five-second sample shows CPU, memory, disk activity and network traffic. TCP timing measures the local SSH port, so a fast result can coexist with a slow connection from my laptop. On the physical server, VirtualBox counts reflect the SSH account's own inventory.
+
 ## When two accounts disagree
 
 On my first live attempt with `CHANGE`, the script stopped before showing the resource menu. The settings file belonged to the account I’d entered. The current and previous XML both showed two CPUs. Then I saw this message.

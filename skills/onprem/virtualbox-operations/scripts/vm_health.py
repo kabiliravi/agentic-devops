@@ -7,7 +7,8 @@ import json
 import math
 import os
 from pathlib import Path
-import pwd
+if os.name == "posix":
+    import pwd
 import re
 import shutil
 import socket
@@ -74,6 +75,27 @@ def endpoint(default=""):
             say("Enter the guest login and IPv4 address together.", kind="warn")
 
 
+def validated_rows(item, sections):
+    if not isinstance(item["errors"], list) or not isinstance(item["rows"], list):
+        raise ValueError("Invalid health counters")
+    rows = []
+    notes = []
+    for section, label, unit, values in item["rows"]:
+        if (section not in sections or not isinstance(values, list) or not 1 <= len(values) <= 5
+                or not all(isinstance(x, (float, int)) and math.isfinite(x) and x >= 0 for x in values)
+                or not all(isinstance(s, str) and s.isascii() and s.isprintable() for s in (label, unit))):
+            raise ValueError
+        rows.append((section, label, unit, values))
+    for section in sections:
+        if section in item["errors"] or not any(r[0] == section for r in rows):
+            notes.append(section + " sample incomplete or unavailable")
+    if "Disk" in sections:
+        if not any(r[2] == "IOPS" for r in rows):
+            notes.append("No whole-disk I/O counters available")
+        notes.append("Disk await includes only intervals with completed requests. Idle requests have no latency sample.")
+    return rows, notes
+
+
 def collect(uid, data, login, groups):
     user, address = login
     macs = [value.lower() for key, value in data.items()
@@ -95,21 +117,7 @@ def collect(uid, data, login, groups):
         item = json.loads(result.stdout)
         if item["match"] not in ("DMI UUID", "NIC MAC"):
             raise ValueError
-        rows = []
-        notes = []
-        for section, label, unit, values in item["rows"]:
-            if (section not in sections or not isinstance(values, list) or not 1 <= len(values) <= 5
-                    or not all(isinstance(x, (float, int)) and math.isfinite(x) and x >= 0 for x in values)
-                    or not all(isinstance(s, str) and s.isascii() and s.isprintable() for s in (label, unit))):
-                raise ValueError
-            rows.append((section, label, unit, values))
-        for section in sections:
-            if section in item["errors"] or not any(r[0] == section for r in rows):
-                notes.append(section + " sample incomplete or unavailable")
-        if "Disk" in sections:
-            if not any(r[2] == "IOPS" for r in rows):
-                notes.append("No whole-disk I/O counters available")
-            notes.append("Disk await includes only intervals with completed requests. Idle requests have no latency sample.")
+        rows, notes = validated_rows(item, sections)
         if not isinstance(item["name"], str):
             raise ValueError
         short = item["name"].split(".")[0]
@@ -184,7 +192,7 @@ small{color:#47617e}p{overflow-wrap:anywhere}
 """
 
 
-def dashboard(path, title, subtitle, rows, notes):
+def dashboard(path, title, subtitle, rows, notes, subject="Guest"):
     html = ['<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
             '<title>VM health</title><style>' + STYLE + '</style>',
             '<h1>' + escape(title) + '</h1><p>' + escape(subtitle) + '</p>',
@@ -207,7 +215,7 @@ def dashboard(path, title, subtitle, rows, notes):
         group = [row for row in rows if row[0] == section]
         if not group:
             continue
-        heading = "Guest " + section if section in health_probe.READERS else section
+        heading = subject + " " + section if section in health_probe.READERS else section
         say(heading, kind="title")
         html.append(f"<h2>{heading}</h2><section><table><tr><th>Metric</th><th>Trend</th>"
                     "<th>Average</th><th>Peak</th><th>Samples</th></tr>")
@@ -230,7 +238,7 @@ def dashboard(path, title, subtitle, rows, notes):
         html.append("<p>" + escape(note) + "</p>")
     with open(path, "x", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         out.write("\n".join(html))
-    say("Private HTML dashboard on physical host", path)
+    say("Private HTML dashboard on this machine", path)
 
 
 def run(uid, data, logfile):

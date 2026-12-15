@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import subprocess
 import sys
 import time
 import uuid
@@ -128,7 +129,56 @@ def sample(groups, intervals=5):
             "errors": sorted(errors)}
 
 
+def local_health(role):
+    """Standalone SSH checks. All counters and connections are local to this endpoint."""
+    if role not in ("host", "guest") or not sys.platform.startswith("linux"):
+        raise ValueError("Choose host or guest on a Linux machine")
+    import pwd
+    report = sample(tuple(READERS))
+    report.update(role=role, login=pwd.getpwuid(os.geteuid()).pw_name)
+    timings = []
+    for _ in range(5):
+        try:
+            start = time.monotonic()
+            with socket.create_connection(("127.0.0.1", 22), timeout=1):
+                timings.append((time.monotonic()-start)*1000)
+        except OSError:
+            continue
+    if timings:
+        report["rows"].append(["Latency", "Local TCP/22 connect", "ms", timings])
+    if len(timings) < 5:
+        report["errors"].append("Latency")
+    if role == "host":
+        try:
+            for key, group in (("registered", "vms"), ("running", "runningvms")):
+                output = subprocess.check_output(["VBoxManage", "list", group], timeout=12,
+                                                 stderr=subprocess.DEVNULL, text=True)
+                report[key] = sum(line.rstrip().endswith("}") for line in output.splitlines())
+        except (OSError, subprocess.SubprocessError):
+            report["errors"].append("VirtualBox")
+    return report
+
+
+def standalone(args):
+    if len(args) not in (1, 2) or (len(args) == 2 and args[1] != "--json"):
+        raise SystemExit("Usage: python3 health_probe.py guest|host [--json]")
+    report = local_health(args[0])
+    if "--json" in args:
+        print(json.dumps(report))
+        return
+    print(report["role"], ascii(report["name"]), "as", ascii(report["login"]))
+    if "running" in report:
+        print("VirtualBox registered", report["registered"], "running", report["running"])
+    for group, label, unit, readings in report["rows"]:
+        print(f"{group:8} {label:28} avg {sum(readings)/len(readings):8.2f}  peak {max(readings):8.2f} {unit}")
+    if report["errors"]:
+        print("Incomplete checks", ", ".join(report["errors"]))
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["guest"], ["host"]):
+        standalone(sys.argv[1:])
+        sys.exit(0)
     try:
         match = identity(sys.argv[1], sys.argv[2].split(","))
     except (OSError, ValueError):

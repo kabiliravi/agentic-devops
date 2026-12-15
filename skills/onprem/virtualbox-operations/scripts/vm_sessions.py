@@ -188,7 +188,7 @@ def service(uid):
     return fields
 
 
-def audit(uid, cfg, account, *, details=False):
+def audit(uid, cfg, account, *, details=False, power=False):
     ctl.root_owner()
     ctl.name(uid)
     owner = cfg.stat().st_uid
@@ -231,8 +231,14 @@ def audit(uid, cfg, account, *, details=False):
                 "Service reports active without a matching owner session. Review the unit before recovery.")
     else:
         require(unit.get("LoadState") == "not-found", "Unexpected service. Review the loaded unit.")
+    # This classification never authorizes a start, edit or automatic handoff.
+    if (power and mismatch and not active and len(matches) == 1
+            and matches[0][0] in accounts and states[matches[0][0]] == "poweroff"
+            and states[owner] == "poweroff"):
+        print("Detached process candidate. Disk and executable verification required.", kind="warn")
+        return "detached", matches[0][1]
     require(not mismatch,
-            "Process and VM inventories disagree. Check all sessions from the physical host. No automatic handoff")
+            "Process and VM inventories disagree. Check all sessions from the physical host. No automatic handoff. Use option 18 for guarded power recovery")
     if matches:
         group = unit.get("ControlGroup")
         if group:

@@ -44,6 +44,8 @@ For a complete client diagnostic run choose **3 → 2**. For application checks 
 
 Interactive terminals show **bold menu keys**, color-coded results and progress during long operations. See [terminal display and progress](skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) for plain text, ASCII and reduced motion.
 
+For Debian recovery, choose **1 → 17** to diagnose ownership and **1 → 18** for [guarded power operations and CPU changes](skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change). From a trusted workstation choose **3 → 4** to check SSH, Webmin and applications.
+
 ## Medium articles
 
 - [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox diagnostics and autostart skills.

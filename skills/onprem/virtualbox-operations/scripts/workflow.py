@@ -33,6 +33,7 @@ DEBIAN = {
     "shutdown": ("Debian pre-reboot readiness and graceful stop", "003-pre-reboot.sh"),
     "resources": ("Debian change CPUs, RAM, network adapters or guest storage", "009-resources.sh"),
     "sessions": ("Debian VM session diagnosis and owner recovery", "009-resources.sh", "--sessions"),
+    "power": ("Debian guarded stop, restart, CPU change or emergency stop", "009-resources.sh", "--power"),
 }
 HOST = {"inspect": "Inspect one registered VM", "create": "Create a headless VM",
         "start": "Start headless", "stop": "Graceful ACPI shutdown",
@@ -176,6 +177,8 @@ def execute(role, action, state, resume=""):
 
 
 def advice(role, report, last, status):
+    if last == "power":
+        return "Audit with option 17. Verify guest services from the workstation. Never repeat an interrupted action blindly."
     if last == "sessions":
         return "Check guest availability on your usual workstation (3 then 4). Resolve any session conflict before starting."
     if last == "resources" and status != "complete":
@@ -214,7 +217,7 @@ def utility(key, role=None):
 
 
 def prerequisites(action):
-    if action in ("resources", "sessions"):
+    if action in ("resources", "sessions", "power"):
         print("Checking Debian host tools before selecting a VM...")
         if os.geteuid() != 0:
             print("Open a host administrator shell and run ./start.sh again.")
@@ -228,11 +231,11 @@ def prerequisites(action):
             required += ["VBoxManage", "runuser"]
         if action in ("cold", "recovery"):
             required += ["lsblk", "findmnt", "umount", "mount", "tune2fs"]
-        if action in ("cold", "shutdown", "legacy", "resources", "sessions"):
+        if action in ("cold", "shutdown", "legacy", "resources", "sessions", "power"):
             required += ["fuser", "systemctl"]
         if action == "cold":
             required += ["tar", "du"]
-        if action in ("audit", "sessions", "resources"):
+        if action in ("audit", "sessions", "resources", "power"):
             required.append("journalctl")
             if action == "audit":
                 required.append("systemctl")

@@ -388,6 +388,41 @@ The scan shows module reference counts, `enable_virt_at_load`, PIDs with visible
 
 Exit status `0` means the requested checks found no issue in this snapshot. Status `2` means review is needed, including when the host lacks a visible `/dev/kvm` device. Status `1` indicates cancellation or a launcher error. Neither mode writes an automation report, changes modules, restarts services or reboots the host. No rollback is needed. Obtain separate approval for any recovery action.
 
+## Guarded shutdown, restart and CPU change
+
+In the skill directory on the physical Debian host, run `./start.sh` in a normal root login. Choose **1 Physical host → 18 Debian guarded stop, restart, CPU change or emergency stop**. Confirm the host, enter the Linux account that owns the settings and select the VM by UUID and path. Review the session audit and specification preview. **0** exits.
+
+| Choice | Operation | Result |
+| --- | --- | --- |
+| 1 | Graceful stop | Verify poweroff and disk release. Leave the VM off. |
+| 2 | Graceful restart | Stop, verify, recheck host readiness and boot under the settings owner. |
+| 3 | Graceful stop, CPU change and start | Ask for the new total and backup choice, shut down, apply the approved offline change, then boot and verify. |
+| 4 | Start | Only for a confirmed powered-off VM with released disks. |
+| 5 | Emergency VirtualBox hard power-off | Only available to a verified running owner session. |
+| 6 | Emergency SIGTERM | Send one termination request to the verified headless process. Guest shutdown is not guaranteed. |
+| 7 | Last resort SIGKILL | Abruptly stop only the verified process. No guest cleanup is possible. |
+
+### When VirtualBox reports poweroff but a process holds the disk
+
+Run **1 → 17** first. If both accounts report poweroff and one target process remains, **1 → 18** can inspect it for guarded recovery. The normal resource menu still blocks changes in this state. If root actually lists the VM as running, follow the [owner handoff](#return-a-running-guest-to-the-settings-owner) instead.
+
+The host needs Linux PID descriptors, Python 3.9+, access to procfs, the packaged `/usr/lib/virtualbox/VBoxHeadless` executable and ordinary local VDI files in a dedicated directory without snapshots. The helper checks the executable, exact `--startvm` UUID, process owner and start time, and matches the open disk files by device and inode. The process must belong to root or the selected owner. An ambiguous match blocks the operation. No PID is entered by hand.
+
+For a tracked owner session the graceful path uses ACPI. For a detached process it requires an existing trusted SSH alias or `user@host` accessible from the host administrator account. The Linux guest needs readable DMI identity, systemd and existing noninteractive sudo access to Python 3. Do not grant unrestricted passwordless Python just for this workflow. The [guest helper](scripts/guest_power.py) runs from stdin and checks the virtual environment, hostname and DMI UUID, including the SMBIOS byte-order variant. It rejects the physical host name. A customized hardware UUID differing from the VM UUID blocks this path. A failed identity check or lost connection ends the attempt. Check the guest and repeat the audit before deciding what to do next.
+
+### Example trial from two to four CPUs
+
+1. Verify a tested recovery copy, console access and downtime. Quiesce application writes. Choose **1 → 18 → select the VM → 3**. Enter the SSH endpoint if requested. Verify the current count is two. Enter **4** as the new total and answer the backup question.
+2. Review the target and type the displayed `STOP FOR CPU <UUID>` only when ready. The helper saves settings, requests graceful shutdown once and waits for process exit. It requires both inventories to agree and verifies disk release. A timeout never escalates.
+3. Review the offline preview and preflight. The displayed `APPLY <UUID>` authorizes the change and owner restart. If you requested a full backup, complete the separate disk and archive approvals. The backup must verify before the edit. Cancellation or failure after shutdown can leave the VM off.
+4. The workflow checks the offline CPU count, starts under the settings owner, and verifies the running allocation. On the SSH recovery path it also checks the guest UUID and visible CPUs after boot. Confirm application access from the usual workstation using **3 → 4**. To revert a verified change, use **1 → 16 → 9** and review the previous count before approval. If a cleanly stopped VM needs only a start, use **1 → 18 → 4** after a fresh audit.
+
+### Emergency stop limits
+
+Use a separate emergency action only for an unresponsive guest after graceful recovery has failed. These actions can permanently lose data, corrupt filesystems and databases or leave VirtualBox in an aborted state. They require two separate typed confirmations including the method, VM UUID and current PID. Signal operations use a Linux PID descriptor so a recycled PID cannot redirect the signal. No targeting by process name, session manager termination or automatic escalation is supported.
+
+After an emergency stop, the helper checks exit and attempts to verify poweroff and disk release. It never starts or edits the VM automatically. Recheck **1 → 17**, the service journal, disk state and recovery plan. Treat any aborted or unresolved state as a recovery incident. A settings copy cannot restore lost data. Use an isolated restore from a tested archive when necessary. The power workflow has simulated test coverage. Validate it on a disposable guest before production use.
+
 ## Diagnose a VM session ownership conflict
 
 If inspection says running but the selected account reports poweroff, leave the VM alone while checking the two views. From a normal root login on the physical Debian host, run `./start.sh` from the skill directory. Choose **1 Physical host / VirtualBox owner → 17 Debian VM session diagnosis and owner recovery**. Confirm the host, enter the Linux login that owns the VM settings and select the UUID. Custom VirtualBox session paths are unsupported.
@@ -396,7 +431,7 @@ The [session checker](scripts/vm_sessions.py) looks up the selected UUID in both
 
 The script discovers current PIDs on each run and reports Linux usernames, process states and elapsed times. For matching guests it lists open VDI, settings and VBox.log paths. Keep those paths private. An empty list does not establish disk release. The dedicated audit summarizes recognized events in the last 25 current-boot service journal entries, including power-state timeouts. Raw messages stay out of the report. The resource wizard also shows the summary when inventories disagree or the unit has failed.
 
-If both accounts report poweroff while a matching process exists, treat the guest as potentially live. Run [the guest availability menu](#check-guest-availability-during-a-session-conflict) on the usual workstation. The session audit still blocks unsafe starts and handoffs.
+If both accounts report poweroff while a matching process exists, treat the guest as potentially live. Run [the guest availability menu](#check-guest-availability-during-a-session-conflict) on the usual workstation. The session audit still blocks unsafe starts and handoffs. See [guarded shutdown and restart](#guarded-shutdown-restart-and-cpu-change) for the dedicated recovery menu.
 
 | Result | Next action |
 | --- | --- |

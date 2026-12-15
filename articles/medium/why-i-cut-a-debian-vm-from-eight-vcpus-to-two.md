@@ -226,6 +226,8 @@ During a shutdown, the service sent the ACPI request and then failed while askin
 
 The updated helper sends the power-button request once. If that specific error appears during a shutdown poll, it retries the read within the original three-minute deadline. It still requires confirmation that the guest powered off. On timeout it stops and asks for a console check. I tested that behavior with simulated responses. An existing systemd installation uses its own copy of the helper, so updating the checkout alone leaves the installed service unchanged.
 
+The [follow-up on guarded shutdown](changing-virtualbox-resources-from-the-terminal.md#how-id-stop-a-guest-that-still-holds-its-disk) covers the harder case where neither VirtualBox inventory can see the running process. I added a guest identity check over SSH and a separate approval for the CPU change. A timeout leaves the decision with the operator.
+
 ## What did the restart actually prove?
 
 After the backup I had two pieces of evidence. VirtualBox listed the guest as running, and the archive’s checksum matched. A customer could still be looking at an error page. I added a [client-side health check](../../skills/onprem/virtualbox-operations/README.md#check-application-health-after-a-restart) to answer a different question. What could I reach from the machine I normally use?

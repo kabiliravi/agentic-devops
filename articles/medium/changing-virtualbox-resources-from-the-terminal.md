@@ -61,6 +61,16 @@ I’d schedule downtime and check a tested backup and console access before typi
 
 The handoff ends there. I’d test SSH and the application before reopening the resource menu. The later audit identified a root-owned process, but neither account reported a running VM. That rules out the automatic handoff until the evidence agrees.
 
+## How I’d stop a guest that still holds its disk
+
+A process ID in a terminal transcript goes stale. I don’t want to paste it into a shutdown command an hour later. The [guarded power menu](../../skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) opens through **Physical host → 18**. It finds the process again, checks the VirtualBox executable and startup UUID, and verifies that its open files match the guest’s actual virtual disks.
+
+If the normal owner controls the VM, the script requests ACPI shutdown. In the case I saw, both inventories said poweroff. For that case, the new workflow can use an existing trusted SSH connection from the host. It checks the guest’s hardware UUID and rejects the physical host name before asking Linux to power off. If the identity is uncertain, it stops there.
+
+For the four-CPU trial I’d choose **3** in that menu, review the two-to-four proposal and decide on a backup. The first approval covers shutdown. Only after the process exits and the disks are released does the wizard ask me to approve the edit and restart. On the SSH path it checks the guest’s visible CPU count again after boot.
+
+The emergency options are deliberately separate. Cutting virtual power or terminating a VM process can corrupt a database. The script never escalates after a timeout. It binds any approved signal to the verified process using a Linux PID descriptor, so a reused process number can’t redirect it. After a forced stop, I’d reassess recovery before starting anything. I’ve exercised the sequence in tests with simulated VM and SSH calls. I haven’t used it to terminate the production guest.
+
 ## Read the preview before choosing a resource
 
 The preview shows the name, UUID, power state, configured guest OS, vCPUs and RAM. It also lists the attached hard disks by controller and port, plus each enabled network adapter’s model, mode and cable state. For a bridged adapter I can see the host interface.

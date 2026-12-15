@@ -18,6 +18,7 @@ import lifecycle as ctl
 import post_boot
 import vm_backup
 import vm_sessions
+import vm_power
 from lifecycle import require
 from vbox_repair import select
 from console_ui import say as print, ask as input, activity, section
@@ -286,7 +287,12 @@ def ask_backup():
         if not reply:
             raise ValueError("Cancelled before shutdown")
         if reply in ("yes", "y", "no", "n"):
-            return reply in ("yes", "y")
+            if reply in ("no", "n"):
+                return False
+            missing = [name for name in ("lsblk", "findmnt", "mount", "umount", "tune2fs", "tar", "du")
+                       if not shutil.which(name)]
+            require(not missing, "Missing backup tools. Use T in the launcher: " + ", ".join(missing))
+            return True
         print("Enter yes or no, or press Enter to cancel.")
 
 
@@ -299,7 +305,7 @@ def full_backup(uid, cfg, account, data, before_stop):
     print("Full backup verified", completed)
 
 
-def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
+def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, power=False):
     require(os.geteuid() == 0, "Run on Debian as administrator")
     os.umask(0o077)
     hostname = socket.gethostname()
@@ -319,7 +325,14 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = open(folder/"lock", "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    cpu_trial = None
+    if power:
+        cpu_trial = vm_power.run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview)
+        if cpu_trial is None:
+            return
     evidence = vm_sessions.audit(uid, cfg, account, details=sessions)
+    if cpu_trial:
+        require(evidence == ("poweroff", None), "Power state changed after shutdown")
     if evidence[0] == "handoff":
         vm_sessions.recover(uid, cfg, account, folder, evidence, restart_check)
         return
@@ -330,7 +343,11 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
     running = data["VMState"] == "running"
     require(running or data["VMState"] == "poweroff", "Invalid power state")
     preview(uid, cfg, data)
-    plan = settings(data)
+    if cpu_trial:
+        require(not running and data["cpus"] == cpu_trial[0], "CPU or power state changed after shutdown")
+        plan = {"cpus": cpu_trial[1]}
+    else:
+        plan = settings(data)
     if plan is None:
         print("Preview complete. No VM changes requested.")
         return
@@ -369,14 +386,13 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
     if plan != "Repair":
         preflight(uid, cfg, account, data, plan)
     print("Target", hostname, uid, cfg, "as", account.pw_name)
-    if plan != "Repair":
+    if cpu_trial:
+        print("APPLY authorizes the CPU change and verified owner restart. Cancelling leaves the VM off.")
+    elif plan != "Repair":
         print("Graceful stop and restart." if running else "VM stays off.")
     print("Network changes can disconnect clients. Detached disks retain data and consume space.")
-    requested = ask_backup()
+    requested = cpu_trial[2] if cpu_trial else ask_backup()
     if requested:
-        missing = [name for name in ("lsblk", "findmnt", "mount", "umount", "tune2fs", "tar", "du")
-                   if not shutil.which(name)]
-        require(not missing, "Missing backup tools. Use T in the launcher: " + ", ".join(missing))
         print("If backup fails, the change stops and the VM may remain powered off.")
     if requested and plan == "Repair":
         preflight(uid, cfg, account, data, plan)
@@ -460,7 +476,9 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
                 if running:
                     host.transition(uid, cfg, account, "start")
             raise
-    if running:
+    if cpu_trial:
+        vm_power.start(uid, cfg, account, restart_check, plan["cpus"], cpu_trial[3])
+    elif running:
         live = host.transition(uid, cfg, account, "start")
         if not storage:
             verify(live, plan)
@@ -472,7 +490,9 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
 if __name__ == "__main__":
     try:
         require(len(sys.argv) <= 2, "Expected at most one inspected VM UUID")
-        if sys.argv[1:] == ["--sessions"]:
+        if sys.argv[1:] == ["--power"]:
+            main(power=True)
+        elif sys.argv[1:] == ["--sessions"]:
             main(sessions=True)
         else:
             main(selected=str(uuid.UUID(sys.argv[1])) if len(sys.argv) == 2 else None)

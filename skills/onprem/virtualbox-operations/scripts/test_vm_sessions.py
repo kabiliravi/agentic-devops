@@ -70,6 +70,24 @@ class Sessions(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     s.audit(self.uid, cfg, self.user)
 
+    def test_detached_process_is_never_permission_to_start(self):
+        self.mock(s, "journal_summary")
+        self.mock(s.ctl, "root_owner")
+        self.mock(s, "xmlinfo", return_value=(self.uid, {"name": "vm"}))
+        self.mock(s.host, "service_check", return_value=Path("unit"))
+        self.mock(s, "service", return_value={"LoadState": "loaded", "User": "1000", "ActiveState": "failed"})
+        self.mock(s, "inventory", return_value="poweroff")
+        processes = self.mock(s, "processes", return_value=[(0, "22")])
+        cfg = Mock()
+        cfg.stat.return_value.st_uid = 1000
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            s.audit(self.uid, cfg, self.user)
+        self.assertEqual(s.audit(self.uid, cfg, self.user, power=True), ("detached", "22"))
+        for matches in ([(0, "22"), (1000, "23")], [(1001, "24")]):
+            processes.return_value = matches
+            with self.assertRaisesRegex(ValueError, "disagree"):
+                s.audit(self.uid, cfg, self.user, power=True)
+
     def handoff(self):
         return s.recover(self.uid, self.cfg, self.user, self.cfg.parent, ("handoff", "22"), Mock())
 

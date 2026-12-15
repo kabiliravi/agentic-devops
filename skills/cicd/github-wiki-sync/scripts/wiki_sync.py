@@ -75,7 +75,9 @@ class Renderer:
     def repo_url(self, path, is_dir, is_image=False):
         if not (self.owner and self.repo):
             return None
-        kind = "tree" if is_dir else "raw" if is_image else "blob"
+        if is_image:
+            return f"https://raw.githubusercontent.com/{self.owner}/{self.repo}/{self.branch}/{quote(path)}"
+        kind = "tree" if is_dir else "blob"
         return f"https://github.com/{self.owner}/{self.repo}/{kind}/{self.branch}/{quote(path)}"
 
     def resolve(self, target, page_rel, where, is_image=False):

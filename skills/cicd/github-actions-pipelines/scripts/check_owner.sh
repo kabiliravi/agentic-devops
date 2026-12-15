@@ -47,7 +47,9 @@ echo "owner: $owner"
 echo "owner_type: $owner_type"
 
 if [[ "$owner_type" == "User" ]]; then
-  if [[ "${owner,,}" == "${me,,}" ]]; then
+  owner_lc="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
+  me_lc="$(printf '%s' "$me" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$owner_lc" == "$me_lc" ]]; then
     echo "can_create: yes (personal account of the signed-in user)"
     exit 0
   fi

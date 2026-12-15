@@ -47,13 +47,19 @@ I added **17 Debian VM session diagnosis and owner recovery** under **Physical h
 2. **Process.** Which Linux UID owns the matching VM process? The presence of a VirtualBox session manager alone tells me very little about a specific guest.
 3. **Service.** Which user is configured in systemd? What state did the unit report, and does the process belong to its control group when that information is available?
 
+On a later check, both inventories said the guest was off. A matching headless process still existed under root. The service journal showed a timeout while the helper waited for confirmation. That explained the failed service status, but it left the guest’s actual state unresolved.
+
+I added the follow-up checks to the same menu. It finds the current processes, reports their state and age, and lists open virtual disks, settings files and VM logs for the matching process. It also summarizes recognized events from the last 25 service journal entries for this boot. I no longer have to copy a PID from an earlier SSH session.
+
+Back on my usual workstation, I can now open `./start.sh` and choose **3 Trusted client → 4 Guest availability**. The prompts cover SSH, the Webmin HTTPS page and each hosted application. I can ask for expected page text so a maintenance page returning HTTP 200 doesn’t give me false confidence. Those checks tell me what users can reach. The host still has to establish who controls the VM.
+
 Two registrations can coexist while only one account runs the guest. If that’s the intended owner and the checks agree, there’s nothing to move. If the evidence is incomplete or contradictory, the wizard stops.
 
 There’s one case the helper can correct. Root must be the only account running the matching VM, and the non-root settings owner must have the same VM registered and report it powered off. With the service checks satisfied, the wizard offers a handoff. Pressing Enter leaves the VM alone.
 
 I’d schedule downtime and check a tested backup and console access before typing `HANDOFF` followed by the displayed UUID. The script checks the process again, saves a settings copy and requests a graceful shutdown through the running account. It waits for both accounts to report poweroff and checks that the process has exited and released the disks. It can then start the guest under the intended owner and verify the new session. If a check fails, the VM may stay off.
 
-The handoff ends there. I’d test SSH and the application before reopening the resource menu. My original output established the disagreement. It didn’t establish which account owned the live process, and I haven’t run a production handoff.
+The handoff ends there. I’d test SSH and the application before reopening the resource menu. The later audit identified a root-owned process, but neither account reported a running VM. That rules out the automatic handoff until the evidence agrees.
 
 ## Read the preview before choosing a resource
 

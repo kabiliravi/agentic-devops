@@ -63,7 +63,7 @@ Windows uses [WinGet](https://learn.microsoft.com/windows/package-manager/winget
 | --- | --- | --- |
 | **1** | Physical host as the VM owner | Inventory, creation, headless start, ACPI stop, backup, rehearsal and guarded retirement. Debian-specific service actions require the appropriate login. |
 | **2** | Inside the guest VM | OS, space, CPU, local listeners and optional service checks |
-| **3** | Trusted client, including a Mac without VirtualBox | Choose **2** for full host, guest and application diagnostics, **3** for health checks only or **4** for portable self-tests. |
+| **3** | Trusted client, including a Mac without VirtualBox | Choose **2** for full host, guest and application diagnostics, **3** for full application health checks, **4** for guest availability or **5** for portable self-tests. |
 | **T** | Any machine | Check local software and get guided installation help |
 | **G** | Any machine | Clone, review status, update or explicitly publish a checkout |
 | **B** | Inside a role menu | Return to role selection |
@@ -298,6 +298,17 @@ read -r -p 'Completed backup directory: ' backup
 
 See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-isolation). Checksums detect changes to the archive. A successful isolated restore and working console access must be confirmed separately. Archive tests use real GNU tar on temporary files. A Debian host run completed graceful shutdown, archive comparison, guest restart, checksum verification and disk detach. Verify restoration independently for each deployment.
 
+## Check guest availability during a session conflict
+
+Use the updated skill on your usual workstation. The host and workstation can have different routes, DNS and SSH credentials. Start `./start.sh` and choose **3 Trusted client / workstation → 4 Guest availability**. Windows users can launch `.\start.ps1` or `start.bat`.
+
+1. Press Enter for existing SSH keys or type `LOGIN` for OpenSSH prompts. Type `CHECK` to approve the probes. Enter credentials only into OpenSSH itself.
+2. Enter the guest SSH alias or `user@host` with a verified host key. The script checks an authenticated response.
+3. Enter the Webmin HTTPS URL. The default port is 10000. Supply an expected public page marker or press Enter for HTTP status only. TLS trust checks stay enabled.
+4. Enter each application's read-only health URL and optional expected text. Press Enter at the next URL prompt to finish. Keep credentials and query strings out of URLs.
+
+The summary distinguishes passed, failed and skipped probes. A Webmin page check does not test an authenticated Webmin session. Neither successful nor failed client probes establish VM ownership or disk release. Do not start a second copy.
+
 ## Check application health after a restart
 
 Choose trusted client, then application checks from the launcher on a trusted client on the same network path as the user. A host-side run measures only the host's access. Use a normal unprivileged account with Python 3.9+, Bash and the relevant existing client profiles. No root login is required. Run from the skill directory.
@@ -382,6 +393,10 @@ Exit status `0` means the requested checks found no issue in this snapshot. Stat
 If inspection says running but the selected account reports poweroff, leave the VM alone while checking the two views. From a normal root login on the physical Debian host, run `./start.sh` from the skill directory. Choose **1 Physical host / VirtualBox owner → 17 Debian VM session diagnosis and owner recovery**. Confirm the host, enter the Linux login that owns the VM settings and select the UUID. Custom VirtualBox session paths are unsupported.
 
 The [session checker](scripts/vm_sessions.py) looks up the selected UUID in both root's and the owner's registered and running lists. It compares their live VM state and configuration paths with the XML and file UID. It reports VM processes and session managers by UID, PID and parent PID without dumping command lines. It checks the per-VM systemd unit, including the configured user, active state, result and control group when available. A VBoxSVC process alone does not establish which guest is running.
+
+The script discovers current PIDs on each run and reports Linux usernames, process states and elapsed times. For matching guests it lists open VDI, settings and VBox.log paths. Keep those paths private. An empty list does not establish disk release. The dedicated audit summarizes recognized events in the last 25 current-boot service journal entries, including power-state timeouts. Raw messages stay out of the report. The resource wizard also shows the summary when inventories disagree or the unit has failed.
+
+If both accounts report poweroff while a matching process exists, treat the guest as potentially live. Run [the guest availability menu](#check-guest-availability-during-a-session-conflict) on the usual workstation. The session audit still blocks unsafe starts and handoffs.
 
 | Result | Next action |
 | --- | --- |

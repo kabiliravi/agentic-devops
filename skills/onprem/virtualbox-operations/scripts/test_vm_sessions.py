@@ -45,6 +45,7 @@ class Sessions(unittest.TestCase):
         self.assertIs(s.ctl.owner, self.user)
 
     def test_compare_both_accounts(self):
+        self.mock(s, "journal_summary")
         self.mock(s.ctl, "root_owner")
         self.mock(s, "xmlinfo", return_value=(self.uid, {"name": "vm"}))
         self.mock(s.host, "service_check", return_value=None)
@@ -105,6 +106,7 @@ class Sessions(unittest.TestCase):
             self.assertEqual(actions, [("stop", 0), ("start", 1000)])
 
     def test_service_and_owner_must_agree(self):
+        self.mock(s, "journal_summary")
         self.mock(s.ctl, "root_owner")
         self.mock(s, "xmlinfo", return_value=(self.uid, {"name": "vm"}))
         self.mock(s.host, "service_check", return_value=Path("unit"))
@@ -117,3 +119,31 @@ class Sessions(unittest.TestCase):
             service.return_value = {"LoadState": "loaded", "User": user, "ActiveState": "active"}
             with self.assertRaisesRegex(ValueError, msg):
                 s.audit(self.uid, cfg, self.user)
+
+    def test_filtered_open_files_and_elapsed(self):
+        task = self.cfg.parent/"123"
+        fd = task/"fd"
+        fd.mkdir(parents=True)
+        (task.parent/"uptime").write_text("124.25 0")
+        (task/"stat").write_text("123 (VM task) " + "0 "*19 + "400")
+        with patch.object(s.os, "sysconf", return_value=100):
+            summary = s.process_details(task, {"State": "S (sleeping)"}, 1000)
+        self.assertIn("0:02:00", summary)
+        self.assertIn("sleeping", summary)
+        for i, name in enumerate(("data.vdi", "guest.vbox", "VBox.log", "private.txt")):
+            (fd/str(i)).symlink_to("/sample/"+name)
+        with patch.object(s, "print") as output:
+            s.open_vm_files(task)
+        self.assertEqual(output.call_count, 3)
+        self.assertNotIn("private.txt", str(output.call_args_list))
+
+    def test_journal_uses_current_boot_and_redacts(self):
+        event = {"__REALTIME_TIMESTAMP": "1700000000000000",
+                 "MESSAGE": "ValueError: State not confirmed in time. confidential"}
+        run = self.mock(s.ctl, "command", return_value=s.json.dumps(event)+"\ninvalid")
+        output = self.mock(s, "print")
+        s.journal_summary(self.uid)
+        for arg in ("-b", "-n", "25", s.ctl.name(self.uid)+".service"):
+            self.assertIn(arg, run.call_args.args)
+        self.assertIn("Timed out", str(output.call_args_list))
+        self.assertNotIn("confidential", str(output.call_args_list))

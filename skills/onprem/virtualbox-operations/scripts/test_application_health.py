@@ -52,3 +52,17 @@ class Health(unittest.TestCase):
                 h.ssh_target(value)
         self.assertIn("-oStrictHostKeyChecking=yes", h.ssh_options(True))
         self.assertIn("-oBatchMode=no", h.ssh_options(True))
+
+    def test_guest_availability_multiple_apps(self):
+        answers = ["CHECK", "guest", "https://guest.invalid", "Webmin",
+                   "https://app.invalid", "ready", "https://other.invalid", "ok", ""]
+        with patch("builtins.input", side_effect=answers), patch.object(h, "check", return_value=True) as probe:
+            self.assertEqual(h.main(availability=True), 0)
+        self.assertEqual([item.args[0] for item in probe.call_args_list],
+                         ["SSH", "Webmin #1", "Application #1", "Application #2"])
+        self.assertTrue(probe.call_args_list[1].args[-1])
+
+    def test_guest_availability_skips_and_failure(self):
+        for result, expected in ((True, 2), (False, 1)):
+            with patch("builtins.input", side_effect=["CHECK", "guest", "", ""]), patch.object(h, "check", return_value=result):
+                self.assertEqual(h.main(availability=True), expected)

@@ -39,7 +39,8 @@ HOST = {"inspect": "Inspect one registered VM", "create": "Create a headless VM"
         "backup": "Portable offline ZIP backup", "restore": "Portable ZIP restore rehearsal",
         "retire": "Delete registration, destroy to quarantine, purge or recover"}
 CLIENT = {"full": "End-to-end host, guest and application checks over SSH",
-          "health": "Application checks only (SSH, Webmin, websites, databases, apps)"}
+          "health": "Application checks only (SSH, Webmin, websites, databases, apps)",
+          "availability": "Guest availability (SSH, Webmin and hosted applications)"}
 COMMON = {"diagnose": "Python, platform and role diagnostics", "test": "Run portable self-tests"}
 LABELS = dict(COMMON, **HOST, **CLIENT, **{k: v[0] for k, v in DEBIAN.items()})
 LABELS["local"] = "Check local guest service endpoints and database profiles"
@@ -111,7 +112,7 @@ def client_flow(action, state, resume):
                 print("Review", role, "SSH trust, login and interpreter. Use that role locally if needed.")
                 incomplete = True
     status = health.main(lambda section: state.save(action, "pending", section), resume, interactive,
-                         install=setup_tools.ensure)
+                         install=setup_tools.ensure, availability=action == "availability")
     if incomplete:
         print("Remote checks incomplete. Resolve host findings first, then guest and client findings.")
     return status or (2 if incomplete else 0)
@@ -142,7 +143,7 @@ def debian(action, selected=None):
 
 
 def execute(role, action, state, resume=""):
-    if action in ("health", "full", "local"):
+    if action in CLIENT or action == "local":
         return client_flow(action, state, resume)
     if action in ("test", "suite"):
         return tests(action == "suite")
@@ -175,8 +176,10 @@ def execute(role, action, state, resume=""):
 
 
 def advice(role, report, last, status):
-    if last in ("sessions", "resources") and status != "complete":
-        return "Run Debian VM session diagnosis and owner recovery. Verify ownership before retrying."
+    if last == "sessions":
+        return "Check guest availability on your usual workstation (3 then 4). Resolve any session conflict before starting."
+    if last == "resources" and status != "complete":
+        return "Review the session audit. For guest availability, run the launcher on your usual workstation (3 then 4)."
     if last in ("cold", "shutdown", "stop"):
         return "Recheck power state. A shutdown or interrupted backup can leave the VM off. Inspect before starting."
     if last in ("retire", "create"):
@@ -229,8 +232,10 @@ def prerequisites(action):
             required += ["fuser", "systemctl"]
         if action == "cold":
             required += ["tar", "du"]
-        if action == "audit":
-            required += ["systemctl", "journalctl"]
+        if action in ("audit", "sessions", "resources"):
+            required.append("journalctl")
+            if action == "audit":
+                required.append("systemctl")
         if action == "kvm":
             required += ["modinfo", "modprobe", "lsinitramfs", "update-initramfs"]
         if action == "performance":

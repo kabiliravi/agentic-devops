@@ -96,7 +96,7 @@ def check(label, probe, *args):
     return ok
 
 
-def main(progress=None, resume="", interactive=False, install=None):
+def main(progress=None, resume="", interactive=False, install=None, availability=False):
     enable_editing()
     print("Use only approved targets. No passwords, tokens or private URLs containing credentials.")
     print("Use existing trusted client profiles. Empty target skips that category.")
@@ -104,7 +104,12 @@ def main(progress=None, resume="", interactive=False, install=None):
         return 2
     results = []
     retry = None
-    categories = ["SSH", "Webmin", "Website", "Database", "Application"]
+    categories = ["SSH", "Webmin", "Application"] if availability else [
+        "SSH", "Webmin", "Website", "Database", "Application"]
+    if availability:
+        print("Guest availability from this workstation. Use the same guest for all three checks.")
+        print("Webmin uses HTTPS on port 10000 by default. Enter each hosted app URL separately.")
+        print("Use a read-only URL and expected page text. HTTP success alone cannot confirm login.")
     if resume in categories[1:] and confirm(f"Type RESUME to begin at {resume}, Enter to retest all: ", "RESUME"):
         results.extend([None] * categories.index(resume))
         print("Earlier checks count as skipped until retested.")
@@ -123,6 +128,8 @@ def main(progress=None, resume="", interactive=False, install=None):
         count = 0
         while True:
             prompt = "pg or mysql" if label == "Database" else "full health URL"
+            if availability and label == "Webmin":
+                prompt = "HTTPS URL (https://guest.example:10000/)"
             value = input(f"{label} {prompt} (Enter to finish): ").strip()
             if not value:
                 break
@@ -146,6 +153,8 @@ def main(progress=None, resume="", interactive=False, install=None):
                 break
         if not count:
             results.append(None)
+    if availability:
+        print("These probes cannot establish VM ownership or authorize a restart.")
     if progress and retry:
         progress(retry)
     if False in results:

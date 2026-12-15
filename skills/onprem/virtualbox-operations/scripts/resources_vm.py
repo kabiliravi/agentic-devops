@@ -319,7 +319,7 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = open(folder/"lock", "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    evidence = vm_sessions.audit(uid, cfg, account)
+    evidence = vm_sessions.audit(uid, cfg, account, details=sessions)
     if evidence[0] == "handoff":
         vm_sessions.recover(uid, cfg, account, folder, evidence, restart_check)
         return

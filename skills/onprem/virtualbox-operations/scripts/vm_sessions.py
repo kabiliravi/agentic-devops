@@ -1,6 +1,9 @@
 """Correlate one Debian VM across two VirtualBox registries, procfs and systemd."""
 from contextlib import contextmanager
 from pathlib import Path
+from datetime import datetime, timedelta
+import json
+import os
 import pwd
 import re
 import subprocess
@@ -61,6 +64,95 @@ def inventory(account, uid, cfg):
         return state
 
 
+def process_details(task, status, owner):
+    """Read Linux process state and age without exposing the command line."""
+    try:
+        login = pwd.getpwuid(owner).pw_name
+    except KeyError:
+        login = "unknown"
+    age = "unknown"
+    try:
+        # stat field 22 counts ticks since boot. The command can contain spaces.
+        ticks = int((task/"stat").read_text().rsplit(")", 1)[1].split()[19])
+        uptime = float((task.parent/"uptime").read_text().split()[0])
+        age = str(timedelta(seconds=max(0, int(uptime - ticks/os.sysconf("SC_CLK_TCK")))))
+    except (OSError, ValueError, IndexError):
+        pass
+    return f"user {login} | state {status.get('State', 'unknown').strip()} | elapsed {age}"
+
+
+def open_vm_files(task):
+    files = set()
+    try:
+        for descriptor in (task/"fd").iterdir():
+            try:
+                path = os.readlink(descriptor)
+            except FileNotFoundError:
+                continue
+            if re.search(r"(?:\.vdi|\.vbox|/VBox\.log)(?: \(deleted\))?$", path, re.I):
+                files.add(path)
+    except OSError:
+        print("Open VM files unverified for PID", task.name)
+        return
+    for path in sorted(files):
+        print("  Open VM file", ascii(path))
+    if not files:
+        print("  No matching open VM files observed. This does not prove disk release.")
+
+
+def journal_summary(uid):
+    """Show only recognized event types and timestamps, never raw journal messages."""
+    unit = ctl.name(uid) + ".service"
+    print("Current boot service journal | last 25 entries | recognized events only")
+    try:
+        raw = ctl.command("/usr/bin/journalctl", "-b", "-u", unit, "-n", "25",
+                          "--no-pager", "-o", "json", "--output-fields=MESSAGE")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("Service journal unavailable. Check host journal access.", kind="warn")
+        return
+    events = (
+        ("VERR_VMX_IN_VMX_ROOT_MODE", "VT-x conflict"),
+        ("VERR_SVM_IN_USE", "AMD-V conflict"),
+        ("VBOX_E_INVALID_OBJECT_STATE", "VirtualBox session state error"),
+        ("VERR_ACCESS_DENIED", "Access denied"),
+        ("VERR_FILE_NOT_FOUND", "Missing file"),
+        ("VERR_RESOURCE_BUSY", "Resource busy"),
+        ("VERR_VM_DRIVER_NOT_INSTALLED", "Driver unavailable"),
+        ("VERR_VD_IMAGE_READ_ONLY", "Read-only disk image"),
+        ("VERR_DISK_FULL", "Disk full"),
+        ("VERR_PDM_MEDIA_LOCKED", "Locked medium"),
+        ("VBOX_E_INVALID_VM_STATE", "Invalid VM state"),
+        ("VBOX_E_OBJECT_NOT_FOUND", "VirtualBox object unavailable"),
+        ("ValueError: State not confirmed in time", "Timed out waiting for VM power state confirmation"),
+        ("Active VM process despite offline state", "Inventory mismatch"),
+        ("Permission denied", "Permission denied"),
+        ("Failed with result", "Service failed"),
+        ("Failed to start", "Startup failed"),
+        ("Main process exited", "Service process exited"),
+        ("Control process exited", "Service command exited"),
+        ("Starting ", "Startup requested"),
+        ("Finished ", "Service command finished"),
+        ("Stopped ", "Service stopped"),
+    )
+    shown = 0
+    for row in raw.splitlines():
+        try:
+            event = json.loads(row)
+            if not isinstance(event, dict) or not isinstance(event.get("MESSAGE"), str):
+                continue
+            stamp = datetime.fromtimestamp(int(event["__REALTIME_TIMESTAMP"])/1e6).astimezone()
+        except (ValueError, TypeError, KeyError, OverflowError, OSError):
+            continue
+        for marker, label in events:
+            if marker in event["MESSAGE"]:
+                code = marker if marker.startswith(("VERR_", "VBOX_")) else ""
+                print(" ", stamp.isoformat(timespec="seconds"), label, code)
+                shown += 1
+                break
+    if not shown:
+        print("No recognized service events. Cause remains unverified.")
+
+
 @activity("Checking VM processes")
 def processes(uid, name, proc=Path("/proc")):
     matches = []
@@ -77,10 +169,11 @@ def processes(uid, name, proc=Path("/proc")):
             target = any(arg.strip("{}").lower() == uid or arg == name for arg in args if arg)
             if command != "VBoxSVC":
                 check(any(args), "Unreadable VirtualBox process arguments.")
-            print(command, "| UID", owner, "| PID", task.name, "| PPID", status["PPid"].strip(),
+            print(command, "|", process_details(task, status, owner), "| UID", owner, "| PID", task.name, "| PPID", status["PPid"].strip(),
                   "|", "session manager" if command == "VBoxSVC" else "target" if target else "other")
             if command != "VBoxSVC" and target:
                 matches.append((owner, task.name))
+                open_vm_files(task)
         except (FileNotFoundError, ProcessLookupError):
             continue
     return matches
@@ -95,7 +188,7 @@ def service(uid):
     return fields
 
 
-def audit(uid, cfg, account):
+def audit(uid, cfg, account, *, details=False):
     ctl.root_owner()
     ctl.name(uid)
     owner = cfg.stat().st_uid
@@ -116,6 +209,15 @@ def audit(uid, cfg, account):
     states = {key: probe(user.pw_name, inventory, user, uid, cfg) for key, user in accounts.items()}
     matches = probe("VM processes", processes, uid, saved["name"])
     unit = probe("systemd", service, uid)
+    active = [key for key, state in states.items() if state == "running"]
+    mismatch = matches is None or len(active) > 1 or [row[0] for row in matches] != active
+    if details or errors or mismatch or unit.get("ActiveState") == "failed":
+        journal_summary(uid)
+    if errors or mismatch or unit.get("ActiveState") == "failed":
+        print("On your usual workstation run ./start.sh > 3 Trusted client > 4 Guest availability.")
+    if matches and not active and not errors:
+        print("A VM process exists outside both running lists. Treat the guest as potentially live.",
+              kind="warn")
     require(not errors, "Incomplete session evidence for " + ", ".join(errors) + ". Use the physical host root login.")
     require(owner == account.pw_uid, "Choose the Linux account owning the settings file (UID %d)." % owner)
     require(states[owner] is not None, "Selected owner has no matching registration")
@@ -129,9 +231,8 @@ def audit(uid, cfg, account):
                 "Service reports active without a matching owner session. Review the unit before recovery.")
     else:
         require(unit.get("LoadState") == "not-found", "Unexpected service. Review the loaded unit.")
-    active = [key for key, state in states.items() if state == "running"]
-    require(len(active) <= 1 and [row[0] for row in matches] == active,
-            "Process and VM inventories disagree. Check all sessions from the physical host. No automatic handoff.")
+    require(not mismatch,
+            "Process and VM inventories disagree. Check all sessions from the physical host. No automatic handoff")
     if matches:
         group = unit.get("ControlGroup")
         if group:

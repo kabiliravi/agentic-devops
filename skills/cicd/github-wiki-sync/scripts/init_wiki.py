@@ -86,6 +86,8 @@ This folder is the source of the repository's GitHub wiki. It is published by
 `.github/workflows/wiki-sync.yml` when changes are merged; this README is not
 published.
 
+Set the repository Actions secret `WIKI_TOKEN` to a classic personal access token from an account with wiki write access. Use `public_repo` for public repositories or `repo` for private repositories.
+
 Rules:
 
 - One page per `.md` file. The file name is the page name: use hyphens, not
@@ -209,6 +211,7 @@ def main():
         print(f"wrote   {path.relative_to(repo).as_posix()}")
     for path in skipped:
         print(f"kept    {path.relative_to(repo).as_posix()} (exists; --force to replace)")
+    print("Before publishing: set WIKI_TOKEN in repository Actions secrets to a classic PAT with wiki write access.")
     print(f"\nNext: python .github/wiki-sync/wiki_sync.py --repo-dir {args.repo_dir}  (check pages and links)")
     return 0
 

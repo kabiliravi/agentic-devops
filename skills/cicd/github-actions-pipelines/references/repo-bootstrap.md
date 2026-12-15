@@ -111,7 +111,7 @@ Common mistakes this avoids:
 - Templates or READMEs published as wiki pages.
 - Wrong URLs: the wiki is `https://github.com/<owner>/<name>/wiki`; `https://github.com/<owner>/<name>.wiki` is a 404.
 
-GitHub creates the wiki repository only after the first page is saved on the website. After creating the repository, ask the user to open the wiki, click **Create the first page**, save, and re-run the **Wiki sync** workflow.
+GitHub creates the wiki repository only after the first page is saved on the website. After creating the repository, ask the user to open the wiki, click **Create the first page**, and save. Set the repository Actions secret `WIKI_TOKEN` to a classic personal access token from an account with wiki write access. Use `public_repo` for public repositories or `repo` for private repositories. Re-run the **Wiki sync** workflow.
 
 ## 6. Preview, confirm, create
 

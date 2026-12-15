@@ -18,6 +18,7 @@ Do not use this for GitHub Pages sites or for docs that should stay only in the 
 
 - Git, Python 3.9+ and bash (Git Bash or WSL on Windows). On Windows call scripts as `bash scripts/<name>.sh` and `python scripts/<name>.py`.
 - GitHub CLI signed in (`gh auth login`) with write access to the repository.
+- For automated publishing, configure credentials before the first publish. Set the repository Actions secret `WIKI_TOKEN` to a classic personal access token from an account with wiki write access. Use `public_repo` for public repositories or `repo` for private repositories. See [credential setup](references/github-wiki.md#publishing-credentials).
 - Wikis enabled on the repository. Wikis in private repositories need GitHub Pro, Team or Enterprise; public repositories have them on every plan.
 - The wiki must be **initialized once on the website**: GitHub creates the `<repo>.wiki.git` repository only after the first page is saved. No API can do this step.
 
@@ -69,4 +70,4 @@ The `Wiki drift` workflow lists affected pages in its job summary after each mer
 
 - Publishing replaces every wiki page with the source folder. `publish_wiki.sh` stops (exit 4) when the wiki was edited on the website since the last sync; copy those edits into the source before using `--force`, and only with the user's agreement.
 - Publishing is visible to everyone who can see the repository (anyone, for a public repo). Get explicit confirmation before running with `--yes`, and keep secrets, internal hostnames and credentials out of pages.
-- The workflow uses the job's `GITHUB_TOKEN` with `contents: write` only in the publish job; pull requests get read-only checks. Never paste tokens into pages, commands or logs.
+- Only the publish step receives `WIKI_TOKEN`. Pull requests use read-only checks. Never paste tokens into pages, commands or logs.

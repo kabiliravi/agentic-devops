@@ -68,9 +68,20 @@ The sync keeps the wiki in the main repository so it is reviewed in pull request
 - `map` connects code paths to pages for `wiki_changes.py`. `{name}` captures one path segment, `**` matches anything, `*` matches within a segment. In `page`, `{topic}` inserts the captured text and `{Topic}` inserts it title-cased with hyphens (`binary_search` becomes `Binary-Search`). The first matching rule wins.
 - `reviewed_through` is the last main commit whose changes the wiki describes. `wiki_changes.py --mark-reviewed` updates it; `null` means every tracked file is considered.
 
+## Publishing credentials
+
+Set the repository Actions secret `WIKI_TOKEN` to a classic personal access token from an account with wiki write access. Use `public_repo` for public repositories or `repo` for private repositories.
+
+In **Settings → Secrets and variables → Actions → New repository secret**, enter
+`WIKI_TOKEN`. Use a short expiration and limit the account's repository access.
+Authorize the token for organization SSO if required. If classic tokens are
+blocked, consult the organization administrator before enabling publication.
+This workflow rejects fine-grained PATs and has no built-in token fallback.
+To disable publishing, remove the secret and revoke the dedicated token.
+
 ## Workflows installed by init_wiki.py
 
-- `.github/workflows/wiki-sync.yml`: on pull requests touching the source, checks pages, links and indexes (read-only). On pushes to main, or when run manually, publishes with the job's `GITHUB_TOKEN` (`contents: write`). If the wiki is not initialized yet it ends with a warning telling you to create the first page, then re-run it. If your organization stops `GITHUB_TOKEN` from pushing to the wiki, add a `WIKI_TOKEN` secret (fine-grained token with Contents read/write on the repository).
+- `.github/workflows/wiki-sync.yml` checks pages, links and indexes on pull requests without the publishing secret. Pushes and manual runs on the configured branch publish using `WIKI_TOKEN`. A missing token or clone failure fails the job. An empty wiki triggers a first-page warning.
 - `.github/workflows/wiki-drift.yml`: after code merges to main, lists pages that may need an update in the job summary. It changes nothing.
 
 ## Troubleshooting
@@ -83,4 +94,4 @@ The sync keeps the wiki in the main repository so it is reviewed in pull request
 | Page link shows "Create new page" | Link to a page name that does not exist | Run `wiki_sync.py`; it reports broken links |
 | Wiki shows a page named `README` or a template | Old setup published them | They are excluded now; the next sync removes them |
 | `commit ... is not in this clone` | Shallow clone | `git fetch --unshallow` |
-| Push rejected with 403 in Actions | Token cannot write to the wiki | Add the `WIKI_TOKEN` secret |
+| Push rejected with 403 in Actions | Token cannot write to the wiki | Check `WIKI_TOKEN` expiry, scopes, account access and SSO authorization |

@@ -139,6 +139,7 @@ if [[ "$wiki" == true ]]; then
   echo
   echo "Wiki: GitHub creates the wiki only after its first page is saved on the website."
   echo "  1. Open https://github.com/$owner/$name/wiki and click 'Create the first page', then Save."
-  echo "  2. Re-run Actions > Wiki sync (https://github.com/$owner/$name/actions/workflows/wiki-sync.yml)."
+  echo "  2. Set WIKI_TOKEN in repository Actions secrets to a classic PAT with wiki write access."
+  echo "  3. Re-run Actions > Wiki sync (https://github.com/$owner/$name/actions/workflows/wiki-sync.yml)."
   echo "  Wiki git URL: https://github.com/$owner/$name.wiki.git"
 fi

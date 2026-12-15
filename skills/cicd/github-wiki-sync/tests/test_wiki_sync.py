@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -113,6 +114,24 @@ class WikiTests(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "wiki_changes.py"), "--base", "HEAD~2",
              "--head", "HEAD~1", "--json"], cwd=self.root, text=True)
         self.assertEqual(json.loads(report)["pages"][0]["action"], "update page")
+
+    def test_installed_publish_credentials(self):
+        subprocess.run([sys.executable, str(SCRIPTS / "init_wiki.py"), "--repo-dir", str(self.root)],
+                       check=True, capture_output=True)
+        workflow = (self.root / ".github/workflows/wiki-sync.yml").read_text()
+        checks, publish = workflow.split("  publish:\n")
+        self.assertNotIn("WIKI_TOKEN", checks)
+        self.assertNotIn("contents: write", workflow)
+        self.assertNotIn("github.token", workflow)
+        self.assertIn("GH_TOKEN: ${{ secrets.WIKI_TOKEN }}", publish)
+        # Exercise only the guard, without invoking gh or publishing.
+        guard = publish.split("run: |", 1)[1].split("gh auth setup-git", 1)[0]
+        for token, expected in [("", 1), ("github_pat_example", 1), ("ghp_example", 0)]:
+            result = subprocess.run(["bash", "-ec", textwrap.dedent(guard)],
+                                    env={"GH_TOKEN": token}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, expected)
+            if expected:
+                self.assertIn("WIKI_TOKEN", result.stdout)
 
     def test_local_publish(self):
         self.init_git()

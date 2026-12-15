@@ -71,6 +71,12 @@ def collect(repo_dir, config):
     assets maps source-relative path -> same path in the wiki.
     """
     source = Path(repo_dir) / config["source"]
+    # rglob only visits descendants, so check the source path itself too.
+    current = Path(repo_dir)
+    for part in Path(config["source"]).parts:
+        current = current / part
+        if current.is_symlink():
+            raise WikiError(f"{current}: symlinks cannot be published")
     if not source.is_dir():
         raise WikiError(f"wiki source folder '{config['source']}' does not exist")
     pages, assets, names, errors = {}, {}, {}, []

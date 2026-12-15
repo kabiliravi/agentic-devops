@@ -24,14 +24,15 @@ import wikilib  # noqa: E402
 
 LINK_START = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(")
 LINK_END = re.compile(r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
-REFERENCE_DEF = re.compile(r"^(\s{0,3}\[(?!\^)[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$")
+IMAGE_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\]|(?!\())")
+REFERENCE_DEF = re.compile(r"^(\s{0,3}\[(?P<label>(?!\^)[^\]]+)\]:\s*)(?P<target><[^>]+>|\S+)(?P<suffix>.*)$")
 WIKI_LINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
 
 
 def inline_targets(text):
-    """Yield destination spans, excluding the title and outer parentheses."""
+    """Yield destination spans and whether each link embeds an image."""
     cursor = 0
     while True:
         match = LINK_START.search(text, cursor)
@@ -57,7 +58,7 @@ def inline_targets(text):
                 continue
         close = LINK_END.match(text, end)
         if close and end > start:
-            yield start, end
+            yield start, end, text[match.start()] == "!"
             cursor = close.end()
 
 
@@ -71,13 +72,15 @@ class Renderer:
         self.page_names = {name.lower(): name for name in self.pages.values()}
         self.errors = []
 
-    def repo_url(self, path, is_dir):
+    def repo_url(self, path, is_dir, image):
         if not (self.owner and self.repo):
             return None
+        if image and not is_dir:
+            return f"https://raw.githubusercontent.com/{self.owner}/{self.repo}/{self.branch}/{quote(path)}"
         kind = "tree" if is_dir else "blob"
         return f"https://github.com/{self.owner}/{self.repo}/{kind}/{self.branch}/{quote(path)}"
 
-    def resolve(self, target, page_rel, where):
+    def resolve(self, target, page_rel, where, image=False):
         """Return the wiki form of one link target, recording broken links."""
         bracketed = target.startswith("<") and target.endswith(">")
         raw = target[1:-1] if bracketed else target
@@ -102,7 +105,7 @@ class Renderer:
                 return result
         full = self.repo_dir / repo_path
         if full.exists():
-            url = self.repo_url(repo_path, full.is_dir())
+            url = self.repo_url(repo_path, full.is_dir(), image)
             if url is None:
                 return target
             return url + anchor
@@ -119,9 +122,9 @@ class Renderer:
 
         parts = []
         cursor = 0
-        for start, end in inline_targets(text):
+        for start, end, image in inline_targets(text):
             parts.append(text[cursor:start])
-            parts.append(self.resolve(text[start:end], page_rel, where))
+            parts.append(self.resolve(text[start:end], page_rel, where, image))
             cursor = end
         parts.append(text[cursor:])
         text = "".join(parts)
@@ -130,6 +133,8 @@ class Renderer:
     def rewrite(self, text, page_rel):
         out, fence = [], None
         paragraph = False
+        definitions = []
+        image_labels = set()
         for number, line in enumerate(text.split("\n"), 1):
             where = f"{self.source}/{page_rel}:{number}"
             marker = FENCE.match(line)
@@ -151,7 +156,8 @@ class Renderer:
             ref = REFERENCE_DEF.match(line)
             if ref:
                 paragraph = False
-                out.append(ref.group(1) + self.resolve(ref.group(2), page_rel, where) + ref.group(3))
+                definitions.append((len(out), ref, where))
+                out.append(line)
                 continue
             paragraph = bool(line.strip()) and not re.match(r"^ {0,3}#{1,6}(?:\s|$)", line)
             # Hide code spans so links inside them are left alone, while links
@@ -163,8 +169,15 @@ class Renderer:
                 return f"\x00{len(spans) - 1}\x00"
 
             masked = CODE_SPAN.sub(hide, line)
+            for alt, label in IMAGE_REF.findall(masked):
+                image_labels.add(" ".join((label or alt).casefold().split()))
             rewritten = self.rewrite_segment(masked, page_rel, where)
             out.append(re.sub("\x00(\\d+)\x00", lambda m: spans[int(m.group(1))], rewritten))
+        # A reference definition may precede the image that uses it.
+        for index, ref, where in definitions:
+            label = ref.group("label")
+            image = " ".join(label.casefold().split()) in image_labels
+            out[index] = ref.group(1) + self.resolve(ref.group("target"), page_rel, where, image) + ref.group("suffix")
         return "\n".join(out)
 
     def render(self):

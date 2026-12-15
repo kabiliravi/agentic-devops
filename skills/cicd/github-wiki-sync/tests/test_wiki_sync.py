@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -52,10 +53,53 @@ class WikiTests(unittest.TestCase):
             text=True, env=dict(os.environ, GIT_ALLOW_PROTOCOL="file"))
         self.assertEqual(result.returncode, expected, result.stderr)
 
-    def test_local_publish(self):
+    def test_repository_images(self):
+        (self.root / "plot (1).png").touch()
+        (self.source / "local.png").touch()
+        renderer = self.renderer()
+        path = "../../plot%20(1).png"
+        raw = "https://raw.githubusercontent.com/test/demo/main/plot%20%281%29.png"
+        blob = "https://github.com/test/demo/blob/main/plot%20%281%29.png"
+        text = f'[Fig]: {path} "title"\n![a][fig] ![b]({path}) [c]({path}) ![d](local.png)'
+        expected = f'[Fig]: {raw} "title"\n![a][fig] ![b]({raw}) [c]({blob}) ![d](local.png)'
+        self.assertEqual(renderer.rewrite(text, "Home.md"), expected)
+        self.assertFalse(renderer.errors)
+
+    def test_symlinked_source_parent(self):
+        docs = self.root / "docs"
+        docs.rename(self.root / "original")
+        docs.symlink_to(self.root / "original", target_is_directory=True)
+        with self.assertRaisesRegex(wikilib.WikiError, "symlinks"):
+            self.renderer()
+
+    def init_git(self):
         self.git("init", "-q")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.org")
+
+    def test_historical_head(self):
+        self.init_git()
+        wikilib.save_config(self.root, {"map": [{"code": "src/{topic}/**", "page": "{topic}.md"}]})
+        topic = self.root / "src/item"
+        topic.mkdir(parents=True)
+        for name in ("a", "b"):
+            (topic / name).touch()
+        page = self.source / "item.md"
+        page.touch()
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        (topic / "a").unlink()
+        self.git("commit", "-qam", "partial removal")
+        (topic / "b").unlink()
+        page.unlink()
+        self.git("commit", "-qam", "later removal")
+        report = subprocess.check_output(
+            [sys.executable, str(SCRIPTS / "wiki_changes.py"), "--base", "HEAD~2",
+             "--head", "HEAD~1", "--json"], cwd=self.root, text=True)
+        self.assertEqual(json.loads(report)["pages"][0]["action"], "update page")
+
+    def test_local_publish(self):
+        self.init_git()
         self.git("add", "docs")
         self.git("commit", "-qm", "source")
         self.publish(expected=1)

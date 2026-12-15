@@ -65,7 +65,7 @@ def render_page(template, captures):
     return re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", substitute, template)
 
 
-def changed_files(repo_dir, base, head):
+def changed_files(repo_dir, base, head, tree):
     if base:
         check = wikilib.git(repo_dir, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", check=False)
         if not check:
@@ -76,7 +76,7 @@ def changed_files(repo_dir, base, head):
         out = wikilib.git(repo_dir, "diff", "--name-status", "--no-renames", f"{base}..{head}")
         commits = wikilib.git(repo_dir, "log", "--format=%h %s", f"{base}..{head}")
     else:
-        out = "\n".join(f"A\t{path}" for path in wikilib.git(repo_dir, "ls-tree", "-r", "--name-only", head).splitlines())
+        out = "\n".join(f"A\t{path}" for path in tree)
         commits = "(first review: every tracked file)"
     changes = []
     for line in out.splitlines():
@@ -105,7 +105,8 @@ def main():
             print(f"reviewed_through set to {head_sha}")
             return 0
         base = args.base or config.get("reviewed_through")
-        changes, commits = changed_files(args.repo_dir, base, args.head)
+        tree = wikilib.git(args.repo_dir, "ls-tree", "-r", "--name-only", head_sha).splitlines()
+        changes, commits = changed_files(args.repo_dir, base, head_sha, tree)
         rules = [(compile_rule(rule["code"]), rule["page"]) for rule in config["map"]]
     except (wikilib.WikiError, KeyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -113,7 +114,7 @@ def main():
 
     source = config["source"]
     ignored = (source + "/", wikilib.CONFIG_NAME, ".github/")
-    source_dir = Path(args.repo_dir) / source
+    tracked = set(tree)
     pages, unmapped = {}, []
     for status, path in changes:
         if path.startswith(ignored) or path == wikilib.CONFIG_NAME:
@@ -126,14 +127,14 @@ def main():
                 except wikilib.WikiError as error:
                     print(f"error: {error}", file=sys.stderr)
                     return 1
-                entry = pages.setdefault(page, {"page": f"{source}/{page}", "exists": (source_dir / page).is_file(), "files": []})
+                entry = pages.setdefault(page, {"page": f"{source}/{page}", "exists": f"{source}/{page}" in tracked, "files": []})
                 entry["files"].append({"status": status, "path": path})
                 break
         else:
             unmapped.append({"status": status, "path": path})
 
     still_mapped = set()
-    for path in wikilib.git(args.repo_dir, "ls-tree", "-r", "--name-only", args.head).splitlines():
+    for path in tree:
         for regex, template in rules:
             match = regex.match(path)
             if match:

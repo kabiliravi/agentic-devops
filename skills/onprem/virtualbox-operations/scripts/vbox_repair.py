@@ -165,12 +165,19 @@ def offline(uid):
     return d
 def identity(d):
     return {k:v for k,v in d.items() if re.fullmatch(r'(nic|bridgeadapter|macaddress)\d+',k)}
+NO_TRIAL = "No pending CPU or NIC trial for this VM under this account. For CPU increases use physical host option 16."
+
+def trial_record(folder):
+    try:
+        return json.loads((folder/'pending.json').read_text())
+    except FileNotFoundError:
+        raise ValueError(NO_TRIAL) from None
+
 def change(uid,folder,action,requested=None):
     d=offline(uid)
     pending=folder/'pending.json'
     if action=='r':
-        check(pending.exists(),'No pending trial for this VM.')
-        rec=json.loads(pending.read_text())
+        rec=trial_record(folder)
         key=rec['key']; old=rec['new']; new=rec['old']
         check(rec['uuid']==uid and rec['network']==identity(d) and d.get(key)==old,'Configuration changed since trial. Inspect manually.')
     else:
@@ -211,11 +218,40 @@ def change(uid,folder,action,requested=None):
     print('Verified',key,new,'. Repeat diagnostics under the same workload.')
 def accept(uid,folder,d):
     f=folder/'pending.json'
-    rec=json.loads(f.read_text())
+    rec=trial_record(folder)
     check(rec['uuid']==uid and d.get(rec['key'])==rec['new'] and identity(d)==rec['network'],'Current settings do not match trial')
     check(input('Only after testing. Type KEEP to retire one-click rollback: ')=='KEEP','Cancelled')
     f.rename(folder/(str(time.time_ns())+'.accepted.json'))
     print('Trial accepted. Archived record retained.')
+
+def action_menu(folder):
+    pending = (folder/'pending.json').is_file()
+    if pending:
+        print('Pending trial:', (folder/'pending.json').read_text())
+    else:
+        print(NO_TRIAL, kind="info")
+    print("1  Host bridge counters, hardware, VirtualBox timing (read only)", icon="📊")
+    print("2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)", icon="🌐")
+    if pending:
+        print("r  Offline rollback of the pending trial", icon="↩️")
+        print("a  Keep the tested change and archive its rollback record", icon="✅")
+    else:
+        print("c  Offline hypervisor trial, reduce vCPU count", icon="🔧")
+        print("n  Offline NIC trial, change one bridged adapter to VirtIO", icon="🔗")
+    print("g  Guided diagnostics and optional guest service tools", icon="🔍")
+    print("s  Request graceful ACPI shutdown and wait (root-owned VM)", icon="🛑")
+    print("h  Start this VM headless in the background (root-owned VM)", icon="🟢")
+    print("b  Optional Debian startup service after successful testing", icon="🔌")
+    print("d  Disable the managed boot service without stopping this VM", icon="🚫")
+    print("Enter quits. Run again for each step. No automatic reboot or IP changes.", icon="🚪")
+    while True:
+        action = input('Action: ').lower().strip()
+        if action in ('a', 'r') and not pending:
+            print(NO_TRIAL, kind="warn")
+        elif action in ('c', 'n') and pending:
+            print("Accept or roll back the pending trial first.", kind="warn")
+        else:
+            return action
 
 def main():
     import socket
@@ -239,20 +275,7 @@ def main():
     sys.stdout = ReportStream(sys.stdout, logfile)
     print('Selected',d['name'],uid,d['VMState'])
     if readonly:report(d);return
-    if (folder/'pending.json').exists():print('Pending trial:',(folder/'pending.json').read_text())
-    print("1  Host bridge counters, hardware, VirtualBox timing (read only)", icon="📊")
-    print("2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)", icon="🌐")
-    print("c  Offline hypervisor trial, reduce vCPU count", icon="🔧")
-    print("n  Offline NIC trial, change one bridged adapter to VirtIO", icon="🔗")
-    print("r  Offline rollback of the pending trial", icon="↩️")
-    print("a  Keep the tested change and archive its rollback record", icon="✅")
-    print("g  Guided diagnostics and optional guest service tools", icon="🔍")
-    print("s  Request graceful ACPI shutdown and wait (root-owned VM)", icon="🛑")
-    print("h  Start this VM headless in the background (root-owned VM)", icon="🟢")
-    print("b  Optional Debian startup service after successful testing", icon="🔌")
-    print("d  Disable the managed boot service without stopping this VM", icon="🚫")
-    print("Enter quits. Run again for each step. No automatic reboot or IP changes.", icon="🚪")
-    a=input('Action: ').lower().strip()
+    a=action_menu(folder)
     if a in ('s','h','b','d'):
         lifecycle(uid,folder,a)
     elif a=='g':

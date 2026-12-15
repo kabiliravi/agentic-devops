@@ -480,6 +480,8 @@ The resource wizard runs the same audit automatically and repeats it before appl
 
 Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
 
+In **11 Owner diagnostics**, `a` accepts a tested CPU or NIC trial and `r` rolls it back. They appear only when the current account has a pending trial for the selected VM. Option 16 has its own undo history. Never create a trial record by hand.
+
 ### Increase a VM from two to four vCPUs
 
 1. Run `./start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.

@@ -2,6 +2,24 @@ import tempfile,unittest,ipaddress,socket,getpass,uuid,session
 from unittest.mock import patch
 import vbox_repair as v
 class Trial(unittest.TestCase):
+ def test_missing_trial(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   folder=v.P(tmp)
+   with patch('builtins.input',side_effect=['a','r','']),patch.object(v,'print') as output:
+    self.assertEqual(v.action_menu(folder),'')
+    self.assertFalse(any(call.args[0].startswith(('a  ','r  ')) for call in output.call_args_list))
+   with self.assertRaisesRegex(ValueError,'No pending CPU'):
+    v.accept('X',folder,{})
+   self.assertFalse(list(folder.iterdir()))
+ def test_pending_trial_actions(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   folder=v.P(tmp)
+   (folder/'pending.json').write_text('{"uuid":"X","key":"cpus","new":"2","network":{}}')
+   with patch('builtins.input',side_effect=['c','a','KEEP']):
+    self.assertEqual(v.action_menu(folder),'a')
+    v.accept('X',folder,{'cpus':'2'})
+   self.assertEqual(len(list(folder.glob('*.accepted.json'))),1)
+
  def test_change_and_restore(self):
   with tempfile.TemporaryDirectory() as folder:
    folder=v.P(folder)

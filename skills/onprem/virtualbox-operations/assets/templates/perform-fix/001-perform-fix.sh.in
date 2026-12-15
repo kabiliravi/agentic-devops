@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
 umask 077
 cd -- "$(dirname -- "$0")"
 mkdir -p results
@@ -17,7 +18,7 @@ cat <<'MENU'
 5  Recovery. Start Webmin if it is down and check its status.
 6  Review the last Webmin stop and recovery, then measure current performance.
 MENU
-read -r -p 'Choose 1 through 6, or Enter to quit: ' action
+read -r -p "$(vbox_prompt 'Choose 1 through 6, or Enter to quit: ')" action
 case "$action" in
   1) phrase=CHECK; echo 'Read-only sample. Guest sudo is used to inspect the Webmin service.' ;;
   2) phrase=RESTART
@@ -34,7 +35,7 @@ case "$action" in
   6) phrase=REVIEW; echo 'Read-only. Show service events, timeout settings, current CPU and local SSH timing. No restart.' ;;
   *) exit 0 ;;
 esac
-read -r -p "Type $phrase to proceed or Enter to cancel: " answer
+read -r -p "$(vbox_prompt "Type $phrase to proceed or Enter to cancel: ")" answer
 [[ $answer == "$phrase" ]] || { echo Cancelled; exit 0; }
 file="results/$(date +%Y%m%d-%H%M%S)-$action-$$.log"
 echo "Report: $(realpath -m "$file")"

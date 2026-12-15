@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
 umask 077
 cd -- "$(dirname -- "$0")" || exit 1
 mkdir -p results || exit 1
@@ -8,6 +9,13 @@ touch "$summary" || exit 1
 finish(){
   printf '\nSession record saved in %s\nDetailed diagnostic logs are in %s/\n' "$(realpath "$summary")" "$(realpath results)"
   echo 'Leaving this menu does not undo changes already made.'
+}
+title(){
+  if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-}${VBOX_PLAIN:-} ]]; then
+    printf '\033[1;36m%s\033[0m\n' "$1"
+  else
+    printf '%s\n' "$1"
+  fi
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
@@ -28,7 +36,9 @@ note(){ printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$summary"; }
 step(){
   local title=$1 detail=$2 action=$3 rc
   shift 3
-  printf '\n---- %s ----\n%s\n' "$title" "$detail"
+  printf '\n'
+  title "---- $title ----"
+  printf '%s\n' "$detail"
   if ! ask 'Run this step?'; then note "Skipped $title"; return 0; fi
   note "Selected $title"
   if "$action" "$@"; then
@@ -43,7 +53,16 @@ step(){
 idle(){
   if ask 'Wait two minutes now so Webmin activity can settle? Skip the wait if the tabs have already been closed for two minutes.'; then
     echo 'Keep Webmin closed. Waiting 120 seconds before sampling.'
-    sleep 120 || return 1
+    if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-}${VBOX_PLAIN:-}${VBOX_NO_SPINNER:-} ]]; then
+      local remaining
+      for ((remaining=120; remaining>0; remaining--)); do
+        printf '\rWaiting %3d seconds ' "$remaining"
+        sleep 1 || return 1
+      done
+      printf '\r\033[2K'
+    else
+      sleep 120 || return 1
+    fi
   fi
   bash 01-diagnostics/002-guest-cpu.sh
 }
@@ -88,7 +107,7 @@ change(){
 maintenance(){
   echo 'Select ONE action. Prefer diagnostics while both SSH and localhost are slow.'
   printf '%s\n' '1  Add secondary NAT adapter (off)' '2  Activate temporary NAT connection (running)' '3  Compare NAT and bridge (running)' '4  Remove test NAT adapter (off)' 'For VirtIO use n or r in the main launcher.' 'Enter returns to main menu. q quits.'
-  read -r -p 'Action number? ' choice || exit 0
+  read -r -p "$(vbox_prompt 'Action number? ')" choice || exit 0
   if [[ $choice == [1-4] && -z '@@NAT@@' ]]; then echo 'Select the NAT workflow at startup first.'; return; fi
   if [[ $choice == [5-7] ]]; then echo "Use the main launcher n, 1 or r for a tracked VirtIO trial."; return; fi
   case "$choice" in
@@ -103,12 +122,12 @@ maintenance(){
     *) echo 'No action selected.' ;;
   esac
 }
-echo 'Debian host | @@HOST@@ guest @@IP@@'
+title 'Debian host | @@HOST@@ guest @@IP@@'
 echo 'Use the VM owner terminal on the physical host. Type passwords only at SSH or sudo prompts. Each check may prompt separately.'
 while true; do
   printf '\n%s\n' '1  Guided diagnostics (recommended first, VM running)'
   printf '%s\n' '2  Additional read-only checks' '3  Optional NAT maintenance (workflow 5 only)' 'q  Quit'
-  read -r -p 'Choose 1, 2, 3 or q. Enter quits. ' choice || exit 0
+  read -r -p "$(vbox_prompt 'Choose 1, 2, 3 or q. Enter quits. ')" choice || exit 0
   case "$choice" in
     1) diagnose ;;
     2) extra ;;

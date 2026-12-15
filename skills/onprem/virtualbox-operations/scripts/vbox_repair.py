@@ -5,6 +5,7 @@ from lifecycle import lifecycle, offer
 import lifecycle as control
 from pathlib import Path as P
 from datetime import datetime
+from console_ui import say as print, ask as input, activity, ReportStream
 os.umask(0o077)
 os.environ['LC_ALL']='C'
 base=P(os.environ.get('XDG_STATE_HOME') or P.home()/'.local/state')/'vbox-repair'
@@ -79,7 +80,9 @@ def report(d,seconds=5):
         first[dev]=counters(dev)
         print('Host counters',first[dev] or 'unavailable')
     if not first:print('No bridged NIC. VirtIO bridge trial unavailable.')
-    a=procnums(); t=time.monotonic(); time.sleep(seconds)
+    a=procnums(); t=time.monotonic()
+    with activity("Sampling host counters"):
+        time.sleep(seconds)
     b=procnums(); elapsed=time.monotonic()-t
     print('Host-wide rates per second', {k:round((b[k]-a[k])/elapsed) for k in a if k in b})
     for dev,v in first.items():
@@ -233,12 +236,7 @@ def main():
     folder.mkdir(parents=True,exist_ok=True)
     logfile=folder/(datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+str(os.getpid())+'.log')
     print('Report:',logfile)
-    class Tee:
-        def write(self,s):
-            sys.__stdout__.write(s)
-            with logfile.open('a') as f:f.write(s)
-        def flush(self):sys.__stdout__.flush()
-    sys.stdout=Tee()
+    sys.stdout = ReportStream(sys.stdout, logfile)
     print('Selected',d['name'],uid,d['VMState'])
     if readonly:report(d);return
     if (folder/'pending.json').exists():print('Pending trial:',(folder/'pending.json').read_text())

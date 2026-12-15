@@ -8,6 +8,7 @@ from pathlib import Path
 
 from backup_prompts import confirm
 from diagnosis import vbox
+from console_ui import say as print, ask as input, stage
 
 HERE = Path(__file__).resolve().parent
 DEB = {"bash": "bash", "curl": "curl", "ip": "iproute2", "ss": "iproute2",
@@ -132,14 +133,17 @@ def setup(name):
             print("Driver installation can interrupt host networking. Confirm a maintenance window and recovery console.")
         if confirm("Type INSTALL " + name + " to approve this package, Enter to skip: ", "INSTALL " + name):
             try:
+                stage(1, 3, "Installing " + name + " (follow the installer prompts)")
                 result = subprocess.run(command)
                 if result.returncode:
                     print("Installer did not finish successfully. Review package availability and permissions.")
             except OSError:
                 print("Package manager or elevation unavailable. Use an authorized administrator account.")
+            stage(2, 3, "Checking installation")
             refresh()
             found = locate(name)
             if found:
+                stage(3, 3, "Installation verified")
                 print("Detected", found)
                 return True
             print("Still unavailable. Review installer messages or reopen the launcher after a PATH change.")

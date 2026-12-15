@@ -218,6 +218,8 @@ The owner’s running list confirmed the original VM had started again. I ran `V
 
 That run answered two questions. The archive matched the powered-off source, and I could read it back after restarting the guest. I still need to boot an isolated copy and check the applications and data.
 
+That first run also changed what I wanted to see over SSH. A quiet terminal during a cold backup can mean the archive is still being written, or that the script is waiting for me to type something. The current launcher uses bold prompts, a spinner with elapsed time for copying and comparison, and a byte counter rendered as a progress bar during hashing. I keep the saved report in plain text. I described [how to read the progress display](changing-virtualbox-resources-from-the-terminal.md#is-it-copying-checking-or-waiting-for-me) in the follow-up.
+
 ## What I changed after reading the shutdown log
 
 During a shutdown, the service sent the ACPI request and then failed while asking VirtualBox for the guest state. The journal showed `VBOX_E_INVALID_OBJECT_STATE`. That left me with an awkward question. Had the guest failed to shut down, or had I lost the console while it was closing?

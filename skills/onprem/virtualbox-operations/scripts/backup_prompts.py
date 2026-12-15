@@ -1,5 +1,6 @@
 """Interactive editing and explicit choices for the backup guide."""
 import sys
+from console_ui import say as print, ask as input
 
 
 def enable_editing():

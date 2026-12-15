@@ -93,6 +93,22 @@ For this CPU change, the guest can stay off from the start of the copy until the
 
 The Debian backup covers a dedicated VM directory with ordinary local VDI files. External data and host services need their own recovery plans. Snapshot chains require a different backup method. A successful checksum is one step toward recovery. I still need to boot an isolated copy and check the application data.
 
+## Is it copying, checking or waiting for me?
+
+Those three states deserve different treatment over SSH. I can leave a large copy running. A prompt for a disk UUID needs my attention. And if the archive comparison fails, I need to check the guest before I do anything else.
+
+The launcher now uses bold menu numbers and section headings. On a compatible terminal, a yellow **⚠ Review** draws my attention to a decision. A red **❌ Stopped** tells me to check what happened. The text remains readable when my SSH client can’t display an icon.
+
+During a backup I watch the label beside the spinner. It changes from writing the archive to comparing it with the offline VM. The elapsed time helps me keep track of the maintenance window. For the SHA-256 pass, the script knows the file size, so it can show a measured percentage. Here’s an illustrative frame.
+
+```text
+[##########----------]  50% Calculating SHA-256  42s
+```
+
+Halfway through reading the file tells me nothing yet about whether the checksum matches. I wait for **✅ SHA-256 verified**. I still need a restore rehearsal to establish that I can use the backup.
+
+Package setup shows its current stage and lets the installer handle its own questions. If I’m recording a terminal session, I use `VBOX_PLAIN=1 ./start.sh`. If I just want a stationary display, I use `VBOX_NO_SPINNER=1 ./start.sh`. The [terminal options](../../skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) also cover fonts that can’t display the icons.
+
 ## What happens while the guest is off
 
 The wizard rechecks the target before shutdown, confirms the VM has powered off and checks that its disks are released. It saves the configuration, applies the new count and reads the settings back. If the guest was running, it starts it again and checks the count once more. A VM that started out powered off stays off for a CPU change.

@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import uuid
+from console_ui import say as print, ask as input
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "assets/templates"
 

@@ -8,6 +8,13 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+# The isolated (-I) launcher does not place this directory on sys.path.
+if __name__ == "__main__" and sys.flags.isolated:
+    from runpy import run_path
+    ui = run_path(str(Path(__file__).resolve().with_name("console_ui.py")))
+    print, input, activity = ui["say"], ui["ask"], ui["activity"]
+else:
+    from console_ui import say as print, ask as input, activity
 
 HOST, RELEASE = os.uname()[1:3]
 IMAGE = Path("/boot/initrd.img-" + RELEASE)
@@ -135,8 +142,9 @@ def change(apply):
             CONF.unlink()
             changed = True
         options(apply)
-        run("/usr/sbin/update-initramfs", "-u", "-k", RELEASE)
-        verify(apply)
+        with activity("Rebuilding and verifying initramfs"):
+            run("/usr/sbin/update-initramfs", "-u", "-k", RELEASE)
+            verify(apply)
     except BaseException:
         print("STOP. Do not reboot. Inspect the boot image and private backup.", file=sys.stderr)
         if changed and apply and managed():
@@ -173,4 +181,5 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.CalledProcessError, EOFError, KeyboardInterrupt) as exc:
-        sys.exit("Stopped: " + str(exc))
+        print("Stopped:", str(exc), file=sys.stderr, kind="error")
+        sys.exit(1)

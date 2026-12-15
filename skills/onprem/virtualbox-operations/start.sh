@@ -3,6 +3,11 @@
 set -eu
 cd "$(dirname "$0")"
 system=$(uname -s)
+setup_step() {
+    if [ -t 1 ] && [ "${TERM:-}" != dumb ] && [ -z "${NO_COLOR:-}${VBOX_PLAIN:-}" ]; then
+        printf '\033[1;36m%s\033[0m\n' "$1"
+    fi
+}
 find_python() {
     for candidate in python3 python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8 python; do
         exe=$(command -v "$candidate" 2>/dev/null) || continue
@@ -47,12 +52,17 @@ bootstrap() {
     printf 'Proposed on this machine: %s\nType INSTALL to continue or Enter to cancel: ' "$*"
     IFS= read -r reply || exit 2
     [ "$reply" = INSTALL ] || exit 0
+    setup_step '[#--] 1/3  Installing Python. Follow the installer prompts.'
     case "$method" in
         user) "$@" ;;
         mac)
             tmp=$(mktemp -d) || return 1
             trap 'rm -f "$tmp/python.pkg"; rmdir "$tmp"' EXIT
-            /usr/bin/curl -fsSL --proto '=https' --proto-redir '=https' -o "$tmp/python.pkg" \
+            curl_status=-sS
+            if [ -t 2 ] && [ -z "${NO_COLOR:-}${VBOX_PLAIN:-}${VBOX_NO_SPINNER:-}" ] && [ "${TERM:-}" != dumb ]; then
+                curl_status=--progress-bar
+            fi
+            /usr/bin/curl -fL "$curl_status" --proto '=https' --proto-redir '=https' -o "$tmp/python.pkg" \
                 https://www.python.org/ftp/python/3.13.17/python-3.13.17-macos11.pkg || return 1
             printf '%s  %s\n' 3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3 "$tmp/python.pkg" |
                 /usr/bin/shasum -a 256 -c - || return 1
@@ -65,11 +75,17 @@ bootstrap() {
     esac
 }
 while ! find_python; do
+    setup_step 'VirtualBox Operations  |  Python setup'
     printf '\nPython 3.8+ with TLS is required on this %s machine.\n' "$system"
     printf '1  Download and install Python\n2  Check again\n3  Show setup help\n0  Exit\nChoose: '
     IFS= read -r answer || exit 2
     case "$answer" in
-        1) bootstrap || echo 'Setup incomplete. Check permissions, internet connectivity and package sources.' ;;
+        1) if bootstrap; then
+               setup_step '[##-] 2/3  Checking Python and TLS'
+               if find_python; then setup_step '[###] 3/3  Python ready'; fi
+           else
+               echo 'Setup incomplete. Check permissions, internet connectivity and package sources.'
+           fi ;;
         2) continue ;;
         3) echo 'Use a maintained Python 3 from your OS repository or https://www.python.org/downloads/'
            echo 'If this machine has no supported package manager, ask its administrator to provision Python on PATH, then choose 2.' ;;

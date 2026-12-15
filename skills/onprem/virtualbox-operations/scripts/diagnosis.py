@@ -81,9 +81,10 @@ def inspect(role):
 
 
 def display(report):
+    from console_ui import say as print
     for key, value in report.items():
         if key != "Findings":
-            print(key, "=", ascii(value))
+            print(key, "=", ascii(value), kind="info" if key == "Role" else None)
     for issue in report["Findings"]:
         print("Review", ascii(issue))
 

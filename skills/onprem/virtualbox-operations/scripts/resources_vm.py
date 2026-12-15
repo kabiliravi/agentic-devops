@@ -20,6 +20,7 @@ import vm_backup
 import vm_sessions
 from lifecycle import require
 from vbox_repair import select
+from console_ui import say as print, ask as input, activity, section
 
 
 def choose(items):
@@ -73,6 +74,7 @@ def preflight(uid, cfg, account, data, plan):
     print("Resource preflight PASS. Backup and recovery access require operator confirmation.")
 
 
+@activity("Reading virtual disk size")
 def medium_sizes(identifier):
     """Read only the size fields, never print potentially sensitive medium properties."""
     try:
@@ -128,6 +130,10 @@ def settings(data):
                "Repair persistent mount", "Undo last CPU, RAM or network change"]
     print("Which resource do you want to change?")
     for index, label in enumerate(options, 1):
+        if index == 5:
+            section("Guest storage", "backup")
+        elif index == 9:
+            section("Recovery and exit", "info")
         print(index, label)
     print("0 Return to host menu without changes")
     choice = number("Choose operation", 0, len(options))
@@ -186,7 +192,8 @@ def guest(endpoint, op, volume, wait=False):
             op, volume["machine"], volume["fs"], volume["name"]]
     deadline = time.monotonic() + 180
     while True:
-        result = subprocess.run(args, input=script, text=True, timeout=90)
+        with activity("Connecting to guest over SSH"):
+            result = subprocess.run(args, input=script, text=True, timeout=90)
         if result.returncode == 0:
             return
         require(wait and result.returncode == 255 and time.monotonic() < deadline,
@@ -194,6 +201,7 @@ def guest(endpoint, op, volume, wait=False):
         time.sleep(4)
 
 
+@activity("Preparing ext4 disk and converting to VDI")
 def create(account, disk, vol):
     work = disk.with_suffix(".work")
     raw = str(work/"new.raw")
@@ -270,6 +278,7 @@ def attach(uid, ctrl, count, port, disk):
 
 
 def ask_backup():
+    section("Backup decision", "backup")
     print("A full offline backup includes the VM directory and local disks. It extends downtime.")
     print("NO skips a new archive. Use it only with a tested backup. A settings copy excludes disk data.")
     while True:
@@ -468,4 +477,5 @@ if __name__ == "__main__":
         else:
             main(selected=str(uuid.UUID(sys.argv[1])) if len(sys.argv) == 2 else None)
     except (ValueError, KeyError, OSError, EOFError, KeyboardInterrupt, subprocess.SubprocessError, ET.ParseError) as exc:
-        sys.exit(f"Stopped: {exc}. Check VM power and volume state before retrying.")
+        print(f"Stopped: {exc}. Check VM power and volume state before retrying.", file=sys.stderr, kind="error")
+        sys.exit(1)

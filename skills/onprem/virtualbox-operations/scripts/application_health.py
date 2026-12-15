@@ -9,6 +9,7 @@ import time
 from urllib.parse import urlsplit
 
 from backup_prompts import confirm, enable_editing
+from console_ui import say as print, ask as input, activity
 
 
 def profile(value):
@@ -75,7 +76,11 @@ def web(url, marker, webmin=False):
 def check(label, probe, *args):
     start = time.monotonic()
     try:
-        ok = probe(*args)
+        if probe is ssh:
+            ok = probe(*args)
+        else:
+            with activity("Checking service"):
+                ok = probe(*args)
         detail = "" if ok else "unexpected response or authentication failure"
     except FileNotFoundError:
         ok, detail = False, "missing client program"
@@ -87,7 +92,7 @@ def check(label, probe, *args):
         ok, detail = False, str(err) if str(err).startswith("HTTP status ") else "invalid input"
     except (OSError, http.client.HTTPException, subprocess.SubprocessError):
         ok, detail = False, "connection or client error"
-    print(label, "PASS" if ok else "FAIL", f"{time.monotonic()-start:.2f}s", detail)
+    print(label, "PASS" if ok else "FAIL", f"{time.monotonic()-start:.2f}s", detail, kind="ok" if ok else "error")
     return ok
 
 

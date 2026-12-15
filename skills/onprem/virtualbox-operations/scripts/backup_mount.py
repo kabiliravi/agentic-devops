@@ -10,6 +10,7 @@ from pathlib import Path
 
 import lifecycle as ctl
 from backup_prompts import confirm
+from console_ui import say as print, activity
 
 require = ctl.require
 TARGET = Path("/mnt/vm-backups")
@@ -83,6 +84,7 @@ def attach(source, number, writable):
     require(mode(number) == ("rw" if writable else "ro"), "Unexpected mount mode.")
 
 
+@activity("Inspecting backup storage")
 def inspect(cfg):
     total, used, free = shutil.disk_usage(TARGET)
     print(f"Filesystem GiB: {total/2**30:.1f} total, {used/2**30:.1f} used, {free/2**30:.1f} available")

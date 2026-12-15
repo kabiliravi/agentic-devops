@@ -1,6 +1,9 @@
 param([Parameter(Mandatory=$true)][ValidateSet('ssh','git','VBoxManage')][string]$Tool)
 $ErrorActionPreference = 'Stop'
+$ShowProgress = -not ([Console]::IsOutputRedirected -or $env:NO_COLOR -or $env:VBOX_PLAIN -or
+    $env:VBOX_NO_SPINNER -or $env:TERM -eq 'dumb')
 try {
+    if ($ShowProgress) { Write-Progress -Activity "Installing $Tool" -Status 'Waiting for Windows' -PercentComplete -1 }
     if ($Tool -eq 'ssh') {
         $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
         if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -21,4 +24,6 @@ try {
 } catch {
     Write-Warning $_.Exception.Message
     exit 1
+} finally {
+    if ($ShowProgress) { Write-Progress -Activity "Installing $Tool" -Completed }
 }

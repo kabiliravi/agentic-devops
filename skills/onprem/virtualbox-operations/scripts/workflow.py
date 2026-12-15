@@ -1,5 +1,6 @@
 """Role-aware VirtualBox terminal launcher. No state file can authorize a change."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import platform
@@ -17,6 +18,7 @@ import repository
 import setup_tools
 import portable_vm as vm
 from checkpoint import State
+from console_ui import say as print, ask as input, activity, section as heading
 
 HERE = Path(__file__).resolve().parent
 ROLES = {"host": "Physical host / VirtualBox owner", "guest": "Inside the guest VM",
@@ -64,7 +66,8 @@ def menu(role):
 
 def local(role):
     print("Read-only checks on", socket.gethostname(), "as", ROLES[role])
-    result = diagnosis.inspect(role)
+    with activity("Running read-only checks"):
+        result = diagnosis.inspect(role)
     diagnosis.display(result)
     return result
 
@@ -80,10 +83,11 @@ def remote(role, interactive=False):
     print("Read-only", role, "probe. Using existing SSH identity. No software installed.")
     if not setup_tools.locate("ssh") and not setup_tools.setup("ssh"):
         return False
-    result = subprocess.run(["ssh", "-T", *health.ssh_options(interactive),
-                             "--", target, runtime + " -B - " + role],
-                            input=(HERE / "diagnosis.py").read_bytes(), capture_output=True,
-                            timeout=130 if interactive else 70, env=dict(os.environ, SSH_ASKPASS_REQUIRE="never"))
+    with nullcontext() if interactive else activity("Running remote checks"):
+        result = subprocess.run(["ssh", "-T", *health.ssh_options(interactive),
+                                 "--", target, runtime + " -B - " + role],
+                                input=(HERE / "diagnosis.py").read_bytes(), capture_output=True,
+                                timeout=130 if interactive else 70, env=dict(os.environ, SSH_ASKPASS_REQUIRE="never"))
     vm.need(result.returncode == 0, "SSH or Python failed. Check the profile, key and Python from that role.")
     report = json.loads(result.stdout)
     vm.need(isinstance(report, dict) and report.get("Role") == role and
@@ -113,9 +117,10 @@ def client_flow(action, state, resume):
     return status or (2 if incomplete else 0)
 
 
+@activity("Running self-tests")
 def tests(full):
     suite = ["discover", "-s", str(HERE)] if full else [
-        "test_application_health", "test_workflow", "test_portable_vm", "test_setup_tools"]
+        "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_setup_tools"]
     result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", *suite],
                             cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     print(result.stderr if result.returncode else "\n".join(result.stderr.splitlines()[-3:]))
@@ -257,7 +262,12 @@ def run(role, initial=None, home_menu=False):
         if initial:
             action, initial = initial, None
         else:
+            heading(ROLES[role])
             for i, key in enumerate(actions, 1):
+                if key == "audit":
+                    heading("Debian maintenance", "cpu")
+                elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
+                    heading("Tests and tools", "info")
                 print(i, LABELS[key])
             if last and status != "complete":
                 print("R  Reopen", LABELS[last], "with fresh prompts")
@@ -341,6 +351,8 @@ if __name__ == "__main__":
     try:
         main()
     except (EOFError, KeyboardInterrupt):
-        sys.exit("Stopped. Reopen the same role to review progress. No action will automatically repeat.")
+        print("Stopped. Reopen the same role to review progress. No action will automatically repeat.", file=sys.stderr, kind="error")
+        sys.exit(1)
     except ERRORS as exc:
-        sys.exit("Stopped. " + ascii(str(exc)))
+        print("Stopped.", ascii(str(exc)), file=sys.stderr, kind="error")
+        sys.exit(1)

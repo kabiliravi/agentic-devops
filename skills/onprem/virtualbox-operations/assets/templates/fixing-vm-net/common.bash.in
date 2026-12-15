@@ -1,4 +1,5 @@
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")"
 vm=@@UUID@@
@@ -29,6 +30,6 @@ testnic(){
   grep -Fxiq 'macaddress2="@@TESTMAC@@"' <<<"$data" && grep -Fxq 'nic2="nat"' <<<"$data" || die 'Test adapter is missing or different.'
 }
 confirm(){
-  read -r -p "Type $1 to continue: " answer
+  read -r -p "$(vbox_prompt "Type $1 to continue: ")" answer
   [[ $answer == "$1" ]] || die 'Cancelled.'
 }

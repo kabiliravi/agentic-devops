@@ -14,6 +14,37 @@ Download the packaged skill and extract it locally, or use an existing checkout.
 
 Windows uses PowerShell and Python. The batch launcher finds PowerShell and opens the same menu. The earlier `start.cmd` forwards to it. There is no Bash dependency on Windows. Use an approved script policy. If PowerShell is blocked by policy, ask your administrator to approve the reviewed package. The launcher does not change execution policies.
 
+### Terminal display and progress
+
+Start with `./start.sh` on Unix or `.\start.ps1` on Windows. Supported interactive terminals use bold headings and menu keys. Icons appear on UTF-8 consoles. The words and numbers carry the same meaning when styling is off. Font weight and glyph appearance depend on the terminal. Italics are unnecessary.
+
+| Example | Meaning |
+| --- | --- |
+| 🖥 **VirtualBox Operations** | Cyan headings and numbered choices identify the current menu. |
+| ➜ **Choose step** | The launcher is waiting for input. Read the entire prompt before entering a confirmation. |
+| ⚠ **Review** | Yellow highlights a warning, unresolved condition or approval request. |
+| ❌ **Stopped** | Red flags a failure. Recheck the guest and any partial output before retrying. |
+| ✅ **Verified** | Green marks a reported check. Check application health separately after a restart. |
+| 💾 **Writing offline VM archive** | A spinner and elapsed seconds show an active operation with no reliable completion estimate. |
+
+The installer shows numbered stages and leaves interactive package manager prompts visible. Tools such as Git and package managers control their own output. Silent operations such as archive creation, comparison, restore, diagnostics and VM power transitions show a spinner after a short delay. SHA-256 file checks show the percentage of bytes read, with a bar when the terminal is wide enough. A complete read still needs a matching digest. Closing a terminal during an operation can interrupt it.
+
+Use one of these commands from the skill directory for a single run.
+
+```sh
+./start.sh
+VBOX_ASCII=1 ./start.sh
+VBOX_NO_SPINNER=1 ./start.sh
+VBOX_PLAIN=1 ./start.sh
+```
+
+- `VBOX_ASCII=1` replaces launcher icons and Unicode animation with ASCII equivalents or omits them. It preserves colors and original names.
+- `VBOX_NO_SPINNER=1` disables animated progress and leaves static stage labels.
+- `VBOX_PLAIN=1`, a nonempty `NO_COLOR` or `TERM=dumb` disables launcher styling and motion. If your shell exports `NO_COLOR`, use `NO_COLOR= ./start.sh` to try styling for one run.
+- In PowerShell set the matching variable, for example `$env:VBOX_PLAIN = '1'`, then run `.\start.ps1`. Use `Remove-Item Env:VBOX_PLAIN` to clear that setting.
+
+Redirected output and saved diagnostic reports omit launcher styling. Remote JSON, archive data and checksum manifests stay machine-readable. Password prompts, confirmation phrases and operation approvals are unchanged. The console tests use simulated streams and a Linux pseudo-terminal. Windows console and installer behavior still need a native check.
+
 ### First run and missing tools
 
 The [Unix bootstrap](start.sh) and [PowerShell bootstrap](start.ps1) check for Python 3.8 or later with TLS support before invoking Python. If that fails, choose **1** for guided installation, **2** to check again, **3** for help or **0** to exit. Review the source and proposed installation, then type `INSTALL` only on the intended machine. Setup checks the interpreter again.

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from backup_prompts import choose, confirm
 from setup_tools import locate, setup
+from console_ui import say as print, ask as input
 
 HTTPS = "https://github.com/kabiliravi/agentic-devops.git"
 SSH = "git@github.com:kabiliravi/agentic-devops.git"

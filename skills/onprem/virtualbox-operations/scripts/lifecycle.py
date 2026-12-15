@@ -7,6 +7,11 @@ import sys
 import time
 import uuid
 from pathlib import Path
+# The installed systemd copy runs standalone without the interactive UI.
+if __name__ == "__main__":
+    from contextlib import nullcontext as activity
+else:
+    from console_ui import say as print, ask as input, activity
 
 VBOX = "/usr/bin/VBoxManage"
 CTL = "/usr/bin/systemctl"
@@ -34,7 +39,8 @@ def owner_command(account, *argv):
 def command(*args, timeout=30):
     if args[0] == VBOX and owner is not None and owner.pw_uid != os.geteuid():
         args = owner_command(owner, *args)
-    proc = subprocess.run(args, text=True, capture_output=True, timeout=timeout, cwd="/")
+    with activity("Waiting for host command"):
+        proc = subprocess.run(args, text=True, capture_output=True, timeout=timeout, cwd="/")
     require(proc.returncode == 0, proc.stderr.strip() or proc.stdout.strip() or "Command failed")
     return proc.stdout.strip()
 
@@ -97,24 +103,25 @@ def operate(uid, action, cfg, *, recovery=False):
     else:
         command(VBOX, "controlvm", uid, "acpipowerbutton")
     deadline = time.monotonic() + (180 if action == "stop" else 60)
-    while time.monotonic() < deadline:
-        time.sleep(2)
-        try:
-            raw = command(VBOX, "showvminfo", uid, "--machinereadable")
-        except ValueError as error:
-            # The console can disappear while ACPI shutdown releases its session.
-            if action == "stop" and "VBOX_E_INVALID_OBJECT_STATE" in str(error):
-                continue
-            raise
-        if action=="start" and 'VMState="aborted"' in raw.splitlines():
-            raise ValueError("Startup returned to aborted. Inspect the newest VBox.log before retrying.")
-        if 'VMState="'+want+'"' in raw.splitlines():
+    with activity("Waiting for guest power state"):
+        while time.monotonic() < deadline:
+            time.sleep(2)
             try:
-                if check_state(uid, cfg)["VMState"] == want:
-                    print("Verified", uid, want)
-                    return
-            except ValueError:
-                continue
+                raw = command(VBOX, "showvminfo", uid, "--machinereadable")
+            except ValueError as error:
+                # The console can disappear while ACPI shutdown releases its session.
+                if action == "stop" and "VBOX_E_INVALID_OBJECT_STATE" in str(error):
+                    continue
+                raise
+            if action=="start" and 'VMState="aborted"' in raw.splitlines():
+                raise ValueError("Startup returned to aborted. Inspect the newest VBox.log before retrying.")
+            if 'VMState="'+want+'"' in raw.splitlines():
+                try:
+                    if check_state(uid, cfg)["VMState"] == want:
+                        print("Verified", uid, want)
+                        return
+                except ValueError:
+                    continue
     raise ValueError("State not confirmed in time. Check the console. No forced power-off requested.")
 
 

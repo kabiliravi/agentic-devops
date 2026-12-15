@@ -3,6 +3,16 @@ $ErrorActionPreference = 'Stop'
 $LaunchArguments = $args
 $BaseDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 
+$StyledConsole = -not ([Console]::IsOutputRedirected -or $env:NO_COLOR -or $env:VBOX_PLAIN -or $env:TERM -eq 'dumb')
+function Show-SetupProgress([string]$Phase, [int]$Stage) {
+    if ($StyledConsole) {
+        Write-Host "[$Stage/3] $Phase" -ForegroundColor Cyan
+        if (-not $env:VBOX_NO_SPINNER) {
+            Write-Progress -Activity 'Python setup' -Status $Phase -PercentComplete -1
+        }
+    }
+}
+
 function Find-WorkflowPython {
     $candidates = @()
     foreach ($name in @('py.exe','python.exe','python3.exe')) {
@@ -46,22 +56,27 @@ function Install-WorkflowPython {
     $file = Join-Path ([IO.Path]::GetTempPath()) ("agentic-" + [guid]::NewGuid().ToString() + ".exe")
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Show-SetupProgress 'Downloading the Python installer' 1
         $client = New-Object Net.WebClient
         try { $client.DownloadFile($source, $file) } finally { $client.Dispose() }
+        Show-SetupProgress 'Checking SHA-256 and publisher' 2
         $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $file
         $sig = Get-AuthenticodeSignature -FilePath $file
         if ($hash.Hash -ne $expected -or $sig.Status -ne 'Valid' -or
             $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
             throw 'Installer validation failed. No installer executed.'
         }
+        Show-SetupProgress 'Installing Python for this account' 3
         $process = Start-Process -FilePath $file -ArgumentList '/quiet InstallAllUsers=0 PrependPath=1 Include_test=0 Include_launcher=0' -PassThru -Wait
         if ($process.ExitCode -ne 0) { throw "Installer returned $($process.ExitCode). Review Windows installation logs." }
     } finally {
+        if ($StyledConsole -and -not $env:VBOX_NO_SPINNER) { Write-Progress -Activity 'Python setup' -Completed }
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
 }
 
 while (-not ($pythonExe = Find-WorkflowPython)) {
+    if ($StyledConsole) { Write-Host 'VirtualBox Operations  |  Python setup' -ForegroundColor Cyan }
     Write-Host 'Python 3.8+ with TLS is required.'
     Write-Host '1  Download and install Python'
     Write-Host '2  Check again'

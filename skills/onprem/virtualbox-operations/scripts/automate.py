@@ -11,6 +11,7 @@ from pathlib import Path
 
 import lifecycle as ctl
 import vbox_repair as v
+from console_ui import say as print, ask as input, ReportStream
 
 require = ctl.require
 
@@ -267,14 +268,7 @@ def main():
     folder=v.base/uid
     folder.mkdir(parents=True,exist_ok=True)
     report=folder/("auto-"+str(time.time_ns())+".log")
-    class Tee:
-        def write(self,s):
-            sys.__stdout__.write(s)
-            with report.open("a") as stream:
-                stream.write(s)
-        def flush(self):
-            sys.__stdout__.flush()
-    sys.stdout=Tee()
+    sys.stdout = ReportStream(sys.stdout, report)
     print("Report",report)
     if uid in root:
         require(root[uid]==cfg,"Same UUID but different root configuration. Resolve before continuing.")

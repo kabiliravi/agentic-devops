@@ -6,6 +6,7 @@ import socket
 import stat
 import tempfile
 from pathlib import Path
+from console_ui import say as print
 
 
 def checksum(value):

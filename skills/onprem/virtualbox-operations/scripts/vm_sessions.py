@@ -11,6 +11,7 @@ import automate as host
 import lifecycle as ctl
 from vbox_repair import xmlinfo
 from lifecycle import require
+from console_ui import say as print, ask as input, activity
 
 
 class EvidenceError(ValueError):
@@ -32,6 +33,7 @@ def as_account(account):
         ctl.owner = previous
 
 
+@activity("Checking VirtualBox registrations")
 def inventory(account, uid, cfg):
     with as_account(account):
         def listed(kind):
@@ -59,6 +61,7 @@ def inventory(account, uid, cfg):
         return state
 
 
+@activity("Checking VM processes")
 def processes(uid, name, proc=Path("/proc")):
     matches = []
     for task in proc.glob("[0-9]*"):

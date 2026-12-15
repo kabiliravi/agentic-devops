@@ -17,6 +17,7 @@ from pathlib import Path
 
 from backup_prompts import choose, confirm
 from diagnosis import vbox as binary
+from console_ui import say as print, ask as input, activity, hash_blocks
 
 FAMILIES = {
     "Debian and derivatives": ["Debian", "Ubuntu", "Linux Mint", "Kali", "Pop!_OS", "MX Linux", "Raspberry Pi OS"],
@@ -34,6 +35,7 @@ def need(ok, reason):
         raise ValueError(reason)
 
 
+@activity("Waiting for VirtualBox")
 def run(*args, secret=None, timeout=90):
     tool = binary()
     need(tool, "VBoxManage unavailable. Check the host platform and installed CLI.")
@@ -83,11 +85,12 @@ def power(uid, start):
         run("startvm", uid, "--type", "headless", timeout=180)
     else:
         run("controlvm", uid, "acpipowerbutton")
-    for _ in range(90):
-        if info(uid)["VMState"] == target:
-            print("Verified", target)
-            return
-        time.sleep(2)
+    with activity("Waiting for guest power state"):
+        for _ in range(90):
+            if info(uid)["VMState"] == target:
+                print("Verified", target)
+                return
+            time.sleep(2)
     raise ValueError("Timed out. Recheck state before another operation.")
 
 
@@ -124,7 +127,7 @@ def profile(arm):
 def hashed(path):
     result = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(4*1024*1024), b""):
+        for chunk in hash_blocks(stream):
             result.update(chunk)
     return result.hexdigest()
 
@@ -261,6 +264,7 @@ def archive_path():
     return path
 
 
+@activity("Comparing ZIP with source files")
 def compare(archive, folder, uid):
     need(folder not in archive.resolve().parents, "Move backup outside the VM directory.")
     files = payload(folder, uid)
@@ -291,7 +295,7 @@ def backup(uid, data):
     target = dest / ("VirtualBox-" + uid + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     target.mkdir(mode=0o700)
     partial = target / "vm.zip.partial"
-    with zipfile.ZipFile(partial, "x", allowZip64=True) as z:
+    with activity("Writing ZIP backup"), zipfile.ZipFile(partial, "x", allowZip64=True) as z:
         for name, item in files.items():
             z.write(item, name)
     compare(partial, folder, uid)
@@ -327,11 +331,12 @@ def rehearse():
         base.mkdir(mode=0o700, exist_ok=True)
         need(trusted(base) and base.resolve() == base, "Unsafe rehearsal directory.")
         stage = Path(tempfile.mkdtemp(dir=str(base), suffix=".partial"))
-        for item in items:
-            dest = stage / item.filename
-            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with z.open(item) as src, dest.open("xb") as out:
-                shutil.copyfileobj(src, out, length=1024**2)
+        with activity("Extracting ZIP rehearsal copy"):
+            for item in items:
+                dest = stage / item.filename
+                dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                with z.open(item) as src, dest.open("xb") as out:
+                    shutil.copyfileobj(src, out, length=1024**2)
         configs = list(stage.glob("*.vbox"))
         need(len(configs) == 1, "Configuration missing.")
         vm = ET.parse(configs[0]).find("{*}Machine")

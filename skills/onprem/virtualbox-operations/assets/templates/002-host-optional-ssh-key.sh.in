@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -eu
+source "$(dirname -- "${BASH_SOURCE[0]}")/console.bash"
 # Skip this entire file if SSH already works or you prefer password login.
 target=@@TARGET@@
 [[ $target == "@@TARGET@@" ]] || exit 2
@@ -12,7 +13,7 @@ fi
 [[ -s $key && -s $key.pub ]] || { echo 'Incomplete key pair. Existing files left unchanged.'; exit 1; }
 echo 'Verify the SSH host fingerprint against the VM console before accepting.'
 ssh "$target" 'test "$(hostname -s)" = "@@HOST@@" && test "$(cat /sys/class/net/@@NIC@@/address)" = "@@COLON@@"'
-read -r -p "Type ENROLL to append the selected public key on $target: " approval
+read -r -p "$(vbox_prompt "Type ENROLL to append the selected public key on $target: ")" approval
 [[ $approval == ENROLL ]] || exit 1
 ssh-copy-id -i "$key.pub" "$target"
 ssh -i "$key" "$target" 'hostname; uptime; free -h'

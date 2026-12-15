@@ -19,6 +19,10 @@ For the Debian extensions, use the VM owner's terminal on the physical host with
 
 For missing tools follow [the guided setup](README.md#first-run-and-missing-tools). The launcher checks Python before starting, rechecks approved installations and offers vendor-specific steps when a supported package is unavailable. No Windows action requires Bash.
 
+## Terminal presentation
+
+Start with the normal launcher. Use the [display settings](README.md#terminal-display-and-progress) for ASCII, reduced motion or plain output. Keep approval phrases exact and separate from progress. Read status words even when icons are present. Report a spinner as activity only. A SHA-256 percentage measures bytes read. Wait for verification before describing a backup as successful. Keep reports, machine output and credential prompts free of decorations. Use `VBOX_PLAIN=1 ./start.sh` when collecting a plain transcript. Check for sensitive values before sharing it.
+
 ## Inputs to gather
 
 - Confirm the local hypervisor hostname and VM UUID interactively. Verify the operating account with `id -un` and compare `VBoxManage list vms` with `VBoxManage list runningvms`.

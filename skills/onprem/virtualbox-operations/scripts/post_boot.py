@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import lifecycle as ctl
+from console_ui import say as print
 
 
 def processes(proc=Path("/proc")):

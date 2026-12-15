@@ -20,6 +20,7 @@ import backup_prompts as prompts
 import lifecycle as ctl
 import permissions
 from kvm_fix import package_check
+from console_ui import say as print, ask as input, activity, hash_blocks
 
 require = ctl.require
 GIB = 1024 ** 3
@@ -90,6 +91,7 @@ def inventory(source=None, needed=0, owner=None):
     return choices
 
 
+@activity("Checking disk layout and capacity")
 def layout(cfg, uid, data, account):
     disks = permissions.local_disks(cfg, uid, data)
     machine = ET.parse(cfg).find("{*}Machine")
@@ -136,7 +138,7 @@ def private(path):
 def digest(path):
     value = hashlib.sha256()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+        for block in hash_blocks(stream):
             value.update(block)
     return value.hexdigest()
 
@@ -180,12 +182,12 @@ def write_archive(parent, cfg, uid, account, offline):
     path = work / "vm.tar"
     print("Writing", path.resolve(), flush=True)
     tar = ctl.owner_command(account, "/usr/bin/tar", "-C", str(cfg.parent))
-    with path.open("xb") as out:
+    with activity("Writing offline VM archive"), path.open("xb") as out:
         subprocess.run((*tar, "--create", "--sparse", "--one-file-system", "-f", "-", "."),
                        stdout=out, check=True)
         os.fsync(out.fileno())
     print("Comparing archive against the powered-off source", flush=True)
-    with path.open("rb") as stream:
+    with activity("Comparing archive with offline VM"), path.open("rb") as stream:
         subprocess.run((*tar, "--compare", "-f", "-"), stdin=stream, check=True)
     offline()
     checksum = digest(path)
@@ -320,9 +322,10 @@ def main():
     prompts.enable_editing()
     if args.action == "guide":
         if prompts.confirm("Type TEST to run the local test suite first, Enter to skip: ", "TEST"):
-            result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", "discover",
-                                     "-s", str(Path(__file__).parent)], stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.PIPE, text=True)
+            with activity("Running backup self-tests"):
+                result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", "discover",
+                                         "-s", str(Path(__file__).parent)], stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.PIPE, text=True)
             print(result.stderr if result.returncode else "\n".join(result.stderr.splitlines()[-3:]))
             result.check_returncode()
         backup(False, guided=True)
@@ -340,4 +343,5 @@ if __name__ == "__main__":
         main()
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, ET.ParseError,
             EOFError, KeyboardInterrupt) as exc:
-        sys.exit(f"Stopped: {exc}. Check guest state. Partial folders are not backups.")
+        print(f"Stopped: {exc}. Check guest state. Partial folders are not backups.", file=sys.stderr, kind="error")
+        sys.exit(1)

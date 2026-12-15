@@ -17,6 +17,7 @@ import backup_mount as mounts
 import backup_prompts as prompts
 import lifecycle as ctl
 from vm_backup import digest, inventory, private
+from console_ui import say as print, ask as input, activity
 
 require = ctl.require
 BASE = Path("/var/backups")
@@ -68,6 +69,7 @@ def verify(folder):
     return checksum
 
 
+@activity("Scanning archive entries")
 def scan(archive):
     paths = set()
     total = 0
@@ -114,21 +116,22 @@ def extract(folder, expected):
         root = private(BASE / "VirtualBox-Rehearsals")
         stage = Path(tempfile.mkdtemp(prefix=folder.name + "-", suffix=".partial", dir=root))
         print("Private staging directory", stage, flush=True)
-        for name, member in members:
-            path = stage / name
-            if member.isdir():
-                path.mkdir(mode=0o700, parents=True, exist_ok=True)
-                continue
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            checksum = hashlib.sha256()
-            with archive.extractfile(member) as source, path.open("xb") as out:
-                for block in iter(lambda: source.read(4*1024*1024), b""):
-                    checksum.update(block)
-                    out.write(block)
-                require(out.tell() == member.size, "Truncated archive member.")
-                out.flush()
-                os.fsync(out.fileno())
-            require(digest(path) == checksum.hexdigest(), "Restored file mismatch.")
+        with activity("Extracting and verifying restored files"):
+            for name, member in members:
+                path = stage / name
+                if member.isdir():
+                    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    continue
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                checksum = hashlib.sha256()
+                with archive.extractfile(member) as source, path.open("xb") as out:
+                    for block in iter(lambda: source.read(4*1024*1024), b""):
+                        checksum.update(block)
+                        out.write(block)
+                    require(out.tell() == member.size, "Truncated archive member.")
+                    out.flush()
+                    os.fsync(out.fileno())
+                require(digest(path) == checksum.hexdigest(), "Restored file mismatch.")
     final = stage.with_suffix("")
     require(not os.path.lexists(final), "Restore path exists.")
     stage.rename(final)
@@ -304,4 +307,5 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError, ValueError, OSError) as exc:
-        sys.exit(f"Stopped. Check mount and staging directories. {exc}")
+        print(f"Stopped. Check mount and staging directories. {exc}", file=sys.stderr, kind="error")
+        sys.exit(1)

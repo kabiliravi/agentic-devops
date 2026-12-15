@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from lifecycle import require
+from console_ui import say as print, ask as input
 
 
 def local_disks(cfg, uid, data):

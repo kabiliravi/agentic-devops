@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/console.bash"
 cd "$(dirname "$0")"
 target=@@TARGET@@
 [[ $target == "@@TARGET@@" ]] || exit 2
-read -r -p 'Optional second address for HTTPS or Enter to skip: ' lan
+read -r -p "$(vbox_prompt 'Optional second address for HTTPS or Enter to skip: ')" lan
 [[ -z $lan || $lan =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || exit 2
 umask 077
 out=results/paired-$(date +%Y%m%d-%H%M%S)

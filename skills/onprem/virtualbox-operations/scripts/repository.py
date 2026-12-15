@@ -107,8 +107,12 @@ def panel():
         return
     root = discover()
     while True:
-        print("\nRepository menu\n1 Clone to your home directory\n2 Check status and whitespace")
-        print("3 Update clean checkout (fast-forward only)\n4 Review, commit and optionally publish\n0 Back")
+        print("\nRepository menu")
+        print("1 Clone to your home directory", icon="📥")
+        print("2 Check status and whitespace", icon="🔍")
+        print("3 Update clean checkout (fast-forward only)", icon="🔄")
+        print("4 Review, commit and optionally publish", icon="📤")
+        print("0 Back", icon="🔙")
         choice = input("Repository action: ").strip()
         if choice in ("", "0"):
             return

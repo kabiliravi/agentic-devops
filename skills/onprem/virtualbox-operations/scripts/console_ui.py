@@ -46,17 +46,24 @@ def paint(text, kind):
     return "\033[" + COLORS[kind] + "m" + text + "\033[0m"
 
 
-def styled(text, stream, kind=None):
+def styled(text, stream, kind=None, icon=None):
     if not text or not terminal(stream):
         return text
     body = text.lstrip("\n")
     leading = text[:len(text)-len(body)]
+    if icon is not None:
+        key, label = body.split(None, 1)
+        symbol = icon + "  " if unicode_ok(stream) else ""
+        title = paint(label, kind) if kind else label
+        return leading + paint(key.rjust(2), kind or "key") + "  " + symbol + title
     if not kind and "\n" in body:
         return leading + "\n".join(styled(line, stream) for line in body.split("\n"))
     if not kind:
         menu = re.match(r"^(\d{1,2}|[A-Za-z])(\.? +)(.+)$", body)
         if menu and (menu[1].isdigit() or menu[1] in "RGBT" or len(menu[2]) > 1):
-            return leading + paint(menu[1].rjust(2), "key") + "  " + menu[3]
+            symbol = {"0": "🚪", "T": "🧰", "G": "🌿", "B": "🔙", "R": "🔄"}.get(menu[1], "🔹")
+            prefix = symbol + "  " if unicode_ok(stream) else ""
+            return leading + paint(menu[1].rjust(2), "key") + "  " + prefix + menu[3]
         if re.search(r"^(Step stopped|Setup stopped|STOP\b|Stopped\b|FAIL\b|ERROR\b|Failed\b|Installer did not)", body, re.I):
             kind = "error"
         elif re.search(r"^(WARNING|Review|REVIEW REQUIRED|Conflict|Missing|Incomplete|Cancelled|Unrecognized|Step review|Recheck|Confirm|Requires|A failed|Still unavailable)\b|\bunverified\b", body, re.I):
@@ -112,7 +119,7 @@ class ReportStream:
         self.output.flush()
 
 
-def say(*args, sep=" ", end="\n", file=None, flush=False, kind=None):
+def say(*args, sep=" ", end="\n", file=None, flush=False, kind=None, icon=None):
     stream = sys.stdout if file is None else file
     text = (" " if sep is None else sep).join(map(str, args))
     end = "\n" if end is None else end
@@ -121,7 +128,7 @@ def say(*args, sep=" ", end="\n", file=None, flush=False, kind=None):
         if isinstance(stream, ReportStream):
             stream.record(text + end)
             stream = stream.output
-        builtins.print(styled(text, stream, kind), end=end, file=stream, flush=flush)
+        builtins.print(styled(text, stream, kind, icon), end=end, file=stream, flush=flush)
 
 
 def ask(prompt=""):

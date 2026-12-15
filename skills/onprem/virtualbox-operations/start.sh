@@ -77,7 +77,19 @@ bootstrap() {
 while ! find_python; do
     setup_step 'VirtualBox Operations  |  Python setup'
     printf '\nPython 3.8+ with TLS is required on this %s machine.\n' "$system"
-    printf '1  Download and install Python\n2  Check again\n3  Show setup help\n0  Exit\nChoose: '
+    if [ -t 1 ] && [ "${TERM:-}" != dumb ] && [ -z "${VBOX_ASCII:-}${NO_COLOR:-}${VBOX_PLAIN:-}" ]; then
+        case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+            *UTF-8*|*utf8*|*utf-8*|*UTF8*) icons=yes ;;
+            *) icons=no ;;
+        esac
+    else
+        icons=no
+    fi
+    if [ "$icons" = yes ]; then
+        printf '1  📥  Download and install Python\n2  🔄  Check again\n3  📖  Show setup help\n0  🚪  Exit\nChoose: '
+    else
+        printf '1  Download and install Python\n2  Check again\n3  Show setup help\n0  Exit\nChoose: '
+    fi
     IFS= read -r answer || exit 2
     case "$answer" in
         1) if bootstrap; then

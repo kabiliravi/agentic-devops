@@ -140,9 +140,15 @@ def workflow(uid,cfg,account,folder):
     unit=service_check(uid,account)
     if data["VMState"]=="aborted":
         return recover(uid,cfg,account,folder,data)
-    print("Enter = audit only | t = verify CPU and start | n = VirtIO trial | r = undo trial")
-    print("s = ACPI shutdown | v = verify running guest and finish | d = disable future boot")
-    print("p = audit and secure VDI permissions | u = undo permission change")
+    print("Enter Audit only", icon="🔍")
+    print("t Verify CPU and start", icon="🟢")
+    print("n VirtIO trial", icon="🌐")
+    print("r Undo trial", icon="↩️")
+    print("s ACPI shutdown", icon="🛑")
+    print("v Verify running guest and finish", icon="✅")
+    print("d Disable future boot", icon="🚫")
+    print("p Audit and secure VDI permissions", icon="🔐")
+    print("u Undo permission change", icon="🔙")
     choice=input("Action: ").strip().lower()
     if choice in ("p","u"):
         from permissions import permissions

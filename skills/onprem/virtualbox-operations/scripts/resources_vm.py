@@ -131,13 +131,14 @@ def settings(data):
                "Add data disk", "Unmount and detach data disk", "Reattach and mount data disk",
                "Repair persistent mount", "Undo last CPU, RAM or network change"]
     print("Which resource do you want to change?")
+    icons = "🔧 🧠 🌐 🔗 ➕ 📤 📥 🛠️ ↩️".split()
     for index, label in enumerate(options, 1):
         if index == 5:
             section("Guest storage", "backup")
         elif index == 9:
             section("Recovery and exit", "info")
-        print(index, label)
-    print("0 Return to host menu without changes")
+        print(index, label, icon=icons[index - 1])
+    print("0 Return to host menu without changes", icon="🔙")
     choice = number("Choose operation", 0, len(options))
     if not choice:
         return None

@@ -106,7 +106,13 @@ change(){
 }
 maintenance(){
   echo 'Select ONE action. Prefer diagnostics while both SSH and localhost are slow.'
-  printf '%s\n' '1  Add secondary NAT adapter (off)' '2  Activate temporary NAT connection (running)' '3  Compare NAT and bridge (running)' '4  Remove test NAT adapter (off)' 'For VirtIO use n or r in the main launcher.' 'Enter returns to main menu. q quits.'
+  vbox_menu_option 1 ➕ 'Add secondary NAT adapter (off)'
+  vbox_menu_option 2 🟢 'Activate temporary NAT connection (running)'
+  vbox_menu_option 3 📊 'Compare NAT and bridge (running)'
+  vbox_menu_option 4 ➖ 'Remove test NAT adapter (off)'
+  echo 'For VirtIO use n or r in the main launcher.'
+  vbox_menu_option Enter 🔙 'Return to main menu'
+  vbox_menu_option q 🚪 'Quit'
   read -r -p "$(vbox_prompt 'Action number? ')" choice || exit 0
   if [[ $choice == [1-4] && -z '@@NAT@@' ]]; then echo 'Select the NAT workflow at startup first.'; return; fi
   if [[ $choice == [5-7] ]]; then echo "Use the main launcher n, 1 or r for a tracked VirtIO trial."; return; fi
@@ -125,8 +131,11 @@ maintenance(){
 title 'Debian host | @@HOST@@ guest @@IP@@'
 echo 'Use the VM owner terminal on the physical host. Type passwords only at SSH or sudo prompts. Each check may prompt separately.'
 while true; do
-  printf '\n%s\n' '1  Guided diagnostics (recommended first, VM running)'
-  printf '%s\n' '2  Additional read-only checks' '3  Optional NAT maintenance (workflow 5 only)' 'q  Quit'
+  echo
+  vbox_menu_option 1 🔍 'Guided diagnostics (recommended first, VM running)'
+  vbox_menu_option 2 📋 'Additional read-only checks'
+  vbox_menu_option 3 🌐 'Optional NAT maintenance (workflow 5 only)'
+  vbox_menu_option q 🚪 'Quit'
   read -r -p "$(vbox_prompt 'Choose 1, 2, 3 or q. Enter quits. ')" choice || exit 0
   case "$choice" in
     1) diagnose ;;

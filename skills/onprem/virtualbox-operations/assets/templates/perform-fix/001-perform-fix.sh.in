@@ -10,14 +10,12 @@ target=@@TARGET@@
 echo "Physical host  |  Target $target  |  Guest @@HOST@@"
 echo 'Keep Webmin tabs closed. Use SSH directly, never the Webmin terminal.'
 echo 'Each selection runs once. Press Enter to leave without making changes.'
-cat <<'MENU'
-1  Measure CPU and local SSH without stopping anything.
-2  Test and restart Webmin during a maintenance window only.
-3  Lower Webmin CPU priority during contention. Optional persistent change.
-4  Undo only the CPU priority change made by option 3.
-5  Recovery. Start Webmin if it is down and check its status.
-6  Review the last Webmin stop and recovery, then measure current performance.
-MENU
+vbox_menu_option 1 📊 'Measure CPU and local SSH without stopping anything.'
+vbox_menu_option 2 🔄 'Test and restart Webmin during a maintenance window only.'
+vbox_menu_option 3 📉 'Lower Webmin CPU priority during contention. Optional persistent change.'
+vbox_menu_option 4 ↩ 'Undo only the CPU priority change made by option 3.'
+vbox_menu_option 5 🟢 'Recovery. Start Webmin if it is down and check its status.'
+vbox_menu_option 6 📋 'Review the last Webmin stop and recovery, then measure current performance.'
 read -r -p "$(vbox_prompt 'Choose 1 through 6, or Enter to quit: ')" action
 case "$action" in
   1) phrase=CHECK; echo 'Read-only sample. Guest sudo is used to inspect the Webmin service.' ;;

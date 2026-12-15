@@ -46,6 +46,14 @@ COMMON = {"diagnose": "Python, platform and role diagnostics", "test": "Run port
 LABELS = dict(COMMON, **HOST, **CLIENT, **{k: v[0] for k, v in DEBIAN.items()})
 LABELS["local"] = "Check local guest service endpoints and database profiles"
 LABELS["suite"] = "Run complete Debian test suite with disposable files"
+ACTION_ICONS = {
+    "diagnose": "🔍", "inspect": "📋", "create": "🆕", "start": "🟢", "stop": "🛑",
+    "backup": "💾", "restore": "📦", "retire": "🗑️", "audit": "🔎", "legacy": "🧰",
+    "performance": "📊", "cold": "💽", "recovery": "♻️", "kvm": "🔩", "shutdown": "🔌",
+    "resources": "🔧", "sessions": "🔐", "power": "⚡", "suite": "🧪", "test": "✅",
+    "full": "🌐", "health": "🩺", "availability": "📡", "local": "💻",
+}
+ROLE_ICONS = {"host": "🖥️", "guest": "💻", "client": "🌐"}
 ERRORS = (ValueError, OSError, KeyError, ET.ParseError, subprocess.SubprocessError, zipfile.BadZipFile)
 
 
@@ -276,7 +284,7 @@ def run(role, initial=None, home_menu=False):
                     heading("Debian maintenance", "cpu")
                 elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
                     heading("Tests and tools", "info")
-                print(i, LABELS[key])
+                print(i, LABELS[key], icon=ACTION_ICONS[key])
             if last and status != "complete":
                 print("R  Reopen", LABELS[last], "with fresh prompts")
             print("T  Check software and install missing tools")
@@ -341,8 +349,8 @@ def main():
     else:
         while True:
             print("\nVirtualBox Operations")
-            for number, name in enumerate(ROLES.values(), 1):
-                print(number, name)
+            for number, role in enumerate(ROLES, 1):
+                print(number, ROLES[role], icon=ROLE_ICONS[role])
             print("T Check software and install missing tools on this machine")
             print("G Git clone, status, update or publish")
             print("0 Exit")

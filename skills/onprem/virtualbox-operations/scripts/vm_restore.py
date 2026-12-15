@@ -287,8 +287,9 @@ def main():
         return
     session = Rehearsal()
     while True:
+        icons = "🔎 📥 📋 📅 🔐 👀 📦 ✅ 🧪 📤".split()
         for index, label in enumerate(MENU, 1):
-            print(index, label)
+            print(index, label, icon=icons[index - 1])
         print("0 Exit")
         choice = input("Recovery option: ").strip()
         if choice == "0":

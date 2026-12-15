@@ -27,6 +27,8 @@ Start with `./start.sh` on Unix or `.\start.ps1` on Windows. Supported interacti
 | ✅ **Verified** | Green marks a reported check. Check application health separately after a restart. |
 | 💾 **Writing offline VM archive** | A spinner and elapsed seconds show an active operation with no reliable completion estimate. |
 
+Menu rows show a key, an emoji and a label. For example, **17 🔐** opens session recovery and **18 ⚡** opens guarded power actions on Debian. **🔹** marks selectable items such as VM names or partitions. Select by typing the displayed number or letter. **🔙** returns to the previous menu and **🚪** exits.
+
 The installer shows numbered stages and leaves interactive package manager prompts visible. Tools such as Git and package managers control their own output. Silent operations such as archive creation, comparison, restore, diagnostics and VM power transitions show a spinner after a short delay. SHA-256 file checks show the percentage of bytes read, with a bar when the terminal is wide enough. A complete read still needs a matching digest. Closing a terminal during an operation can interrupt it.
 
 Use one of these commands from the skill directory for a single run.
@@ -394,13 +396,14 @@ In the skill directory on the physical Debian host, run `./start.sh` in a normal
 
 | Choice | Operation | Result |
 | --- | --- | --- |
-| 1 | Graceful stop | Verify poweroff and disk release. Leave the VM off. |
-| 2 | Graceful restart | Stop, verify, recheck host readiness and boot under the settings owner. |
-| 3 | Graceful stop, CPU change and start | Ask for the new total and backup choice, shut down, apply the approved offline change, then boot and verify. |
-| 4 | Start | Only for a confirmed powered-off VM with released disks. |
-| 5 | Emergency VirtualBox hard power-off | Only available to a verified running owner session. |
-| 6 | Emergency SIGTERM | Send one termination request to the verified headless process. Guest shutdown is not guaranteed. |
-| 7 | Last resort SIGKILL | Abruptly stop only the verified process. No guest cleanup is possible. |
+| 1 | 🛑 Graceful stop | Verify poweroff and disk release. Leave the VM off. |
+| 2 | 🔄 Graceful restart | Stop, verify, recheck host readiness and boot under the settings owner. |
+| 3 | 🔧 Graceful stop, CPU change and start | Ask for the new total and backup choice, shut down, apply the approved offline change, then boot and verify. |
+| 4 | 🟢 Start | Only for a confirmed powered-off VM with released disks. |
+| 5 | 🚨 Emergency VirtualBox hard power-off | Only available to a verified running owner session. |
+| 6 | ⚠️ Emergency SIGTERM | Send one termination request to the verified headless process. Guest shutdown is not guaranteed. |
+| 7 | ❌ Last resort SIGKILL | Abruptly stop only the verified process. No guest cleanup is possible. |
+| 0 | 🔙 Cancel | Return to the menu without a power action. |
 
 ### When VirtualBox reports poweroff but a process holds the disk
 

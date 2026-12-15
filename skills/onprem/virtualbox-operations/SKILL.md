@@ -21,7 +21,7 @@ For missing tools follow [the guided setup](README.md#first-run-and-missing-tool
 
 ## Terminal presentation
 
-Start with the normal launcher. Use the [display settings](README.md#terminal-display-and-progress) for ASCII, reduced motion or plain output. Keep approval phrases exact and separate from progress. Read status words even when icons are present. Report a spinner as activity only. A SHA-256 percentage measures bytes read. Wait for verification before describing a backup as successful. Keep reports, machine output and credential prompts free of decorations. Use `VBOX_PLAIN=1 ./start.sh` when collecting a plain transcript. Check for sensitive values before sharing it.
+Start with the normal launcher. Keep a visible key, icon and text label on every menu row, including generated choices, setup, navigation and shell helpers. Identify selections by key and label in operator instructions. Preserve plain logs and ASCII mode. Use the [display settings](README.md#terminal-display-and-progress) for ASCII, reduced motion or plain output. Keep approval phrases exact and separate from progress. Read status words even when icons are present. Report a spinner as activity only. A SHA-256 percentage measures bytes read. Wait for verification before describing a backup as successful. Keep reports, machine output and credential prompts free of decorations. Use `VBOX_PLAIN=1 ./start.sh` when collecting a plain transcript. Check for sensitive values before sharing it.
 
 ## Inputs to gather
 
@@ -37,6 +37,8 @@ Start with the normal launcher. Use the [display settings](README.md#terminal-di
 4. For [portable backup and retirement](README.md#back-up-recover-or-retire-a-portable-vm) preserve a separate verified copy. Confirm each shutdown, registration change, quarantine or purge individually. Never use destructive cleanup for an unmanaged VM.
 
 ### Debian host extensions
+
+For option 18, show the number and action together when guiding the operator. The menu offers **1 🛑 Stop**, **2 🔄 Restart**, **3 🔧 Change vCPUs and restart**, **4 🟢 Start**, **5 🚨 Hard power-off**, **6 ⚠️ SIGTERM**, **7 ❌ SIGKILL** and **0 🔙 Cancel**. Keep emergency actions 5–7 separate from routine instructions. Plain and ASCII modes retain the numbers and labels.
 
 For detached guest access in option 18, offer **1 Terminal** for interactive SSH and sudo or **2 Noninteractive key** for existing automation credentials. Keep passwords in the terminal. Verify the guest preview including DMI UUID, CPU, memory and root disk usage. After a broken pipe or external poweroff, run **1 → 17** and require verified poweroff and disk release before any offline edit. Never repeat shutdown based on a disconnect alone. For an already offline guest choose **16 → 1** for CPUs, verify the change and use **18 → 4** to start.
 

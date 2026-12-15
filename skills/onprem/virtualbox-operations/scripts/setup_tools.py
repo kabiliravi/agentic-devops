@@ -178,10 +178,15 @@ def panel(role=None):
             path = locate(name)
             if not path:
                 missing.append(name)
-            print("  OK" if path else f"{len(missing):4}", name, path or "missing")
+            if path:
+                print("  OK", name, path)
+            else:
+                print(len(missing), name, "missing", icon="📦")
         if not missing:
             print("All listed tools were found.")
             return
+        print("R Rescan tools", icon="🔄")
+        print("0 Return", icon="🔙")
         reply = input("Missing tool number for setup, R to rescan, Enter to return: ").strip()
         if not reply or reply == "0":
             return

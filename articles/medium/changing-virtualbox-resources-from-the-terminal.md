@@ -65,6 +65,10 @@ The handoff ends there. I’d test SSH and the application before reopening the 
 
 A process ID in a terminal transcript goes stale. I don’t want to paste it into a shutdown command an hour later. The [guarded power menu](../../skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) opens through **Physical host → 18**. It finds the process again, checks the VirtualBox executable and startup UUID, and verifies that its open files match the guest’s actual virtual disks.
 
+I use the same visual cues across the launcher, setup tools and nested menus. On Debian, **17 🔐** opens session recovery and **18 ⚡** opens power controls. A **🔹** marks a selectable VM or partition.
+
+Each power action now has its own icon. The menu reads **1 🛑 Stop**, **2 🔄 Restart**, **3 🔧 Change vCPUs and restart**, **4 🟢 Start**, **5 🚨 Hard power-off**, **6 ⚠️ SIGTERM**, **7 ❌ SIGKILL** and **0 🔙 Cancel**. I use the numbers to select an action. The emergency choices stay highlighted because an abrupt stop can lose guest data.
+
 If the normal owner controls the VM, the script requests ACPI shutdown. In the case I saw, both inventories said poweroff. For that case, the new workflow can use an existing trusted SSH connection from the host. It checks the guest’s hardware UUID and rejects the physical host name before asking Linux to power off. If the identity is uncertain, it stops there.
 
 A password login worked from my terminal even though the automated key check failed. The power menu now offers interactive SSH and sudo alongside key-based automation. The guest preview shows the login, hostname, hardware UUID, CPU count, memory and root filesystem usage. A broken pipe during shutdown leaves the outcome uncertain. I’d use **Physical host → 17** to verify process exit and disk release before changing anything.

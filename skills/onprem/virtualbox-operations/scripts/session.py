@@ -88,8 +88,9 @@ def guided(uid, d, folder):
         "11": ("Fetch manual guest report", "manual-004/005-host-fetch.sh"),
         "12": ("Run combined bridge-only diagnostics", "fixing-vm-net/01-diagnostics/001-run-remaining.sh"),
     }
+    icons = "🔎 📊 📈 🧰 🌐 🖥️ 📥 🔑 📤 💻 📄 🔗".split()
     for key, (label, _) in actions.items():
-        print(key, label)
+        print(key, label, icon=icons[int(key) - 1])
     choice = input("Workflow number, Enter cancels: ").strip()
     if choice not in actions:
         return

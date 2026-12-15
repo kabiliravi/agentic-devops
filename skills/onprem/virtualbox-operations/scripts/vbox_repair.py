@@ -240,18 +240,18 @@ def main():
     print('Selected',d['name'],uid,d['VMState'])
     if readonly:report(d);return
     if (folder/'pending.json').exists():print('Pending trial:',(folder/'pending.json').read_text())
-    print("""1  Host bridge counters, hardware, VirtualBox timing (read only)
-2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)
-c  Offline hypervisor trial, reduce vCPU count
-n  Offline NIC trial, change one bridged adapter to VirtIO
-r  Offline rollback of the pending trial
-a  Keep the tested change and archive its rollback record
-g  Guided diagnostics and optional guest service tools
-s  Request graceful ACPI shutdown and wait (root-owned VM)
-h  Start this VM headless in the background (root-owned VM)
-b  Optional Debian startup service after successful testing
-d  Disable the managed boot service without stopping this VM
-Enter quits. Run again for each step. No automatic reboot or IP changes.""")
+    print("1  Host bridge counters, hardware, VirtualBox timing (read only)", icon="📊")
+    print("2  Host versus guest SSH greeting, guest MAC and driver checks (Linux guest)", icon="🌐")
+    print("c  Offline hypervisor trial, reduce vCPU count", icon="🔧")
+    print("n  Offline NIC trial, change one bridged adapter to VirtIO", icon="🔗")
+    print("r  Offline rollback of the pending trial", icon="↩️")
+    print("a  Keep the tested change and archive its rollback record", icon="✅")
+    print("g  Guided diagnostics and optional guest service tools", icon="🔍")
+    print("s  Request graceful ACPI shutdown and wait (root-owned VM)", icon="🛑")
+    print("h  Start this VM headless in the background (root-owned VM)", icon="🟢")
+    print("b  Optional Debian startup service after successful testing", icon="🔌")
+    print("d  Disable the managed boot service without stopping this VM", icon="🚫")
+    print("Enter quits. Run again for each step. No automatic reboot or IP changes.", icon="🚪")
     a=input('Action: ').lower().strip()
     if a in ('s','h','b','d'):
         lifecycle(uid,folder,a)

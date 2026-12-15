@@ -87,7 +87,8 @@ def inventory(source=None, needed=0, owner=None):
                 except OSError:
                     status = "unavailable"
             print(f"/dev/{row['name']} | {row['fstype'] or '-'} | {row['size']/GIB:.1f} | "
-                  f"{ascii(point) if point else '-'} | {free} | {status}")
+                  f"{ascii(point) if point else '-'} | {free} | {status}",
+                  kind="backup" if status.startswith("eligible #") else None)
     return choices
 
 

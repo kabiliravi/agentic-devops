@@ -258,6 +258,17 @@ def emergency(uid, cfg, account, evidence, fd, task, identity, choice, folder):
     offline(uid, cfg, account)
 
 
+def power_menu():
+    print("1 Graceful stop", icon="🛑")
+    print("2 Graceful restart under settings owner", icon="🔄")
+    print("3 Graceful stop, change vCPUs and start under settings owner", icon="🔧")
+    print("4 Start an already powered-off VM", icon="🟢")
+    print("5 Emergency VirtualBox hard power-off (tracked owner only)", kind="warn", icon="🚨")
+    print("6 Emergency SIGTERM to verified VBoxHeadless", kind="warn", icon="⚠️")
+    print("7 Last resort SIGKILL to verified VBoxHeadless", kind="error", icon="❌")
+    print("0 Cancel", icon="🔙")
+
+
 def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview):
     evidence = sessions.audit(uid, cfg, account, details=True, power=True)
     state, pid = evidence
@@ -273,14 +284,7 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
         require(data.get("VMState") == state, "Power state changed before preview")
     preview(uid, cfg, data)
     print("Guest interruption can cause lost work. Stop application writes and check recovery access.")
-    print("1 Graceful stop")
-    print("2 Graceful restart under settings owner")
-    print("3 Graceful stop, change vCPUs and start under settings owner")
-    print("4 Start an already powered-off VM")
-    print("5 Emergency VirtualBox hard power-off (tracked owner only)", kind="warn")
-    print("6 Emergency SIGTERM to verified VBoxHeadless", kind="warn")
-    print("7 Last resort SIGKILL to verified VBoxHeadless", kind="error")
-    print("0 Cancel")
+    power_menu()
     choice = input("Choose power action: ").strip()
     if choice in ("", "0"):
         return
@@ -308,7 +312,9 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
         if state == "detached":
             print("Neither inventory controls this process. Verify the guest over trusted SSH.")
             endpoint = guest_endpoint()
-            mode = input("SSH login 1 Terminal (password or key), 2 Noninteractive key, Enter cancels: ").strip()
+            print("1 Terminal (password or key)", icon="💻")
+            print("2 Noninteractive key", icon="🔑")
+            mode = input("SSH login (Enter cancels): ").strip()
             require(mode in ("1", "2"), "Guest check cancelled")
             if mode == "1":
                 endpoint = TerminalLogin(endpoint)

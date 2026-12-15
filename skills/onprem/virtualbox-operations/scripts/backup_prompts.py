@@ -41,6 +41,12 @@ def number(prompt, count):
 
 
 def choose(label, items):
+    icons = {
+        "KVM operation": ("👀", "✅", "🔎", "🔧", "↩️"),
+        "Retirement action": ("📤", "📦", "🗑️", "♻️"),
+        "Headless provisioning method": ("📋", "💿", "🤖"),
+        "Clone using": ("🌐", "🔑"),
+    }.get(label)
     for index, item in enumerate(items, 1):
-        print(index, item)
+        print(index, item, icon=icons[index - 1] if icons else "🔹")
     return number(label, len(items))

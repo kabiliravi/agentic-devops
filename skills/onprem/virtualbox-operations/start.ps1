@@ -4,6 +4,14 @@ $LaunchArguments = $args
 $BaseDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 $StyledConsole = -not ([Console]::IsOutputRedirected -or $env:NO_COLOR -or $env:VBOX_PLAIN -or $env:TERM -eq 'dumb')
+function Show-SetupOption([string]$Key, [int]$CodePoint, [string]$Label) {
+    $Icon = ''
+    if ($StyledConsole -and -not $env:VBOX_ASCII) {
+        $Icon = [char]::ConvertFromUtf32($CodePoint) + '  '
+    }
+    Write-Host "$Key  $Icon$Label"
+}
+
 function Show-SetupProgress([string]$Phase, [int]$Stage) {
     if ($StyledConsole) {
         Write-Host "[$Stage/3] $Phase" -ForegroundColor Cyan
@@ -78,10 +86,10 @@ function Install-WorkflowPython {
 while (-not ($pythonExe = Find-WorkflowPython)) {
     if ($StyledConsole) { Write-Host 'VirtualBox Operations  |  Python setup' -ForegroundColor Cyan }
     Write-Host 'Python 3.8+ with TLS is required.'
-    Write-Host '1  Download and install Python'
-    Write-Host '2  Check again'
-    Write-Host '3  Show setup help'
-    Write-Host '0  Exit'
+    Show-SetupOption '1' 0x1F4E5 'Download and install Python'
+    Show-SetupOption '2' 0x1F504 'Check again'
+    Show-SetupOption '3' 0x1F4D6 'Show setup help'
+    Show-SetupOption '0' 0x1F6AA 'Exit'
     $answer = Read-Host 'Choose'
     if ($answer -eq '0' -or -not $answer) { exit 0 }
     if ($answer -eq '3') { Write-Host 'https://www.python.org/downloads/windows/ - use an approved Python installation with PATH enabled.' }

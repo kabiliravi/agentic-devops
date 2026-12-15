@@ -32,6 +32,55 @@ class Console(unittest.TestCase):
         stack.enter_context(patch.object(sys, "stdout", self.out))
         stack.enter_context(patch.object(sys, "stderr", self.err))
 
+    def test_launcher_and_role_choices_have_icons(self):
+        import workflow
+        self.assertEqual(set(workflow.ACTION_ICONS), set(workflow.LABELS))
+        self.assertEqual(set(workflow.ROLE_ICONS), set(workflow.ROLES))
+        with patch.object(sys, "argv", ["workflow"]), patch.object(workflow.os, "umask"), \
+                patch.object(workflow.setup_tools, "refresh"), patch.object(workflow, "input", return_value="0"):
+            workflow.main()
+        for icon in [*workflow.ROLE_ICONS.values(), "🧰", "🌿", "🚪"]:
+            self.assertIn(icon, self.out.getvalue())
+        for role in workflow.ROLES:
+            self.out.seek(0)
+            self.out.truncate()
+            with patch.object(workflow, "State") as state, patch.object(workflow, "local"), \
+                    patch.object(workflow, "advice", return_value=""), patch.object(workflow, "input", return_value="0"):
+                state.return_value.read.return_value = dict(step="diagnose", status="pending", section="")
+                workflow.run(role, home_menu=True)
+            for action in workflow.menu(role):
+                self.assertIn(workflow.ACTION_ICONS[action] + "  " + workflow.LABELS[action], self.out.getvalue())
+            for icon in ("🔄", "🧰", "🌿", "🔙", "🚪"):
+                self.assertIn(icon, self.out.getvalue())
+
+    def test_generated_choices_and_logs(self):
+        from backup_prompts import choose
+        with patch("builtins.input", return_value="1"):
+            self.assertEqual(choose("VM number", ["demo"]), 0)
+        self.assertIn("🔹  demo", self.out.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp)/"report"
+            ui.say(1, "Inspect", icon="🔍", file=ui.ReportStream(self.out, log))
+            self.assertEqual(log.read_text(), "1 Inspect\n")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Debian power menu")
+    def test_power_menu_all_actions_and_plain_output(self):
+        from vm_power import power_menu
+        power_menu()
+        lines = self.out.getvalue().splitlines()
+        self.assertEqual(len(lines), 8)
+        for line, key, icon in zip(lines, "12345670", "🛑 🔄 🔧 🟢 🚨 ⚠️ ❌ 🔙".split()):
+            self.assertIn(key + "\033[0m  " + icon + "  ", line)
+        for mode in ("VBOX_PLAIN", "VBOX_ASCII"):
+            self.out.seek(0)
+            self.out.truncate()
+            with patch.dict(os.environ, {mode: "1"}):
+                power_menu()
+            self.assertTrue(self.out.getvalue().isascii())
+            if mode == "VBOX_PLAIN":
+                self.assertNotIn("\033", self.out.getvalue())
+                self.assertIn("0 Cancel", self.out.getvalue())
+
     def test_status_text_and_key(self):
         ui.say("Verified", "guest")
         ui.say("Stopped. Check console.", file=self.err)

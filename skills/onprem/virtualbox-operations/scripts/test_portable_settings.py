@@ -40,10 +40,10 @@ class PortableSettings(unittest.TestCase):
         for state in ("running", "saved", "paused"):
             with self.assertRaises(ValueError):
                 editor.configure("uuid", dict(self.data, VMState=state))
-        for value in ("0", "-1", "5", "2 --other"):
-            self.ask.return_value = value
-            with self.assertRaises(ValueError):
-                editor.configure("uuid", self.data)
+        self.ask.side_effect = ["0", "-1", "5", "2 --other", "1"]
+        editor.configure("uuid", self.data)
+        self.assertEqual(self.ask.call_count, 5)
+        self.ask.side_effect = None
         self.ask.return_value = "2"
         self.confirm.return_value = False
         with self.assertRaises(ValueError):

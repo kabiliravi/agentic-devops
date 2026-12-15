@@ -2,6 +2,7 @@ import hashlib
 import io
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -69,6 +70,17 @@ ID / Description: Debian_arm64 -- Debian (ARM 64-bit)"""
             self.assertEqual(result.read_bytes(), b"test")
             self.assertEqual(fetch.call_count, 2)
 
+    def test_content_length(self):
+        digest = hashlib.sha256(b"test").hexdigest()
+        with patch.object(media, "download_progress") as progress:
+            media.transfer(io.BytesIO(b"test"), digest, io.BytesIO(), 10, 4)
+            progress.assert_called_once_with(4)
+            progress.return_value.assert_called_with(4, final=True)
+            progress.reset_mock()
+            with self.assertRaisesRegex(ValueError, "size mismatch"):
+                media.transfer(io.BytesIO(b"test"), digest, io.BytesIO(), 10, 5)
+            progress.return_value.assert_called_with(4)
+
     def test_unattended(self):
         for approval in (True, False):
             with patch.object(vm, "confirm", return_value=approval), patch.object(vm, "run") as run:
@@ -92,7 +104,27 @@ ID / Description: Debian_arm64 -- Debian (ARM 64-bit)"""
                     patch.object(vm.platform, "machine", return_value="AMD64"), \
                     patch.object(vm, "password_prompt", side_effect=["one", "two"]), \
                     patch.object(vm, "input", return_value=""), patch.object(vm, "confirm", side_effect=[True, False]), \
-                    patch.object(vm, "run", side_effect=["7.2.22", 'IsSupported="true"']) as run:
+                    patch.object(vm, "run", return_value="7.2.22") as run, patch.object(vm, "detect_installer") as detect:
                 with self.assertRaisesRegex(ValueError, "Cancelled"):
                     vm.create()
-                self.assertEqual(run.call_count, 2)
+                run.assert_called_once_with("--version")
+                detect.assert_called_once_with(iso, "Debian_64")
+
+    @patch.object(vm, "binary", return_value="VBoxManage")
+    @patch.object(vm.subprocess, "run")
+    def test_partial_ubuntu_detection(self, run, binary):
+        output = 'OSTypeId="Ubuntu25_64"\nOSVersion="26.04.1 LTS"\nOSFlavor="Ubuntu-Server "\n'
+        result = subprocess.CompletedProcess([], 1, output + 'IsInstallSupported="on"', "E_NOTIMPL DetectIsoOS()")
+        run.return_value = result
+        vm.detect_installer("test.iso", "Ubuntu_64")
+        with self.assertRaises(ValueError):
+            vm.detect_installer("test.iso", "Debian_64")
+        result.stderr = "unrelated failure"
+        with self.assertRaises(ValueError):
+            vm.detect_installer("test.iso", "Ubuntu_64")
+        result.stderr = "E_NOTIMPL DetectIsoOS()"
+        for code in (0, 1):
+            result.returncode = code
+            result.stdout = output + 'IsInstallSupported="off"'
+            with self.assertRaises(ValueError):
+                vm.detect_installer("test.iso", "Ubuntu_64")

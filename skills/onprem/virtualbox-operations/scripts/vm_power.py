@@ -186,7 +186,14 @@ def identify(task, uid, cfg, account):
 
 
 def confirm(token):
-    require(input("Type "+token+" to proceed, Enter cancels: ") == token, "Cancelled")
+    while True:
+        answer = input("Type "+token+" to proceed, Enter cancels: ")
+        if answer == token:
+            return
+        require(answer, "Cancelled")
+        if answer.upper() in ("B", "M"):
+            raise nav.Jump(nav.PARENT if answer.upper() == "B" else nav.MAIN)
+        print("Confirmation did not match. Try again or press Enter to cancel.")
 
 
 def offline(uid, cfg, account):
@@ -334,8 +341,16 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
             _, xml = xmlinfo(cfg)
             limit = cpu_limit()
             print("Saved vCPUs", xml["cpus"], "| host limit", limit)
-            count = int(input("New total vCPUs: "))
-            require(1 <= count <= limit and str(count) != xml["cpus"], "Invalid or unchanged CPU count")
+            while True:
+                raw = input("New total vCPUs (B back, M main): ").strip()
+                if raw.upper() in ("B", "M"):
+                    raise nav.Jump(nav.PARENT if raw.upper() == "B" else nav.MAIN)
+                require(raw, "Cancelled")
+                if raw.isascii() and raw.isdecimal() and len(raw) <= 9:
+                    count = int(raw)
+                    if 1 <= count <= limit and str(count) != xml["cpus"]:
+                        break
+                print("Choose a different total from 1 to", limit)
             require(data.get("cpus") == xml["cpus"] and data.get("cpuhotplug", "off") == "off",
                     "CPU inventory differs or hot-plug enabled")
             require(count == 1 or data.get("ioapic") == "on", "Multiple CPUs require I/O APIC")

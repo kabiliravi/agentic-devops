@@ -14,6 +14,7 @@ from pathlib import Path
 import application_health as health
 import backup_prompts as prompt
 import diagnosis
+import job_history
 import repository
 import setup_tools
 import portable_vm as vm
@@ -139,7 +140,7 @@ def client_flow(action, state, resume):
 @activity("Running self-tests")
 def tests(full):
     suite = ["discover", "-s", str(HERE)] if full else [
-        "test_prompt_defaults", "test_remote_host", "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_portable_settings", "test_install_media", "test_setup_tools"]
+        "test_prompt_defaults", "test_remote_host", "test_application_health", "test_console_ui", "test_workflow", "test_portable_vm", "test_portable_settings", "test_install_media", "test_job_history", "test_setup_tools"]
     result = subprocess.run([sys.executable, "-B", "-E", "-s", "-m", "unittest", *suite],
                             cwd=str(HERE), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                             env={k: v for k, v in os.environ.items() if k != hints.ENV})
@@ -173,10 +174,14 @@ def execute(role, action, state, resume=""):
     vm.need(role == "host", "Host action unavailable.")
     if action != "inspect":
         hints.confirm_host()
-    if action in ("create", "retire", "restore"):
-        {"create": vm.create, "retire": vm.retire, "restore": vm.rehearse}[action]()
+    if action == "create":
+        vm.create(state.job)
+    elif action in ("retire", "restore"):
+        {"retire": vm.retire, "restore": vm.rehearse}[action]()
     elif action in HOST or action == "configure":
         uid, data = vm.pick()
+        if getattr(state, "job", None):
+            state.job.update("Selected VM", uuid=uid)
         if action == "inspect" and "resources" in menu(role):
             if prompt.confirm("Type CHANGE to review resources and backup options for this VM, Enter returns: ", "CHANGE"):
                 if not prerequisites("resources"):
@@ -277,9 +282,10 @@ def prerequisites(action):
     return True
 
 
-def run(role, initial=None, home_menu=False):
+def run(role, initial=None, home_menu=False, selected=None):
     actions = menu(role)
     state = State(role, actions)
+    history = job_history.History(state.home)
     previous = state.read()
     report = local(role)
     last, status, resume = None, None, ""
@@ -309,6 +315,7 @@ def run(role, initial=None, home_menu=False):
                 print("Last step", LABELS[last], "|", status)
             if last and status != "complete":
                 print("R  Reopen", LABELS[last], "with fresh prompts")
+            print("H  Job history, search and resume", icon="\U0001f4da")
             print("T  Check software and install missing tools")
             print("G  Git clone, status, update or publish")
             print("B  Back to role selection", icon="🔙")
@@ -326,18 +333,48 @@ def run(role, initial=None, home_menu=False):
                     if jump.code == nav.MAIN:
                         return True
                 continue
-            if selection == "r" and last and status != "complete":
+            if selection == "h":
+                try:
+                    selected = job_history.panel(history, LABELS, role)
+                except nav.Jump:
+                    return True
+                except ERRORS as exc:
+                    print("History unavailable.", ascii(str(exc)))
+                    continue
+                if not selected:
+                    continue
+                action = selected["action"]
+            elif selection == "r" and last and status != "complete":
+                selected = next((row for row in history.records() if row["role"] == role
+                                 and row["action"] == last), None)
+                if selected and selected["status"] == "success":
+                    selected = None
                 action = last
             elif selection in {str(n) for n in range(1, len(actions)+1)}:
                 action = actions[int(selection)-1]
             else:
                 continue
-        vm.need(action in actions, "Step unavailable for this role.")
+        prior, selected = selected, None
+        if action not in actions:
+            print("Step unavailable for this role or host.")
+            continue
+        if prior and prior["draft"].get("uuid"):
+            print("Inspect this UUID before retrying", prior["draft"]["uuid"])
+            if action == "create":
+                print("Creation may have begun. Use 2 Inspect. Never repeat partial creation automatically.")
+                continue
+        if prior:
+            print("Reopening", LABELS[action], "from", prior["stage"], "with fresh checks.")
         if not prerequisites(action):
             print("Step deferred. Choose T for setup or select another step.")
             continue
         nav.location(ROLES[role], LABELS[action])
-        section = resume if action == last else ""
+        section = resume if action == last and not prior else ""
+        if prior and prior["stage"] in ("Host", "Guest", "SSH", "Webmin", "Website", "Database", "Application"):
+            section = prior["stage"]
+        state.job = history.start(role, action, prior)
+        if not prior:
+            state.job.update(LABELS[action])
         result = None
         state.save(action, "pending", section)
         try:
@@ -349,7 +386,12 @@ def run(role, initial=None, home_menu=False):
             status = "complete" if result == 0 else "review"
         except nav.Jump as jump:
             result, status = jump.code, "review"
+        except (KeyboardInterrupt, EOFError):
+            state.save(action, "paused", section)
+            raise
         except ERRORS as exc:
+            if str(exc).lower().rstrip(".") == "cancelled":
+                result = nav.PARENT
             print("Stopped.", ascii(str(exc)))
             status = "review"
         progress = state.read() or {}
@@ -359,6 +401,10 @@ def run(role, initial=None, home_menu=False):
         if result in (nav.PARENT, nav.MAIN):
             status = "paused"
         resume = progress.get("section", "") if status == "review" else ""
+        if state.job.row["action"] != action:
+            state.job.row["action"] = action
+        state.job.finish({"complete": "success", "paused": "unfinished", "review": "failed"}[status])
+        state.job = None
         state.save(action, status, resume)
         if result in (nav.PARENT, nav.MAIN):
             print("Left", LABELS[action], "without completing the step. R opens fresh prompts.")
@@ -394,12 +440,25 @@ def main():
         print("5 Remote guest VM health over SSH / SCP", icon="🩺")
         if last_role:
             print("R Return to", ROLES[last_role], icon="🔄")
+        print("H Job history, search and resume", icon="\U0001f4da")
         print("T Check software and install missing tools on this machine")
         print("G Git clone, status, update or publish")
         print("0 Exit")
         key = input("Choose your role or setup: ").strip().lower()
         if key == "0":
             return
+        if key == "h":
+            try:
+                row = job_history.panel(job_history.History(), LABELS)
+                if row and row["role"] in ROLES and row["action"] in menu(row["role"]):
+                    last_role = row["role"]
+                    if not run(last_role, row["action"], selected=row):
+                        return
+            except nav.Jump:
+                continue
+            except ERRORS as exc:
+                print("History unavailable.", ascii(str(exc)))
+            continue
         if key in ("4", "5"):
             import remote_host
             try:
@@ -426,7 +485,7 @@ if __name__ == "__main__":
         with hints.session():
             main()
     except (EOFError, KeyboardInterrupt):
-        print("Stopped. Reopen the same role to review progress. No action will automatically repeat.", file=sys.stderr, kind="error")
+        print("Stopped. Open H Job history to review unfinished steps. No action will automatically repeat.", file=sys.stderr, kind="error")
         sys.exit(1)
     except ERRORS as exc:
         print("Stopped.", ascii(str(exc)), file=sys.stderr, kind="error")

@@ -33,6 +33,8 @@ Then I would choose **9 Offline CPU, RAM or adapter 1 cable change**, select the
 
 The [host guide](../../skills/onprem/virtualbox-operations/references/hosts.md) covers macOS, RHEL, Fedora, CentOS and compatible FreeBSD installations too. On NetBSD I would use remote management unless I had verified a local port. With the Debian extensions, the portable editor is **19**. The rest of this walkthrough uses the Debian host wizard for owner checks, backups and resource trials.
 
+I can find a paused trial in **H Job history** by searching for the VM name or UUID when recorded. At a prompt such as `STOP <vm-uuid>`, I can type `STOP`, press Tab and compare the completed UUID with my inventory. Enter is still the decision to proceed. A history entry alone cannot tell me whether the guest has stopped.
+
 ## Start with the machine you intend to stop
 
 I use an administrator shell on the physical Debian host. From the repository root I run the launcher.

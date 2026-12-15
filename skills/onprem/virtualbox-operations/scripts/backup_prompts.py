@@ -6,6 +6,8 @@ from console_ui import enable_editing, say as print, ask as input
 def confirm(prompt, token):
     while True:
         reply = input(prompt)
+        if reply.upper() in ("B", "M") and reply != token:
+            raise nav.Jump(nav.PARENT if reply.upper() == "B" else nav.MAIN)
         if reply == token:
             return True
         if not reply:

@@ -136,6 +136,6 @@ class Portable(unittest.TestCase):
         fake.write_bytes(b"bad")
         with patch("portable_vm.profile", return_value=("Debian_64", "Debian", None)), patch("portable_vm.machines", return_value={}), \
                 patch("portable_vm.run", return_value="7.2.2") as run, patch("portable_vm.choose", return_value=1), \
-                patch("builtins.input", side_effect=["test", str(fake), "0"*64]), self.assertRaises(ValueError):
+                patch("builtins.input", side_effect=["test", str(fake), "0"*64, "B"]), self.assertRaises(vm.nav.Jump):
             vm.create()
         run.assert_called_once_with("--version")

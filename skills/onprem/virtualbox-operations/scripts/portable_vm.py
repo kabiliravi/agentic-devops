@@ -18,6 +18,7 @@ from pathlib import Path
 from backup_prompts import choose, confirm
 from diagnosis import vbox as binary
 import prompt_defaults as hints
+import navigation as nav
 from console_ui import say as print, ask as input, activity, hash_blocks
 
 FAMILIES = {
@@ -44,6 +45,34 @@ def run(*args, secret=None, timeout=90):
                           encoding="utf-8", errors="replace", timeout=timeout)
     need(proc.returncode == 0, f"VBoxManage {args[0]} failed ({proc.returncode}). Recheck host drivers, ownership and inventory.")
     return proc.stdout
+
+
+@activity("Checking unattended installer support")
+def detect_installer(medium, osid):
+    tool = binary()
+    need(tool, "VBoxManage unavailable.")
+    result = subprocess.run([tool, "unattended", "detect", "--iso=" + str(medium), "--machine-readable"],
+                            capture_output=True, encoding="utf-8", errors="replace", timeout=90)
+    fields = {}
+    for line in result.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            fields[key.strip()] = value.strip().strip('"').strip()
+    support = fields.get("IsInstallSupported", fields.get("IsSupported", "")).lower()
+    if result.returncode:
+        # VBoxManage 7.2.22 maps Ubuntu 26.04 Server to Ubuntu25_64 with partial detection.
+        partial = (result.returncode == 1 and "E_NOTIMPL" in result.stderr
+                   and "DetectIsoOS()" in result.stderr and osid == "Ubuntu_64"
+                   and fields.get("OSTypeId") == "Ubuntu25_64"
+                   and fields.get("OSFlavor") == "Ubuntu-Server"
+                   and fields.get("OSVersion", "").startswith("26.04.")
+                   and support == "on")
+        need(partial, "Installer detection failed. ISO retained. No VM created. "
+             "Check the guest profile or use prepared self-installing media.")
+        print("Partial Ubuntu 26.04 detection. VirtualBox reports unattended support using Ubuntu25_64. "
+              "The installation preview must still pass.", kind="warn")
+    need(fields and support in ("on", "true", "1", "yes"),
+         "Unattended support unconfirmed. Use a prepared self-installing ISO or VDI.")
 
 
 def machines():
@@ -178,10 +207,12 @@ def unattended(args, password, admin):
             print("Installer launched. Verify guest readiness separately.")
         else:
             print("Blank VM retained. No installation started.")
+            return False
+    return True
 
 
-def hashed(path):
-    result = hashlib.sha256()
+def hashed(path, algorithm="sha256"):
+    result = hashlib.new(algorithm)
     with path.open("rb") as stream:
         for chunk in hash_blocks(stream):
             result.update(chunk)
@@ -200,24 +231,68 @@ def owned_root():
         need(ROOT.stat().st_uid == os.getuid() and not ROOT.stat().st_mode & 0o077, "Require private VM directory.")
 
 
-def create():
+def field(label, default, valid, error, normalize=str.strip):
+    while True:
+        value = input(f"{label} [{default}]: ").strip()
+        if value in ("B", "M"):
+            raise nav.Jump(nav.PARENT if value.upper() == "B" else nav.MAIN)
+        value = normalize(value or default)
+        if value and value.isprintable() and valid(value):
+            return value
+        print(error, "Try again, B for back or M for main menu.")
+
+
+def create(job=None):
+    draft = job.row["draft"] if job else {}
+
+    def save(stage, **values):
+        if job:
+            job.update(stage, **values)
+
+    def setting(key, label, default, valid, error):
+        value = field(label, draft.get(key, default), valid, error)
+        save(label, **{key: value})
+        return value
+
+    def allocation(key, label, default, low, high):
+        return int(setting(key, label, str(default),
+                           lambda v: v.isascii() and v.isdecimal() and len(v) <= 9 and low <= int(v) <= high,
+                           f"Enter a whole number from {low} to {high}."))
+
+
     version = run("--version").strip()
     need(re.match(r"^7\.[2-9]\.", version), "Provisioning uses the VirtualBox 7.2 CLI.")
     arm = platform.machine().lower() in ("arm64", "aarch64")
     import install_media
-    osid, wanted, source = profile(arm)
+    print("B returns to the host menu, M to main at editable fields. Ctrl+C saves progress and exits.")
+    osid, wanted = draft.get("profile"), draft.get("distribution")
+    saved = (osid and any(wanted in family for family in FAMILIES.values()) and
+             osid in dict(profiles(run("list", "ostypes"), arm)))
+    if saved and choose("Resume setup", [f"Continue {wanted} {osid}", "Choose another profile"], default="1") == 0:
+        source = None
+        if not draft.get("medium") and draft.get("directory"):
+            if choose("Installation source", ["Refresh publisher versions", "Use local media"], default="1") == 0:
+                source = install_media.discover(wanted, arm)
+    else:
+        draft.clear()
+        osid, wanted, source = profile(arm)
+    save("Profile selected", profile=osid, distribution=wanted)
+    if draft.get("medium"):
+        print("Review saved settings with Enter or type replacements. Media and power state will be checked again.")
     if source:
         choices = ["Download and verify only"]
         if not arm:
             choices.insert(0, "Download and continue with unattended VM creation")
         if choices[choose("Next step", choices, default="1")] == "Download and verify only":
-            install_media.download(*source)
+            install_media.download(*source, job=job)
             print("No VM created.")
             return
     suggested = re.sub("[^a-z0-9]", "", wanted.lower()) + "-vm"
-    name = input(f"New VM name [{suggested}]: ").strip() or suggested
-    need(re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,47}", name) and name not in machines().values(),
-         "Choose an unused simple VM name.")
+    registered = {n.casefold() for n in machines().values()}
+    name = setting("name", "New VM name", suggested,
+                   lambda v: re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,47}", v) and
+                   v.casefold() not in registered and not os.path.lexists(ROOT / v),
+                   "Choose an unused name starting with a letter, using letters, digits or hyphens.")
     modes = ["Clone an existing bootable VDI", "Create blank disk with a self-installing ISO"]
     if not arm:
         modes.append("Create blank disk with VirtualBox unattended ISO installation")
@@ -225,25 +300,44 @@ def create():
         need(not arm, "Automatic unattended installation requires x86. Use a prepared Arm ISO or VDI.")
         print("Using VirtualBox unattended installation. Unsupported installers require prepared local media.")
         method = 2
-        medium = install_media.download(*source)
+        save("Downloading ISO", method=method)
+        medium = install_media.download(*source, job=job)
+        digest = source[1] or hashed(medium)
     else:
-        method = choose("Headless provisioning method", modes)
-        medium = Path(input("Absolute path to trusted matching-architecture media: ").strip().strip('"')).expanduser()
-    need(medium.is_absolute() and medium.is_file() and trusted(medium)
-         and medium.suffix.lower() == (".vdi" if method == 0 else ".iso"), "Check source media.")
-    if not source:
-        sha = input("Expected SHA-256 from trusted source (Enter to display digest for review): ").strip().lower()
-        actual = hashed(medium)
-        print("Media SHA-256", actual)
-        need(not sha or actual == sha, "Media checksum mismatch.")
+        previous = draft.get("method")
+        if previous in [str(i) for i in range(len(modes))] and draft.get("medium"):
+            method = choose("Headless provisioning method", modes, default=str(int(previous)+1))
+        else:
+            method = choose("Headless provisioning method", modes)
+        save("Select media", method=method)
+        suffix = ".vdi" if method == 0 else ".iso"
+        def valid_path(value):
+            path = Path(value)
+            return path.is_absolute() and path.suffix.lower() == suffix and path.is_file() and trusted(path)
+        while True:
+            medium = Path(field("Absolute media path", draft.get("medium", ""), valid_path,
+                                "Choose an existing trusted " + suffix + " file.",
+                                lambda v: str(Path(v.strip('"')).expanduser())))
+            saved_hash = draft.get("digest", "") if draft.get("medium") == str(medium) else ""
+            save("Check media", medium=medium, digest=saved_hash)
+            if saved_hash:
+                print("Rechecking saved media against the previous digest.")
+                digest = saved_hash
+            else:
+                digest = input("Expected SHA-256 (Enter to display for review): ").strip().lower()
+                while digest and not re.fullmatch("[a-f0-9]{64}", digest):
+                    if digest in ("b", "m"):
+                        raise nav.Jump(nav.PARENT if digest == "b" else nav.MAIN)
+                    digest = input("Enter 64 hex digits, Enter for review, B or M: ").strip().lower()
+            actual = hashed(medium, "sha512") if len(digest) == 128 else hashed(medium)
+            print("Media digest", actual)
+            if not digest or digest == actual:
+                digest = actual
+                break
+            print("Media checksum mismatch. Select another file or leave with B or M.")
+    save("Media checked", medium=medium, digest=digest, method=method)
     if method == 2:
-        try:
-            detected = run("unattended", "detect", "--iso=" + str(medium), "--machine-readable")
-        except ValueError:
-            raise ValueError("VirtualBox could not detect this installer. ISO retained. No VM created. "
-                             "Use a prepared self-installing ISO or VDI.") from None
-        need(detected.strip() and not re.search(r'(?i)supported\s*=\s*"?[0fN]', detected),
-             "Unsupported ISO. Use prepared self-installing media instead.")
+        detect_installer(medium, osid)
         print("ISO detection completed. Verify support before creating files.")
     defaults = (2, 4096, 64)
     if wanted.startswith("Windows"):
@@ -252,50 +346,55 @@ def create():
         defaults = (2, 2048, 32)
     cores, memory, capacity = defaults
     cores = min(cores, os.cpu_count() or 1)
-    cpu = int(input(f"vCPUs [{cores}]: ") or cores)
-    ram = int(input(f"Memory MiB [{memory}]: ") or memory)
-    size = int(input(f"Dynamic VDI size GiB [{capacity}]: ") or capacity) if method else 0
-    need(1 <= cpu <= (os.cpu_count() or 1) and 512 <= ram <= 1048576
-         and (not method or 8 <= size <= 2048), "Invalid resource request.")
+    cpu = allocation("cpu", "vCPUs", cores, 1, os.cpu_count() or 1)
+    ram = allocation("ram", "Memory MiB", memory, 512, 1048576)
+    size = allocation("disk", "Dynamic VDI size GiB", capacity, 8, 2048) if method else 0
     uid = str(uuid.uuid4())
     folder = ROOT / name
     disk = folder / "system.vdi"
     need(not os.path.lexists(folder), "VM directory already exists.")
     print("New VM", uid, osid, folder, cpu, "vCPUs", ram, "MiB", size or "clone", "GiB")
     print("No inbound forwarding. Installer media may retain credentials. Use a unique temporary password.")
-    if source:
+    if source or draft.get("directory"):
         print("Network installers need outbound access. NAT enables downloads without inbound forwarding.")
     network = "nat" if confirm("Type NAT to allow outbound networking, Enter for disconnected: ", "NAT") else "none"
-    if source and network == "none":
+    if (source or draft.get("directory")) and network == "none":
         need(confirm("Network installs may fail. Type OFFLINE for self-contained media: ", "OFFLINE"), "Cancelled.")
     login = password = None
     if method == 2:
         import sys
         need(sys.stdin.isatty(), "Use an interactive terminal for secret input.")
-        hostname = input(f"Guest hostname [{name.lower()}.localdomain]: ").strip() or name.lower() + ".localdomain"
-        if "." not in hostname:
-            hostname += ".localdomain"
-        need(len(hostname) <= 253 and all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
-                                         for part in hostname.split(".")), "Invalid hostname.")
-        login = input("New guest login [vmuser]: ").strip() or "vmuser"
-        need(re.fullmatch("[a-z][a-z0-9_-]{0,30}", login) and login not in ("root", "administrator"),
-             "Choose a non-administrator guest login.")
+        hostname = field("Guest hostname", draft.get("hostname", name.lower() + ".localdomain"),
+                         lambda v: len(v) <= 253 and all(re.fullmatch(
+                             r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
+                             for part in v.split(".")), "Invalid hostname.",
+                         lambda v: v if "." in v else v + ".localdomain")
+        save("Hostname", hostname=hostname)
+        login = setting("login", "New guest login", "vmuser",
+                        lambda v: re.fullmatch("[a-z][a-z0-9_-]{0,30}", v) and v not in ("root", "administrator"),
+                        "Choose a non-administrator guest login.")
+        save("Awaiting credentials")
         print("A temporary administrator password file is removed after setup. Use a private temp folder.")
         print("Use distinct temporary passwords. Installer files may retain them. Rotate after setup.")
         password = password_prompt("Guest password")
         admin = password_prompt("Administrator / root password")
-        need(password != admin, "Choose different passwords.")
+        while password == admin:
+            print("Passwords must differ. Re-enter only the administrator password. Enter pauses setup.")
+            admin = password_prompt("Administrator / root password")
+        save("Awaiting creation approval")
         print("Guest", hostname, login, "network", network, "ISO", medium)
     need(confirm("Confirm media, resources and new files. Type CREATE " + name + ": ", "CREATE " + name), "Cancelled.")
     owned_root()
     need(not os.path.lexists(folder), "Path changed.")
     print("Provisioning", uid, "If interrupted, inspect inventory before retrying.")
+    save("Registration attempted - inspect before retry", uuid=uid)
     run("createvm", "--name", name, "--uuid", uid, "--ostype", osid,
         "--platform-architecture", "arm" if arm else "x86", "--basefolder", ROOT, "--register")
     cfg = Path(info(uid)["CfgFile"])
     need(cfg.parent.resolve() == folder and trusted(folder), "Unexpected configuration folder.")
     with (folder / ".agentic-vm").open("x", encoding="ascii") as marker:
         marker.write(uid)
+    save("Registered - configuring VM")
     options = ["--cpus", cpu, "--memory", ram, "--nic1", network,
                "--graphicscontroller", "vboxsvga" if osid.startswith("Windows") and not arm else "vmsvga"]
     if not arm:
@@ -305,6 +404,7 @@ def create():
     if osid.startswith("Windows11") and not arm:
         options += ["--tpm-type", "2.0"]
     run("modifyvm", uid, *options)
+    save("Preparing storage")
     run("storagectl", uid, "--name", "SATA", "--add", "sata", "--controller", "IntelAhci", "--portcount", "2")
     if method:
         run("createmedium", "disk", "--filename", disk, "--size", size*1024, "--format", "VDI")
@@ -317,7 +417,10 @@ def create():
     if method == 2:
         args = ["unattended", "install", uid, "--iso=" + str(medium), "--user=" + login,
                 "--user-password-file=stdin", "--hostname=" + hostname]
-        unattended(args, password, admin)
+        save("Unattended preview and launch")
+        if not unattended(args, password, admin):
+            raise nav.Jump(nav.PARENT)
+        save("Installer launched - guest readiness unverified")
         return
     print("Created", uid, "Verify the guest after installation. No GUI will open.")
     if confirm("Type BOOT to proceed to a headless start: ", "BOOT"):

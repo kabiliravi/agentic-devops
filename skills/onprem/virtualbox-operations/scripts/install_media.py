@@ -9,8 +9,9 @@ import tempfile
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+import navigation as nav
 from backup_prompts import choose, confirm
-from console_ui import ask, say, activity
+from console_ui import ask, say, activity, download_progress
 
 # Root, version directory pattern, subdirectory, compatible filenames in preference order.
 # {a} = Debian architecture, {r} = RPM architecture.
@@ -201,18 +202,34 @@ def discover(osname, arm):
     return base + image, ""
 
 
-def download(url, digest):
+def download(url, digest, job=None):
     say("ISO", url)
     if not digest:
-        digest = ask("Paste SHA-256 from a trusted publisher (required): ").strip().lower()
+        while True:
+            digest = ask("Publisher SHA-256 (B back, M main): ").strip().lower()
+            if digest in ("b", "m"):
+                raise nav.Jump(nav.PARENT if digest == "b" else nav.MAIN)
+            if re.fullmatch(r"[a-f0-9]{64}", digest):
+                break
+            say("Enter exactly 64 hexadecimal digits.")
     require(re.fullmatch(r"[a-f0-9]{64}|[a-f0-9]{128}", digest), "Invalid checksum.")
     default = Path.home() / "Downloads"
-    directory = Path(ask(f"ISO download folder [{default}]: ").strip().strip('"') or default).expanduser()
-    require(directory.is_absolute() and (directory.is_dir() or
-            (directory.parent.is_dir() and not os.path.lexists(directory))), "Choose an absolute folder under an existing directory.")
+    if job:
+        default = Path(job.row["draft"].get("directory", default))
+    while True:
+        reply = ask(f"ISO download folder [{default}] (B back, M main): ").strip().strip('"')
+        if reply.lower() in ("b", "m"):
+            raise nav.Jump(nav.PARENT if reply.lower() == "b" else nav.MAIN)
+        directory = Path(reply or default).expanduser()
+        if directory.is_absolute() and (directory.is_dir() or
+                (directory.parent.is_dir() and not os.path.lexists(directory))):
+            break
+        say("Choose an absolute folder under an existing directory.")
     filename = urlsplit(url).path.split("/")[-1]
     require(re.fullmatch(r"[A-Za-z0-9_.+-]+\.iso", filename), "Unsafe ISO filename.")
     target = directory.resolve() / filename
+    if job:
+        job.update("ISO destination", directory=directory)
     if os.path.lexists(target):
         require(target.is_file() and not target.is_symlink(), "Unsafe existing file.")
         say("Checking existing file without overwriting", target)
@@ -229,7 +246,7 @@ def download(url, digest):
         with tempfile.NamedTemporaryFile(dir=directory, delete=False) as output:
             temp = Path(output.name)
             try:
-                transfer(source, digest, output, limit)
+                transfer(source, digest, output, limit, size)
                 output.close()
                 os.link(temp, target)  # Atomic, refuses to replace a concurrent download.
             finally:
@@ -239,15 +256,21 @@ def download(url, digest):
     return target
 
 
-def transfer(source, digest, output=None, limit=None):
+def transfer(source, digest, output=None, limit=None, size=0):
     sha = hashlib.sha256() if len(digest) == 64 else hashlib.sha512()
     total = 0
+    if output is not None:
+        update = download_progress(size)
+        update(0)
     for chunk in iter(lambda: source.read(2**20), b""):
         total += len(chunk)
-        if output:
+        if output is not None:
             require(total <= limit, "Download exceeded disk budget.")
             output.write(chunk)
-            if total % (64 * 2**20) < len(chunk):
-                say("Downloaded MiB", total // 2**20)
+            if not size or total < size:
+                update(total)
         sha.update(chunk)
+    if output is not None:
+        require(not size or size == total, "Download size mismatch. Retry the ISO download.")
+        update(total, final=True)
     require(total and sha.hexdigest() == digest, "Checksum mismatch. Do not use this ISO.")

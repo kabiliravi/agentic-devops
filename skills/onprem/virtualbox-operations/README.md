@@ -31,6 +31,8 @@ Menu rows show a key, an emoji and a label. For example, **17 🔐** opens sessi
 
 In interactive Python prompts with GNU Readline, use Left and Right to move, Backspace to erase the previous character, Delete to erase the next character and Ctrl+U to clear back to the start. These keys also work while Debian diagnostics write a report. Automatic input history is disabled.
 
+ISO downloads update a percentage bar in place with downloaded and total megabytes underneath (1 MB = 1,000,000 bytes). When the server omits the file size, only the downloaded amount is known. Plain output and reduced motion show a single transfer summary. Wait for `Verified` before using the ISO. Reaching 100% means the bytes arrived.
+
 The installer shows numbered stages and leaves interactive package manager prompts visible. Tools such as Git and package managers control their own output. Silent operations such as archive creation, comparison, restore, diagnostics and VM power transitions show a spinner after a short delay. SHA-256 file checks show the percentage of bytes read, with a bar when the terminal is wide enough. A complete read still needs a matching digest. Closing a terminal during an operation can interrupt it.
 
 Use one of these commands from the skill directory for a single run.
@@ -146,6 +148,31 @@ Start a new session at the role menu. Follow the path at the top of the current 
 | 🔄 **R** | At the main menu, return to the last role in this session. Within a role, reopen a paused or incomplete step with fresh prompts. |
 
 In option 16, **B** at the CPU count or backup decision discards the proposed change and keeps the selected VM open at the resource menu. **M** discards the unsubmitted plan. Use the specific instructions at credentials, approvals and active operations. Navigation cannot undo a change. The checkpoint remembers the step, not an approval or a partially entered form.
+
+### Job history and saved drafts
+
+Choose **H Job history** at the main menu for all roles or inside a role for that role only. The [history manager](scripts/job_history.py) records explicit host, guest and trusted-client steps. A successful step means the requested tool completed. An installer launch still needs a guest readiness check. The standalone numbered scripts, setup, Git and remote transfer menus do not produce individual job records.
+
+| Key | Action |
+| --- | --- |
+| **U** | Show unfinished jobs, including paused and interrupted steps. This is the initial view. |
+| **F**, **S**, **X** | Show finished steps, successes only or failures only. |
+| **A** | Show all statuses in the current scope. |
+| **/** | Search by name, date, operation, UUID or draft setting. Enter an empty search to clear it. |
+| **N**, **P** | Move between pages of eight matches. |
+| **1-8** | Open a record. Choose **R** to resume when available or **D** to delete this entry. |
+| **D** in the list | Delete all matches across pages, respecting the current role, search and status filters. |
+| **B**, **M** | Return to the previous menu or main menu. |
+
+To clear all unfinished jobs, start at the main menu and choose **H**, **U**, then **D** with an empty search. To clear the entire job history choose **H**, **A**, then **D** with an empty search. Review the count. Both single and bulk deletions require `DELETE` followed by `ERASE` and the displayed count. Enter cancels. Deletion permanently removes the selected JSON records only. VM files, downloaded images, backups and the separate role checkpoint remain. Close other launcher sessions first.
+
+The launcher stores one plaintext JSON file per job under `~/.virtualbox-operations/` (`$HOME\.virtualbox-operations` in PowerShell). Keep this user directory private. Records may contain local paths, guest names, login names, media digests, VM identifiers, resource settings, timestamps and the last stage. Passwords, approval phrases, raw command output and session credentials are excluded. Keep sensitive values out of ordinary text fields.
+
+For an interrupted creation, select the draft and choose **R**. Confirm the physical host again. Accept the saved profile, name, provisioning method and media with Enter, or edit the defaults. The launcher rechecks the media digest and requests fresh network and creation approvals. Enter fresh passwords. An invalid resource value repeats that field. Matching guest and administrator passwords repeat only the administrator prompt. Use uppercase **B** or **M** at editable setup fields. At a hidden password prompt use an empty first entry to pause. Ctrl+C stops the launcher and leaves the job unfinished.
+
+Resuming an unfinished job updates its record. Retrying a failed job creates a separate attempt. Other operations reopen the relevant tool and require fresh target selection. Downloads restart if no complete verified file is present. After registration has been attempted, inspect the recorded UUID and folder before taking any recovery action. The launcher will not repeat creation from that draft.
+
+At a prompt such as `STOP <vm-uuid>`, type `STOP` and press Tab in an interactive Windows console or a Unix terminal with Python readline. For a multiword action type the full action first. Check the completed UUID and any additional required words before pressing Enter. Tab never submits the command. Full manual entry remains available.
 
 ### Checkpoints and recovery
 

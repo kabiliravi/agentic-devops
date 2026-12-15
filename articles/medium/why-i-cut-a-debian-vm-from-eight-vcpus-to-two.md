@@ -285,6 +285,8 @@ Choosing **Find versions online** reads the [Debian release index](https://cdima
 
 For a small test guest, the suggested settings are two vCPUs, 2,048 MiB of RAM and a 32 GiB dynamic disk. I would allow outbound NAT for the network installer, review `debian-vm.localdomain` and `vmuser`, and enter distinct temporary user and root passwords at the hidden prompts. The installer can retain credentials, so I would protect the files and rotate both passwords after setup.
 
+If I accidentally enter the same password twice for different accounts, the wizard asks me to replace just the administrator password. If I close the terminal, **H Job history** lets me search for the unfinished VM and reopen its settings. I still have to confirm the target and enter both passwords again. The [saved draft](../../skills/onprem/virtualbox-operations/README.md#job-history-and-saved-drafts) lives under my home directory and includes the ISO path and checksum. Once registration has been attempted, I would inspect the UUID before doing anything else.
+
 The three prompts mark different decisions. `DOWNLOAD` saves the image. `CREATE debian-vm` registers the guest and creates its disk. VirtualBox then previews the unattended setup. Only `INSTALL` starts the installer headlessly. If I stop at the preview, I have a powered-off VM to inspect. After a start, I still need to check that Debian boots from disk and that the services I care about respond.
 
 The [installation guide](../../skills/onprem/virtualbox-operations/README.md#find-and-verify-a-guest-iso) lists other distributions, including Ubuntu with LTS first, and explains when to bring licensed or prepared media. Release lookup and profile selection were checked on Windows. This example describes a planned installation.

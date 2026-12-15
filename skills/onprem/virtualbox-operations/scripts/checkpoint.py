@@ -19,6 +19,7 @@ class State:
         self.role = role
         self.machine = checksum([socket.gethostname(), str(Path.home())])
         base = Path.home() if base is None else base
+        self.home = base
         for name in (".agentic-devops", "virtualbox-operations"):
             base = base / name
             base.mkdir(mode=0o700, exist_ok=True)
@@ -51,6 +52,8 @@ class State:
     def save(self, step, status, section=""):
         if step not in self.allowed:
             raise ValueError("Unknown workflow step")
+        if getattr(self, "job", None) and section and status == "pending":
+            self.job.update(section)
         data = dict(schema=1, role=self.role, machine=self.machine, step=step, status=status, section=section)
         fd, path = tempfile.mkstemp(dir=str(self.path.parent))
         try:

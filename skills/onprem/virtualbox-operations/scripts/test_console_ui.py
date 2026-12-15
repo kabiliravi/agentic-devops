@@ -32,6 +32,31 @@ class Console(unittest.TestCase):
         stack.enter_context(patch.object(sys, "stdout", self.out))
         stack.enter_context(patch.object(sys, "stderr", self.err))
 
+    def test_iso_progress_redraws_two_rows(self):
+        with patch.object(ui.time, "monotonic", side_effect=[1, 2, 2.01]):
+            update = ui.download_progress(4_000_000)
+            update(0)
+            update(2_000_000)
+            update(4_000_000, final=True)
+        display = self.out.getvalue()
+        self.assertEqual(display.count("\033[2A"), 2)
+        self.assertIn("50%", display)
+        self.assertIn("2.0 / 4.0 MB downloaded", display)
+        self.assertIn("100%", display)
+        self.assertTrue(display.endswith("4.0 / 4.0 MB downloaded\n"))
+
+    def test_iso_unknown_size(self):
+        ui.download_progress(0)(1_000_000, final=True)
+        self.assertIn("1.0 MB downloaded (total unknown)", self.out.getvalue())
+        self.assertNotIn("%", self.out.getvalue())
+
+    def test_iso_plain_summary(self):
+        with patch.dict(os.environ, {"VBOX_PLAIN": "1"}):
+            update = ui.download_progress(3_000_000)
+            update(0)
+            update(3_000_000, final=True)
+        self.assertEqual(self.out.getvalue(), "3.0 / 3.0 MB downloaded\n")
+
     def test_launcher_and_role_choices_have_icons(self):
         import workflow
         self.assertEqual(set(workflow.ACTION_ICONS), set(workflow.LABELS))
@@ -44,7 +69,7 @@ class Console(unittest.TestCase):
         for role in workflow.ROLES:
             self.out.seek(0)
             self.out.truncate()
-            with patch.object(workflow, "State") as state, patch.object(workflow, "local"), \
+            with patch.object(workflow.job_history, "History"), patch.object(workflow, "State") as state, patch.object(workflow, "local"), \
                     patch.object(workflow, "advice", return_value=""), patch.object(workflow, "input", return_value="0"):
                 state.return_value.read.return_value = dict(step="diagnose", status="pending", section="")
                 workflow.run(role, home_menu=True)

@@ -156,8 +156,73 @@ def enable_editing():
             readline.parse_and_bind(binding)
 
 
+_UUID_PROMPT = re.compile(
+    r"\bType ([A-Z]+(?: [A-Z]+)*) ([a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12})\b")
+
+
+def complete_target(line, token):
+    """Require the full action. Tab only supplies the remainder of the UUID."""
+    action = token.rsplit(" ", 1)[0]
+    return token if line and len(line) >= len(action) and token.startswith(line) else line
+
+
+def windows_confirmation(token, read, echo):
+    line = ""
+    while True:
+        char = read()
+        if char in ("\r", "\n"):
+            echo("\n")
+            return line
+        if char in ("\x00", "\xe0"):
+            read()
+        elif char == "\x03":
+            raise KeyboardInterrupt
+        elif char == "\x1a":
+            raise EOFError
+        elif char == "\t":
+            completed = complete_target(line, token)
+            echo(completed[len(line):])
+            line = completed
+        elif char in ("\b", "\x7f", "\x15"):
+            count = len(line) if char == "\x15" else min(1, len(line))
+            echo("\b \b" * count)
+            line = line[:len(line)-count]
+        elif char.isprintable():
+            line += char
+            echo(char)
+
+
+def target_input(prompt, token):
+    if WINDOWS:
+        import msvcrt
+        say(prompt, end="", kind="prompt", flush=True)
+        return windows_confirmation(token, msvcrt.getwch,
+                                    lambda s: builtins.print(s, end="", flush=True))
+    try:
+        import readline
+    except ImportError:
+        return builtins.input(prompt)
+    old, delimiters = readline.get_completer(), readline.get_completer_delims()
+    def complete(text, state):
+        if not state and text == readline.get_line_buffer() and complete_target(text, token) != text:
+            return token
+        return None
+    try:
+        readline.set_completer_delims("")
+        readline.set_completer(complete)
+        readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "")
+                                else "tab: complete")
+        return builtins.input(prompt)
+    finally:
+        readline.set_completer(old)
+        readline.set_completer_delims(delimiters)
+
+
 def ask(prompt=""):
     enable_editing()
+    match = _UUID_PROMPT.search(prompt)
+    if match and sys.stdin.isatty() and sys.stdout.isatty():
+        return target_input(prompt + "(Tab after action) ", " ".join(match.groups()))
     # Print styling outside the line editor so cursor movement counts only typed text.
     if prompt and terminal(sys.stdout) and sys.stdin.isatty():
         kind = "warn" if re.search(r"\b(APPLY|HANDOFF|INSTALL|STOP|DELETE|PURGE|WRITE|DETACH|BACKUP)\b", prompt) else "prompt"
@@ -231,6 +296,44 @@ def activity(label, progress=None):
         _active = False
         with _lock:
             clear_frame()
+
+
+def download_progress(size):
+    """Redraw two terminal rows. A completed transfer still needs verification."""
+    stream = sys.stdout
+    live = terminal(stream) and not os.getenv("VBOX_NO_SPINNER")
+    next_frame = 0
+    drawn = False
+
+    def update(done, final=False):
+        nonlocal drawn, next_frame
+        now = time.monotonic()
+        if not final and (not live or now < next_frame):
+            return
+        next_frame = now + 0.15
+        amount = f"{done / 1_000_000:,.1f}"
+        if size:
+            pct = min(100, done * 100 // size)
+            detail = f"{amount} / {size / 1_000_000:,.1f} MB downloaded"
+        else:
+            detail = f"{amount} MB downloaded (total unknown)"
+        width = shutil.get_terminal_size().columns - 1
+        if not live or width < 16:
+            if final:
+                say(detail)
+            return
+        title = "Downloading ISO"
+        if size:
+            length = min(40, width - 7)
+            filled = length * pct // 100
+            title = "[" + "#" * filled + "-" * (length - filled) + f"] {pct:3d}%"
+        rewind = "\033[2A" if drawn else ""
+        stream.write(rewind + "\r\033[2K" + paint(title, "info") +
+                     "\n\r\033[2K" + detail[:width] + "\n")
+        stream.flush()
+        drawn = True
+
+    return update
 
 
 def hash_blocks(stream):

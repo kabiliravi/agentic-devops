@@ -27,12 +27,16 @@ def configure(uid, data):
         value = "off" if old == "on" else "on"
     else:
         vm.need(old and old.isdecimal(), "Missing original allocation.")
-        value = ask("New allocation (whole number): ").strip()
-        vm.need(value.isascii() and value.isdecimal() and len(value) <= 9 and int(value) > 0,
-                "Enter a positive whole number.")
-        value = str(int(value))
-        if key == "cpus":
-            vm.need(int(value) <= (os.cpu_count() or 0), "Check available host CPU capacity.")
+        import navigation as nav
+        while True:
+            value = ask("New allocation (whole number, B back or M main): ").strip()
+            if value.lower() in ("b", "m"):
+                raise nav.Jump(nav.PARENT if value.lower() == "b" else nav.MAIN)
+            if value.isascii() and value.isdecimal() and len(value) <= 9 and int(value) > 0:
+                if key != "cpus" or int(value) <= (os.cpu_count() or 0):
+                    value = str(int(value))
+                    break
+            say("Enter a positive whole number within host CPU capacity.")
     if old == value:
         say("Already configured. No change.")
         return

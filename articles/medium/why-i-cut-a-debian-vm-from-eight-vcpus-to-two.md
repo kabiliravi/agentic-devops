@@ -124,6 +124,10 @@ I tried **Inspect one registered VM** twice while preparing that experiment. Bot
 
 The Debian host menu now offers `CHANGE` after inspection. It carries the UUID into a detailed preview, checks the owner and shows the disks and network adapters alongside CPU and RAM. I can leave with **0** or pick one resource. If I select four vCPUs, the wizard shows the change from two to four and asks whether I want a fresh offline backup.
 
+When I tried that route on the live server, I didn’t reach the CPU prompt. The first inspection showed a running guest. The account that owned the settings saw it offline. The script found an active VM process and stopped. The two-vCPU setting stayed in place.
+
+That’s a useful distinction when reading the transcript. I had verified who owned the settings file. I still needed to identify who owned the running process. I added a [session check](changing-virtualbox-resources-from-the-terminal.md#when-two-accounts-disagree) that compares those two facts before offering a change.
+
 I wrote up [the four-vCPU trial and its rollback plan](changing-virtualbox-resources-from-the-terminal.md) separately. The numbers earlier in this article still describe the original experiment. I haven’t measured the proposed four-vCPU configuration yet.
 
 ## How I picked up my Codex session after rebooting the physical server

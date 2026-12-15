@@ -20,6 +20,9 @@ class Resources(unittest.TestCase):
                             '<StorageController name="SATA" type="AHCI" PortCount="1">'
                             '<AttachedDevice port="0" type="HardDisk"/>'
                             '</StorageController></StorageControllers></Hardware></Machine></VirtualBox>')
+        audit = patch.object(vm.vm_sessions, "audit", return_value=("running", "123"))
+        self.audit = audit.start()
+        self.addCleanup(audit.stop)
         self.uid = str(uuid.uuid4())
         self.fs = str(uuid.uuid4())
         self.medium = str(uuid.uuid4())
@@ -121,6 +124,7 @@ class Resources(unittest.TestCase):
             first = [vm.socket.gethostname(), account.pw_name, "1"]
             last = ["guest", "no", "APPLY "+self.uid]
             attached = dict(offline, **{'"SATA-ImageUUID-1-0"': self.medium, '"SATA-1-0"': str(self.disk)})
+            self.audit.side_effect = [("running", "123"), ("running", "123"), ("poweroff", None)] * 2
             check.side_effect = [online, online, offline, attached]
             with patch("builtins.input", side_effect=first+["5", "data", "10"]+last):
                 vm.main(self.folder)
@@ -171,6 +175,7 @@ class Resources(unittest.TestCase):
             transition.assert_not_called()
             command.assert_not_called()
             kvm.side_effect = None
+            self.audit.side_effect = [("running", "123"), ("running", "123"), ("poweroff", None)]
             check.side_effect = [online, online, offline]
             with patch("builtins.input", side_effect=args):
                 vm.main(self.folder)
@@ -180,6 +185,7 @@ class Resources(unittest.TestCase):
             undo = json.loads((self.folder/self.uid/"settings.undo").read_text())
             self.assertEqual(undo["before"], {"cpus": "2"})
 
+            self.audit.side_effect = None
             args[-2] = "yes"
             transition.reset_mock()
             transition.side_effect = [dict(online, cpus="4")]
@@ -200,6 +206,7 @@ class Resources(unittest.TestCase):
                 vm.main(self.folder)
             command.assert_not_called()
             checksum.side_effect = None
+            self.audit.side_effect = [("running", "123"), ("running", "123"), ("poweroff", None)]
             check.side_effect = [online, online, offline]
             with patch("builtins.input", side_effect=args):
                 vm.main(self.folder)
@@ -259,3 +266,26 @@ class Resources(unittest.TestCase):
             self.assertFalse(vm.ask_backup())
             with self.assertRaisesRegex(ValueError, "Cancelled"):
                 vm.ask_backup()
+
+    def test_handoff_exits_before_resource_selection(self):
+        from contextlib import ExitStack
+        import pwd
+        self.audit.return_value = ("handoff", "101")
+        with ExitStack() as stack:
+            def mock(obj, key, **kwargs):
+                return stack.enter_context(patch.object(obj, key, **kwargs))
+            mock(vm.os, "geteuid", return_value=0)
+            mock(vm.ctl, "owner")
+            mock(vm.host, "registry", return_value={self.uid: self.cfg})
+            recover = mock(vm.vm_sessions, "recover")
+            settings = mock(vm, "settings")
+            inputs = [vm.socket.gethostname(), pwd.getpwuid(0).pw_name]
+            with patch("builtins.input", side_effect=inputs):
+                vm.main(self.folder, selected=self.uid)
+            recover.assert_called_once()
+            settings.assert_not_called()
+            self.audit.return_value = ("running", "111")
+            with patch("builtins.input", side_effect=inputs + ["1"]):
+                vm.main(self.folder, sessions=True)
+            recover.assert_called_once()
+            settings.assert_not_called()

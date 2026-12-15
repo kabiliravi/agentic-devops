@@ -17,6 +17,7 @@ import automate as host
 import lifecycle as ctl
 import post_boot
 import vm_backup
+import vm_sessions
 from lifecycle import require
 from vbox_repair import select
 
@@ -289,7 +290,7 @@ def full_backup(uid, cfg, account, data, before_stop):
     print("Full backup verified", completed)
 
 
-def main(base=Path("/root/.vbox-resources"), selected=None):
+def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False):
     require(os.geteuid() == 0, "Run on Debian as administrator")
     os.umask(0o077)
     hostname = socket.gethostname()
@@ -304,11 +305,17 @@ def main(base=Path("/root/.vbox-resources"), selected=None):
         print("Select the VM by its UUID and settings file")
         uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
     cfg = registry[uid]
-    require(host.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration")
+    ctl.name(uid)
     folder = base / uid
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = open(folder/"lock", "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    evidence = vm_sessions.audit(uid, cfg, account)
+    if evidence[0] == "handoff":
+        vm_sessions.recover(uid, cfg, account, folder, evidence, restart_check)
+        return
+    if sessions:
+        return
     data = host.check_config(uid, cfg, account)
     host.service_check(uid, account)
     running = data["VMState"] == "running"
@@ -370,6 +377,8 @@ def main(base=Path("/root/.vbox-resources"), selected=None):
     print("Confirm recovery console, tested recovery plan and maintenance window.")
     require(input("Type APPLY "+uid+": ") == "APPLY "+uid, "Cancelled")
     def recheck():
+        require(vm_sessions.audit(uid, cfg, account)[0] == data["VMState"],
+                "VM session changed. Reopen the session diagnosis.")
         fresh = host.check_config(uid, cfg, account)
         verify(fresh, {k: data[k] for k in data if k in ("VMState", "cpus", "memory", "hardwareuuid")
                        or k.startswith(("nic", "bridgeadapter", '"'))})
@@ -404,6 +413,7 @@ def main(base=Path("/root/.vbox-resources"), selected=None):
             if "VBOX_E_INVALID_OBJECT_STATE" not in str(exc):
                 raise
             require(ctl.check_state(uid, str(cfg))["VMState"] == "poweroff", "Stop incomplete")
+    require(vm_sessions.audit(uid, cfg, account)[0] == "poweroff", "Session still active.")
     offline = host.check_config(uid, cfg, account)
     require(offline["VMState"] == "poweroff", "VM must be off")
     host.disk_check(cfg, account)
@@ -453,6 +463,9 @@ def main(base=Path("/root/.vbox-resources"), selected=None):
 if __name__ == "__main__":
     try:
         require(len(sys.argv) <= 2, "Expected at most one inspected VM UUID")
-        main(selected=str(uuid.UUID(sys.argv[1])) if len(sys.argv) == 2 else None)
+        if sys.argv[1:] == ["--sessions"]:
+            main(sessions=True)
+        else:
+            main(selected=str(uuid.UUID(sys.argv[1])) if len(sys.argv) == 2 else None)
     except (ValueError, KeyError, OSError, EOFError, KeyboardInterrupt, subprocess.SubprocessError, ET.ParseError) as exc:
         sys.exit(f"Stopped: {exc}. Check VM power and volume state before retrying.")

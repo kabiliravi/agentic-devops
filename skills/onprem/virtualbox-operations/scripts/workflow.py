@@ -30,6 +30,7 @@ DEBIAN = {
     "kvm": ("Debian KVM preview, apply, verification or rollback", "005-kvm-fix.sh"),
     "shutdown": ("Debian pre-reboot readiness and graceful stop", "003-pre-reboot.sh"),
     "resources": ("Debian change CPUs, RAM, network adapters or guest storage", "009-resources.sh"),
+    "sessions": ("Debian VM session diagnosis and owner recovery", "009-resources.sh", "--sessions"),
 }
 HOST = {"inspect": "Inspect one registered VM", "create": "Create a headless VM",
         "start": "Start headless", "stop": "Graceful ACPI shutdown",
@@ -159,6 +160,9 @@ def execute(role, action, state, resume=""):
                 state.save("resources", "pending", "")
                 return debian("resources", uid)
         if action in ("start", "stop"):
+            if on_debian():
+                vm.need(Path(data["CfgFile"]).stat().st_uid == os.geteuid(),
+                        "Use the VM settings owner. Run Debian VM session diagnosis and owner recovery first.")
             vm.power(uid, action == "start")
         elif action == "backup":
             vm.backup(uid, data)
@@ -166,6 +170,8 @@ def execute(role, action, state, resume=""):
 
 
 def advice(role, report, last, status):
+    if last in ("sessions", "resources") and status != "complete":
+        return "Run Debian VM session diagnosis and owner recovery. Verify ownership before retrying."
     if last in ("cold", "shutdown", "stop"):
         return "Recheck power state. A shutdown or interrupted backup can leave the VM off. Inspect before starting."
     if last in ("retire", "create"):
@@ -200,7 +206,7 @@ def utility(key, role=None):
 
 
 def prerequisites(action):
-    if action == "resources":
+    if action in ("resources", "sessions"):
         print("Checking Debian host tools before selecting a VM...")
         if os.geteuid() != 0:
             print("Open a host administrator shell and run ./start.sh again.")
@@ -214,7 +220,7 @@ def prerequisites(action):
             required += ["VBoxManage", "runuser"]
         if action in ("cold", "recovery"):
             required += ["lsblk", "findmnt", "umount", "mount", "tune2fs"]
-        if action in ("cold", "shutdown", "legacy", "resources"):
+        if action in ("cold", "shutdown", "legacy", "resources", "sessions"):
             required += ["fuser", "systemctl"]
         if action == "cold":
             required += ["tar", "du"]

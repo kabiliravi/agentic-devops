@@ -94,4 +94,6 @@ def audit(uid, cfg, account):
         print("Service and guest running. Verify boot timing, SSH and application access separately.")
         return 0
     print("REVIEW REQUIRED. Do not start another instance or unload modules.")
+    if not running:
+        print("Use Physical host > Debian VM session diagnosis and owner recovery to compare both accounts.")
     return 2

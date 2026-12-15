@@ -346,6 +346,29 @@ The scan shows module reference counts, `enable_virt_at_load`, PIDs with visible
 
 Exit status `0` means the requested checks found no issue in this snapshot. Status `2` means review is needed, including when the host lacks a visible `/dev/kvm` device. Status `1` indicates cancellation or a launcher error. Neither mode writes an automation report, changes modules, restarts services or reboots the host. No rollback is needed. Obtain separate approval for any recovery action.
 
+## Diagnose a VM session ownership conflict
+
+If inspection says running but the selected account reports poweroff, leave the VM alone while checking the two views. From a normal root login on the physical Debian host, run `./start.sh` from the skill directory. Choose **1 Physical host / VirtualBox owner → 17 Debian VM session diagnosis and owner recovery**. Confirm the host, enter the Linux login that owns the VM settings and select the UUID. Custom VirtualBox session paths are unsupported.
+
+The [session checker](scripts/vm_sessions.py) looks up the selected UUID in both root's and the owner's registered and running lists. It compares their live VM state and configuration paths with the XML and file UID. It reports VM processes and session managers by UID, PID and parent PID without dumping command lines. It checks the per-VM systemd unit, including the configured user, active state, result and control group when available. A VBoxSVC process alone does not establish which guest is running.
+
+| Result | Next action |
+| --- | --- |
+| Owner session verified | Check power state. Use **16** for the resource preview. A shared registration alone needs no restart. |
+| Wrong settings owner | Reopen **17** with the login for the reported settings UID. |
+| Both accounts claim the VM, paths differ, a process is missing, service state conflicts or access is incomplete | Stop and resolve the reported discrepancy from the host console. Never use a second start to test the result. |
+| Root alone runs the matching VM and the selected non-root owner reports poweroff | Review the proposed handoff. Press Enter to cancel without a shutdown. |
+
+### Return a running guest to the settings owner
+
+The separate `HANDOFF <UUID>` confirmation authorizes downtime for one graceful shutdown and restart. Check a tested backup, recovery console and maintenance window first. The handoff saves a settings copy. It cannot create a full backup of a running guest. The optional resource backup prompt belongs to the later change.
+
+Before stopping, the helper rechecks the PID, registrations, service, disk access, ACPI and KVM risk. It sends ACPI through the verified root session. Both accounts must then report poweroff, the matching process must be gone, and the disks must be released. Only then can the selected owner start the VM through its managed unit or the headless helper. The script checks the running process and inventories again and exits. It never unregisters a VM, rewrites ownership, kills a process or starts a second copy.
+
+If shutdown or restart cannot be verified, the guest may remain off. Reopen **17** before retrying. Review the console and service journal if the check fails. Restore service under the verified owner only after poweroff and disk release are confirmed. No CPU or disk setting is changed by the handoff. Verify SSH and applications from the usual client before planning a separate resource change. A registration remains visible to both accounts. The Debian portable start and stop options reject a different settings owner.
+
+The resource wizard runs the same audit automatically and repeats it before applying a change. The recovery path has simulated test coverage. A live handoff needs separate verification on a disposable VM.
+
 ## Change VM resources
 
 Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
@@ -354,7 +377,7 @@ Run `./start.sh` as the Debian host administrator and choose **Physical host** �
 
 1. Run `./start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.
 2. Choose **16 Debian change CPUs, RAM, network adapters or guest storage**. Use the label if numbering changes. The launcher checks required host tools. Use **T** for missing software if prompted. If you chose **2 Inspect one registered VM**, enter the VM number alone (for example, `1`), then type `CHANGE` to continue with its UUID. Enter returns to the host menu.
-3. Confirm the hostname, enter the Linux account that owns the VM and select the correct UUID and settings path. Read **Current VM specifications** before choosing an operation. Verify the name, UUID, state, configured guest OS, vCPUs, memory, hard disks and network adapters. Disk capacity is the virtual size. Size on host measures image storage. Neither measures guest filesystem free space. Unavailable sizes appear as `unknown`. A conflicting disk identity stops the wizard. Choose **0** to return without changing the VM.
+3. Confirm the hostname, enter the Linux account that owns the VM and select the correct UUID and settings path. If the [session audit](#diagnose-a-vm-session-ownership-conflict) detects a conflict, resolve it first. Read **Current VM specifications** before choosing an operation. Verify the name, UUID, state, configured guest OS, vCPUs, memory, hard disks and network adapters. Disk capacity is the virtual size. Size on host measures image storage. Neither measures guest filesystem free space. Unavailable sizes appear as `unknown`. A conflicting disk identity stops the wizard. Choose **0** to return without changing the VM.
 4. If the preview shows two vCPUs, choose **1 vCPUs** at **Which resource do you want to change?** and enter **4** as the new total. Before approval the wizard checks the available CPU range, I/O APIC, CPU hot-plug, managed service state and disk access. For a running guest it checks ACPI and looks for KVM conflicts. Resolve any reported failure before retrying.
 5. Review `Proposed vCPU change: 2 -> 4`, **Resource preflight PASS**, console access and downtime. Answer the [backup question](#backup-choice-before-a-resource-change). Enter the displayed `APPLY <UUID>` only when ready. The wizard rechecks before shutdown, verifies released disks and saves the configuration before editing. A running VM is restarted and its VirtualBox settings are checked again.
 6. Verify application health. To reverse the latest change, return through `./start.sh` and the same resource menu, choose **9 Undo** and verify the proposed previous values before approval.

@@ -77,3 +77,13 @@ class InspectResources(unittest.TestCase):
             checks.assert_called_once_with("resources")
             save.assert_called_once_with("resources", "pending", "")
             launch.assert_called_once_with("resources", uid)
+
+    def test_debian_power_requires_configuration_owner(self):
+        with patch.object(w, "on_debian", return_value=True), \
+                patch.object(w.os, "geteuid", create=True, return_value=-1), \
+                patch.object(w.vm, "pick", return_value=("vm", {"CfgFile": __file__})), \
+                patch.object(w.prompt, "confirm", return_value=True), patch.object(w.vm, "power") as power:
+            for operation in ("start", "stop"):
+                with self.assertRaisesRegex(ValueError, "settings owner"):
+                    w.execute("host", operation, None)
+            power.assert_not_called()

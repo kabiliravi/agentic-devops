@@ -31,6 +31,30 @@ After the short inventory line, the launcher asks me to type `CHANGE` or press E
 
 There’s a second route for a host administrator whose own VirtualBox inventory is empty. From the physical host menu, choose **16 Debian change CPUs, RAM, network adapters or guest storage**. This route asks for the owner first and lists that account’s registered machines.
 
+## When two accounts disagree
+
+On my first live attempt with `CHANGE`, the script stopped before showing the resource menu. The settings file belonged to the account I’d entered. The current and previous XML both showed two CPUs. Then I saw this message.
+
+```text
+Active VM process despite offline state.
+```
+
+The administrator’s inventory had just shown the guest running. The selected owner saw it offline. Either observation on its own could lead to a bad decision. Starting the guest again could put a second process in competition for the same disk.
+
+I added **17 Debian VM session diagnosis and owner recovery** under **Physical host**. The resource menu also runs this check automatically. I confirm the host, choose the settings owner and match the VM UUID. Then I read three parts of the report together.
+
+1. **Registration.** Do both accounts point to the same settings file? Which account lists this UUID as running?
+2. **Process.** Which Linux UID owns the matching VM process? The presence of a VirtualBox session manager alone tells me very little about a specific guest.
+3. **Service.** Which user is configured in systemd? What state did the unit report, and does the process belong to its control group when that information is available?
+
+Two registrations can coexist while only one account runs the guest. If that’s the intended owner and the checks agree, there’s nothing to move. If the evidence is incomplete or contradictory, the wizard stops.
+
+There’s one case the helper can correct. Root must be the only account running the matching VM, and the non-root settings owner must have the same VM registered and report it powered off. With the service checks satisfied, the wizard offers a handoff. Pressing Enter leaves the VM alone.
+
+I’d schedule downtime and check a tested backup and console access before typing `HANDOFF` followed by the displayed UUID. The script checks the process again, saves a settings copy and requests a graceful shutdown through the running account. It waits for both accounts to report poweroff and checks that the process has exited and released the disks. It can then start the guest under the intended owner and verify the new session. If a check fails, the VM may stay off.
+
+The handoff ends there. I’d test SSH and the application before reopening the resource menu. My original output established the disagreement. It didn’t establish which account owned the live process, and I haven’t run a production handoff.
+
 ## Read the preview before choosing a resource
 
 The preview shows the name, UUID, power state, configured guest OS, vCPUs and RAM. It also lists the attached hard disks by controller and port, plus each enabled network adapter’s model, mode and cable state. For a bridged adapter I can see the host interface.

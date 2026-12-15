@@ -1,0 +1,10 @@
+{
+  "source": "docs/wiki",
+  "branch": "main",
+  "exclude": ["README.md", "**/README.md", "templates/**"],
+  "map": [
+    {"code": "algorithms/{category}/{topic}/**", "page": "algorithms/{category}/{Topic}.md"},
+    {"code": "data-structures/{category}/{topic}/**", "page": "data-structures/{category}/{Topic}.md"}
+  ],
+  "reviewed_through": null
+}

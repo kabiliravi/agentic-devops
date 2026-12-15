@@ -1,0 +1,99 @@
+# How I plan a VirtualBox CPU change from the terminal
+
+*I want to try four vCPUs on a Debian guest that runs well with two. Before I touch the CPU count, I want to know which VM will stop, what I can recover and how I’ll judge the result.*
+
+I inspected the same VirtualBox guest twice. Each time I got a line like this, with the identifying details changed.
+
+```text
+VM 'birch-vm' <VM-UUID> running 2 CPUs 16384 MiB
+```
+
+Then I was back at the main menu. I’d found the right machine. Why did I have to find it again to change anything?
+
+That extra selection worried me because two Linux accounts on this host had registered the same VM. During [an earlier performance investigation](why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md), one account had shown a powered-off machine while the guest was still answering SSH. I wanted the next screen to remember the UUID and check it against the account that owned the settings file.
+
+That’s how the `CHANGE` prompt made its way into [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md). Here’s how I’d use it for the next CPU trial.
+
+## Start with the machine you intend to stop
+
+I use an administrator shell on the physical Debian host. From the repository root I run the launcher.
+
+```bash
+cd skills/onprem/virtualbox-operations
+./start.sh
+```
+
+The resource wizard uses VirtualBox 7.2, Python 3.9 or newer, systemd, runuser and fuser. The launcher checks local tools. **T** opens the software setup menu. I also need an approved maintenance window, a tested recovery path and access to the host console if the guest loses networking.
+
+I choose **1 Physical host / VirtualBox owner**, then **2 Inspect one registered VM**. If the prompt says `VM number (1-1, Enter cancels)`, I type just `1`. The two numbers describe the allowed range.
+
+After the short inventory line, the launcher asks me to type `CHANGE` or press Enter to return. I type `CHANGE`, confirm the physical hostname and enter the Linux account that owns the VM. If that account doesn’t have the inspected UUID, the wizard stops.
+
+There’s a second route for a host administrator whose own VirtualBox inventory is empty. From the physical host menu, choose **16 Debian change CPUs, RAM, network adapters or guest storage**. This route asks for the owner first and lists that account’s registered machines.
+
+## Read the preview before choosing a resource
+
+The preview shows the name, UUID, power state, configured guest OS, vCPUs and RAM. It also lists the attached hard disks by controller and port, plus each enabled network adapter’s model, mode and cable state. For a bridged adapter I can see the host interface.
+
+Three storage numbers are easy to confuse. Imagine a virtual disk with 100 GiB of capacity and an image occupying 15 GiB on the host. I still don’t know how much space is free inside the guest. A small root partition could already be full. I’d check the filesystem that holds the application data before deciding to add storage.
+
+If VirtualBox can’t report a disk size, the preview says `unknown`. A mismatch between the live and saved disk identities stops the workflow. If anything else looks wrong, **0** takes me back without changing the VM.
+
+## Ask for four in total
+
+My last inspection showed two vCPUs and 16 GiB of RAM on a host reporting eight CPUs. At **Which resource do you want to change?** I choose **1 vCPUs** and enter **4**. The prompt takes the new total. Here’s the proposal I expect.
+
+```text
+Proposed vCPU change: 2 -> 4
+```
+
+The wizard checks the CPU range available to the process, I/O APIC and CPU hot-plug settings. It checks the managed boot service when present and checks access to the settings and disks. For a running guest, it also checks ACPI and looks for KVM conflicts that could prevent VirtualBox from starting again.
+
+That last check matters on this host. After an earlier physical reboot, the boot service tried to start the VM while another hypervisor held VT-x. I’d rather discover that risk while the application is still serving requests.
+
+## Decide how much downtime to buy
+
+Once the checks pass, the wizard asks a question that used to live in a separate backup menu.
+
+```text
+Create a full VM backup before this change? [yes/no, Enter cancels]
+```
+
+**Yes** means I’m budgeting time to copy the VM directory and verify the archive. After I approve the proposed change with the displayed `APPLY <UUID>` phrase, the [guided backup](../../skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup) asks me to choose a separate eligible ext4 partition. Mounting, allowing writes and stopping the selected VM have their own confirmations.
+
+For this CPU change, the guest can stay off from the start of the copy until the new settings are verified. The helper compares the archive with the offline source and rechecks SHA-256. A cancellation or failed verification stops the change. A failure after shutdown can leave the VM off, so I check its state before retrying.
+
+**No** skips the new archive. I’d choose it only if I already had a tested backup recent enough for the data I could afford to lose. The wizard still saves the VM settings before editing them. That XML can tell me the old CPU count. It can’t recover a database.
+
+**Enter** cancels before shutdown. I can use that exit if I discover that the available maintenance window is too short.
+
+The Debian backup covers a dedicated VM directory with ordinary local VDI files. External data and host services need their own recovery plans. Snapshot chains require a different backup method. A successful checksum is one step toward recovery. I still need to boot an isolated copy and check the application data.
+
+## What happens while the guest is off
+
+The wizard rechecks the target before shutdown, confirms the VM has powered off and checks that its disks are released. It saves the configuration, applies the new count and reads the settings back. If the guest was running, it starts it again and checks the count once more. A VM that started out powered off stays off for a CPU change.
+
+If an offline settings change fails, the wizard attempts to restore the prior values while the VM is still off. A later startup failure needs investigation. I’d inspect the owner’s VM state and service journal before trying another start.
+
+## The same menu handles RAM, networking and storage
+
+I’d leave all three alone during the CPU trial. If I changed them together, I’d lose the chance to learn which change helped.
+
+- **2 RAM** accepts a new total in MiB. For example, 16 GiB is 16,384 MiB. Before reducing it, I’d check the application’s peak memory use.
+- **3 Network adapter model** changes the emulated hardware or selects VirtIO. **4 Network attachment** switches between NAT and a host bridge. I’d verify guest driver support and keep a console open because either change could interrupt SSH.
+- **5 Add data disk** prepares a new ext4 image, converts it to a dynamic VDI and expands the SATA controller if necessary. After restart the guest helper mounts the disk under `/mnt/<name>` and records its filesystem UUID in `/etc/fstab`.
+- **6 Unmount and detach** removes a managed mount and retains the disk as a `.vdi.offline` file. It still occupies host storage. **7** reattaches that disk, and **8** repairs the persistent mount on an attached disk.
+
+Storage automation needs a running Linux guest, a trusted SSH connection, existing noninteractive sudo access for Python and a readable guest hardware UUID. The helper checks that identity before touching the mount. It formats only a newly created image on the host. The [storage prerequisites](../../skills/onprem/virtualbox-operations/README.md#available-resource-operations) also cover the SATA layout and guest tools. I’d stop application writes before removal. A busy mount blocks detachment.
+
+There’s a scheduling wrinkle with removal. If I request a fresh backup, the guest has to start again after the copy so the helper can unmount the filesystem inside Linux. Detaching the disk then takes another shutdown.
+
+## What would convince me to keep four?
+
+I’d first confirm the new count through **Physical host → Inspect one registered VM**. From my usual workstation I’d open the launcher and choose **Trusted client / workstation → Application checks only** to check SSH, Webmin and an application page with recognizable content.
+
+Then I’d repeat the 30-process benchmark from the original investigation under comparable load. I’d record several SSH greeting times and how quickly the application completes a representative job while other users are active. Four vCPUs would earn their place if the job finished sooner without bringing back the long pauses.
+
+If responsiveness regressed, I’d reopen the same resource menu and choose **9 Undo last CPU, RAM or network change**. I’d check that the proposal returns the guest to two vCPUs before approving another maintenance cycle. Undo covers the latest matching settings change. Disk recovery has its own reattach and restore paths.
+
+I’ve verified the two-vCPU inventory on the running server. The earlier standalone production backup also passed its archive comparison and checksum check. The integrated change workflow has been exercised with simulated VirtualBox and SSH calls, and a disposable ext4 image was converted to a VDI. The four-vCPU production trial and an isolated restore are still ahead.

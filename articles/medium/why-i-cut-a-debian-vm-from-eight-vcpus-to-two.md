@@ -12,7 +12,7 @@ Before touching the network, I wanted to answer one question. **Would the VM sti
 
 ## The connection was fast. The greeting took 17 seconds.
 
-The physical machine was a Dell PowerEdge 2950 with two Xeon X5460 processors. Both the host and guest ran Debian 13. The guest had 16 GB of RAM, and VirtualBox bridged its emulated Intel PRO/1000 adapter to a gigabit Ethernet port.
+The physical machine was a Dell PowerEdge 2950 with two Xeon X5460 processors. Both the host and guest ran Debian 13. The guest had 16 GiB of RAM, and VirtualBox bridged its emulated Intel PRO/1000 adapter to a gigabit Ethernet port.
 
 For the examples, I’ll call the host `cedar-hv` and the guest `birch-vm`. A typical login from the host looked like this.
 
@@ -111,10 +111,20 @@ From the repository root, I start with the read-only checks.
 
 ```bash
 cd skills/onprem/virtualbox-operations
-sh start.sh
+./start.sh
 ```
 
 As the VM owner, I choose **Physical host**, then **Debian owner diagnostics and network trials**. In that submenu I select `1` for the host sample and reopen it for `2` to compare SSH and process timing. The scripts prompt for the target details.
+
+## Would I give the guest four CPUs again?
+
+I’d test it. The eight-to-two comparison told me that a smaller VM could run this workload well. It left a practical question open. Could four vCPUs handle more concurrent work without bringing back the long SSH greeting?
+
+I tried **Inspect one registered VM** twice while preparing that experiment. Both times the screen showed the same useful facts, a running guest with two vCPUs and 16,384 MiB of memory. Both times it sent me straight back to the main menu. I wanted to keep that exact VM selected while I decided what to change.
+
+The Debian host menu now offers `CHANGE` after inspection. It carries the UUID into a detailed preview, checks the owner and shows the disks and network adapters alongside CPU and RAM. I can leave with **0** or pick one resource. If I select four vCPUs, the wizard shows the change from two to four and asks whether I want a fresh offline backup.
+
+I wrote up [the four-vCPU trial and its rollback plan](changing-virtualbox-resources-from-the-terminal.md) separately. The numbers earlier in this article still describe the original experiment. I haven’t measured the proposed four-vCPU configuration yet.
 
 ## How I picked up my Codex session after rebooting the physical server
 
@@ -150,7 +160,7 @@ In the physical host menu, I choose **Debian post-boot and KVM audit**. I type `
 
 The first looks for KVM device handles and possible hypervisor processes. The second also checks the current boot journal, the service owner and the VM’s actual state. I found no active KVM users. I also checked for configured guests, services and scheduled jobs.
 
-With the guest powered off, I temporarily unloaded the Intel KVM module and retried the existing systemd service. VirtualBox started the guest under its usual account with two vCPUs, 16 GB of RAM and the VirtIO adapter bridged to the original interface. The service reported `active (exited)`. The guest UUID appeared in the owner’s running list. That second check mattered because the startup service finishes once it has launched the VM.
+With the guest powered off, I temporarily unloaded the Intel KVM module and retried the existing systemd service. VirtualBox started the guest under its usual account with two vCPUs, 16 GiB of RAM and the VirtIO adapter bridged to the original interface. The service reported `active (exited)`. The guest UUID appeared in the owner’s running list. That second check mattered because the startup service finishes once it has launched the VM.
 
 I left hardware virtualization enabled in the BIOS. On this kernel, [KVM can acquire virtualization resources when a guest needs them](https://docs.kernel.org/admin-guide/kernel-parameters.html). My proposed persistent setting is `options kvm enable_virt_at_load=0`. A KVM guest could still compete with VirtualBox if I started both.
 
@@ -174,7 +184,7 @@ That 22 GiB directory changed my plan. I didn’t know what was in it or whether
 
 ## Turning the disk inspection into one guided command
 
-I put those manual steps into the [backup guide](../../skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup). From an administrator shell on the host, I run `sh start.sh` and choose **Physical host → Debian guided disk inspection and backup**.
+I put those manual steps into the [backup guide](../../skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup). From an administrator shell on the host, I run `./start.sh` and choose **Physical host → Debian guided disk inspection and backup**.
 
 The guide offers to run tests, checks the selected VM and shows the disk choices. It recognizes an existing inspection mount. For an unmounted partition it asks before creating the mount point and mounting read-only. It then lists the top-level entries, including hidden ones, and measures the directories on both disks.
 
@@ -204,15 +214,21 @@ The owner’s running list confirmed the original VM had started again. I ran `V
 
 That run answered two questions. The archive matched the powered-off source, and I could read it back after restarting the guest. I still need to boot an isolated copy and check the applications and data.
 
+## What I changed after reading the shutdown log
+
+During a shutdown, the service sent the ACPI request and then failed while asking VirtualBox for the guest state. The journal showed `VBOX_E_INVALID_OBJECT_STATE`. That left me with an awkward question. Had the guest failed to shut down, or had I lost the console while it was closing?
+
+The updated helper sends the power-button request once. If that specific error appears during a shutdown poll, it retries the read within the original three-minute deadline. It still requires confirmation that the guest powered off. On timeout it stops and asks for a console check. I tested that behavior with simulated responses. An existing systemd installation uses its own copy of the helper, so updating the checkout alone leaves the installed service unchanged.
+
 ## What did the restart actually prove?
 
 After the backup I had two pieces of evidence. VirtualBox listed the guest as running, and the archive’s checksum matched. A customer could still be looking at an error page. I added a [client-side health check](../../skills/onprem/virtualbox-operations/README.md#check-application-health-after-a-restart) to answer a different question. What could I reach from the machine I normally use?
 
 ```bash
-sh start.sh
+./start.sh
 ```
 
-The tool tries an authenticated SSH command, checks Webmin over HTTPS and lets me enter each site and application endpoint. For a website I can supply a few words I expect to see. That matters when the server returns a perfectly valid HTTP 200 for a maintenance page.
+On the workstation I choose **Trusted client / workstation → Application checks only**. The tool tries an authenticated SSH command, checks Webmin over HTTPS and lets me enter each site and application endpoint. For a website I can supply a few words I expect to see. That matters when the server returns a perfectly valid HTTP 200 for a maintenance page.
 
 For PostgreSQL or MySQL I select an existing client profile and the tool runs `SELECT 1`. That tells me whether the database can execute a query. I still want to see a recent record in the application. The summary counts skipped categories separately so an untested database doesn’t quietly turn into a green check.
 
@@ -237,12 +253,12 @@ The hardest part of the runbook was remembering which terminal I was in. From my
 I renamed the skill [VirtualBox Operations](../../skills/onprem/virtualbox-operations/README.md). I wanted one command I could remember on my Mac. From the extracted skill directory, I run it without arguments.
 
 ```sh
-sh start.sh
+./start.sh
 ```
 
 The launcher checks Python before it opens the main menu. If Python is missing, I can review the proposed installer and approve it. The **T** menu checks the tools on the machine in front of me. **G** lets me clone the repository, review changes or update a checkout. Publishing to GitHub needs a separate confirmation.
 
-On my Mac I choose **3** for the trusted client, then **2** for the complete diagnostic run. If I only need to check the applications after restarting the guest, I choose **3** again instead. In Windows PowerShell the entry point is `.\start.ps1`. From Command Prompt, `start.bat` launches PowerShell for me. The Windows workflow uses Python and native Windows tools.
+On my Mac I choose **3** for the trusted client, then **2** for the complete diagnostic run. If I only need to check the applications after restarting the guest, I choose **3** for the client role and then **3** for application checks. In Windows PowerShell the entry point is `.\start.ps1`. From Command Prompt, `start.bat` launches PowerShell for me. The Windows workflow uses Python and native Windows tools.
 
 The first pass checks Python and the local tools. I can choose an existing SSH key or allow OpenSSH to prompt for my login in the terminal. With my approval it sends a small read-only Python probe over my existing SSH connections to the host and guest. No agent stays behind. I use the VirtualBox owner’s login for the host. That detail matters because running the inventory under a different account once gave me a misleading view of the server.
 

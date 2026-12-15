@@ -45,6 +45,7 @@ For a complete client diagnostic run choose **3 → 2**. For application checks 
 ## Medium articles
 
 - [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox diagnostics and autostart skills.
+- [How I plan a VirtualBox CPU change from the terminal](articles/medium/changing-virtualbox-resources-from-the-terminal.md) — a Debian walkthrough covering VM inspection, backups, CPU and RAM changes, networking, storage and rollback.
 
 ## Use with coding agents
 

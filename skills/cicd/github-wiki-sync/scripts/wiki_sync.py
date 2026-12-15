@@ -22,11 +22,43 @@ from urllib.parse import quote, unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib  # noqa: E402
 
-INLINE_LINK = re.compile(r"(!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\()(<[^>]+>|[^)\s]+)((?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\))")
+LINK_START = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(")
+LINK_END = re.compile(r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 REFERENCE_DEF = re.compile(r"^(\s{0,3}\[(?!\^)[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$")
 WIKI_LINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
+
+
+def inline_targets(text):
+    """Yield destination spans, excluding the title and outer parentheses."""
+    cursor = 0
+    while True:
+        match = LINK_START.search(text, cursor)
+        if not match:
+            return
+        start = cursor = match.end()
+        if text.startswith("<", start):
+            end = text.find(">", start) + 1
+            if not end:
+                continue
+        else:
+            end = start
+            depth = 0
+            while end < len(text) and not text[end].isspace():
+                if text[end] == "(":
+                    depth += 1
+                elif text[end] == ")":
+                    if not depth:
+                        break
+                    depth -= 1
+                end += 1
+            if depth:
+                continue
+        close = LINK_END.match(text, end)
+        if close and end > start:
+            yield start, end
+            cursor = close.end()
 
 
 class Renderer:
@@ -78,9 +110,6 @@ class Renderer:
         return target
 
     def rewrite_segment(self, text, page_rel, where):
-        def inline(match):
-            return match.group(1) + self.resolve(match.group(2), page_rel, where) + match.group(3)
-
         def wiki_link(match):
             target = (match.group(2) or match.group(1)).strip()
             page, _ = wikilib.split_target(target)
@@ -88,11 +117,19 @@ class Renderer:
                 self.errors.append(f"{where}: wiki link [[{match.group(0)[2:-2]}]] names no page")
             return match.group(0)
 
-        text = INLINE_LINK.sub(inline, text)
+        parts = []
+        cursor = 0
+        for start, end in inline_targets(text):
+            parts.append(text[cursor:start])
+            parts.append(self.resolve(text[start:end], page_rel, where))
+            cursor = end
+        parts.append(text[cursor:])
+        text = "".join(parts)
         return WIKI_LINK.sub(wiki_link, text)
 
     def rewrite(self, text, page_rel):
         out, fence = [], None
+        paragraph = False
         for number, line in enumerate(text.split("\n"), 1):
             where = f"{self.source}/{page_rel}:{number}"
             marker = FENCE.match(line)
@@ -101,14 +138,22 @@ class Renderer:
                     fence = None
                 out.append(line)
                 continue
+            # Indented code cannot interrupt a paragraph. Blank lines and
+            # block boundaries allow a new code block, including tab indents.
+            if not paragraph and line.expandtabs(4).startswith("    "):
+                out.append(line)
+                continue
             if marker:
+                paragraph = False
                 fence = marker.group(1)
                 out.append(line)
                 continue
             ref = REFERENCE_DEF.match(line)
             if ref:
+                paragraph = False
                 out.append(ref.group(1) + self.resolve(ref.group(2), page_rel, where) + ref.group(3))
                 continue
+            paragraph = bool(line.strip()) and not re.match(r"^ {0,3}#{1,6}(?:\s|$)", line)
             # Hide code spans so links inside them are left alone, while links
             # whose text contains a code span are still rewritten.
             spans = []

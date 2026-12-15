@@ -59,7 +59,13 @@ sync_args=(--repo-dir "$repo_dir" --owner "$owner" --repo "$repo")
 # 2. Clone the wiki (full history: it is small and the edit check needs it).
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-if ! git clone -q "$wiki_url" "$work/wiki" 2>"$work/clone.err"; then
+if ! git clone -q "$wiki_url" "$work/wiki" 2>/dev/null; then
+  echo "error: cannot clone the wiki for $owner/$repo. Check access, connectivity and wiki initialization." >&2
+  exit 1
+fi
+wiki="$work/wiki"
+first_ref="$(git -C "$wiki" for-each-ref --count=1 --format='%(refname)')"
+if [[ -z "$first_ref" ]]; then
   echo "The wiki for $owner/$repo is not available yet." >&2
   echo "GitHub creates the wiki's git repository only after the first page is saved on the website:" >&2
   echo "  1. Make sure Wikis are enabled: Settings > General > Features > Wikis" >&2
@@ -67,13 +73,12 @@ if ! git clone -q "$wiki_url" "$work/wiki" 2>"$work/clone.err"; then
   echo "  2. Open https://github.com/$owner/$repo/wiki, click 'Create the first page', and Save." >&2
   echo "     Any content works; this sync replaces it." >&2
   echo "  3. Run this again." >&2
-  sed 's/^/  git: /' "$work/clone.err" >&2
   exit 3
 fi
-wiki="$work/wiki"
 
 # 3. Stop if someone edited the wiki on the website since the last sync.
-last_sync="$(git -C "$wiki" log -1 --format=%H --grep='^Synced-From: ' 2>/dev/null || true)"
+web_edits=0
+last_sync="$(git -C "$wiki" log -1 --format=%H --grep='^Synced-From: ')"
 if [[ -n "$last_sync" ]]; then
   web_edits="$(git -C "$wiki" rev-list --count "$last_sync..HEAD")"
   if [[ "$web_edits" -gt 0 ]]; then
@@ -94,11 +99,17 @@ fi
 "$py" "$script_dir/wiki_sync.py" "${sync_args[@]}" --wiki-dir "$wiki"
 git -C "$wiki" add -A
 if git -C "$wiki" diff --cached --quiet; then
-  echo "Wiki is already up to date: https://github.com/$owner/$repo/wiki"
-  exit 0
+  if [[ -n "$last_sync" && "$web_edits" -eq 0 ]]; then
+    echo "Wiki is already up to date: https://github.com/$owner/$repo/wiki"
+    exit 0
+  fi
+  echo "Pages match. Publishing will record a new sync checkpoint."
+else
+  status=$?
+  [[ "$status" -eq 1 ]] || exit 1
+  echo "Changes to https://github.com/$owner/$repo/wiki:"
+  git -C "$wiki" diff --cached --stat | sed 's/^/  /'
 fi
-echo "Changes to https://github.com/$owner/$repo/wiki:"
-git -C "$wiki" diff --cached --stat | sed 's/^/  /'
 
 if [[ "$confirm" != true ]]; then
   echo
@@ -121,7 +132,7 @@ elif [[ -z "$name" || -z "$email" ]]; then
     exit 1
   fi
 fi
-git -C "$wiki" -c user.name="$name" -c user.email="$email" commit -q \
+git -C "$wiki" -c user.name="$name" -c user.email="$email" commit -q --allow-empty \
   -m "Sync wiki from $owner/$repo@${source_sha:0:12}" -m "Synced-From: $source_sha"
 git -C "$wiki" push -q origin HEAD
 echo "Published: https://github.com/$owner/$repo/wiki"

@@ -10,7 +10,7 @@ Before touching the network, I wanted to answer one question. **Would the VM sti
 
 *I’ve changed the account names, hostnames and addresses in the examples. The timings are from the original diagnostic runs.*
 
-## The connection was fast. The greeting took 17 seconds.
+## The connection was fast. The greeting took 17 seconds
 
 The physical machine was a Dell PowerEdge 2950 with two Xeon X5460 processors. Both the host and guest ran Debian 13. The guest had 16 GiB of RAM, and VirtualBox bridged its emulated Intel PRO/1000 adapter to a gigabit Ethernet port.
 

@@ -78,6 +78,35 @@ class SettingsOwner(unittest.TestCase):
         self.change = self.mock(os, "fchown")
         self.mock(os, "fstat", side_effect=lambda fd: owned(original_fstat(fd), 65534 if self.change.called else 0))
 
+    @unittest.skipUnless(Path("/proc/self/fd").is_dir(), "Linux descriptor check")
+    def test_both_holder_checks_see_no_repair_descriptor(self):
+        self.fixture()
+        checks = []
+        def inspect(path):
+            if path == self.cfg:
+                checks.append(path)
+                for entry in Path("/proc/self/fd").iterdir():
+                    try:
+                        self.assertNotEqual(os.readlink(entry), str(path))
+                    except FileNotFoundError:
+                        continue
+        repair.holders.side_effect = inspect
+        self.assertTrue(repair.recover(self.uid, self.cfg, self.account))
+        self.assertEqual(checks, [self.cfg, self.cfg])
+
+    def test_replaced_config_after_approval_is_blocked(self):
+        self.fixture()
+        def replace(prompt):
+            temp = self.folder / "replacement"
+            temp.write_bytes(self.cfg.read_bytes())
+            temp.chmod(0o600)
+            temp.replace(self.cfg)
+            return "REPAIR " + self.uid
+        repair.ask.side_effect = replace
+        with self.assertRaisesRegex(ValueError, "unchanged"):
+            repair.recover(self.uid, self.cfg, self.account)
+        self.change.assert_not_called()
+
     def test_repair_one_file(self):
         self.fixture()
         data = self.cfg.read_bytes()

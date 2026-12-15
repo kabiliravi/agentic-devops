@@ -84,7 +84,7 @@ def pinned(fd, cfg, snapshot):
     current = os.fstat(fd)
     require(stat.S_ISREG(current.st_mode) and current.st_nlink == 1 and current.st_uid == 0
             and stat.S_IMODE(current.st_mode) == 0o600 and current.st_ctime_ns == snapshot.st_ctime_ns
-            and os.path.samestat(current, cfg.lstat()), "Expected unchanged root-owned single-link mode 0600 settings")
+            and os.path.samestat(current, snapshot) and os.path.samestat(current, cfg.lstat()), "Expected unchanged root-owned single-link mode 0600 settings")
 
 
 def recover(uid, cfg, account):
@@ -93,14 +93,20 @@ def recover(uid, cfg, account):
     try:
         snapshot = os.fstat(fd)
         pinned(fd, cfg, snapshot)
-        preflight(uid, cfg, account)
-        say("Only", repr(str(cfg)), "will change to UID", account.pw_uid, "GID", account.pw_gid,
-            "mode 0600. No disk edits or start.")
-        token = "REPAIR " + uid
-        if ask("Type " + token + " to repair ownership, Enter cancels: ") != token:
-            say("Cancelled. No files changed.")
-            return False
-        preflight(uid, cfg, account)
+    finally:
+        os.close(fd)
+    # fuser must see every holder, including our PID. Keep no descriptor
+    # open during either check, then verify the reopened inode before chown.
+    preflight(uid, cfg, account)
+    say("Only", repr(str(cfg)), "will change to UID", account.pw_uid, "GID", account.pw_gid,
+        "mode 0600. No disk edits or start.")
+    token = "REPAIR " + uid
+    if ask("Type " + token + " to repair ownership, Enter cancels: ") != token:
+        say("Cancelled. No files changed.")
+        return False
+    preflight(uid, cfg, account)
+    fd = os.open(cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
         pinned(fd, cfg, snapshot)
         os.fchown(fd, account.pw_uid, account.pw_gid)
         say("Settings ownership changed. Verifying access and offline state.")

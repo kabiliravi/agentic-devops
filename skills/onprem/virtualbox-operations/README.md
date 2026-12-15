@@ -353,11 +353,21 @@ Run `./start.sh` as the Debian host administrator and choose **Physical host** â
 ### Increase a VM from two to four vCPUs
 
 1. Run `./start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.
-2. Choose **16 Debian change CPUs, RAM, network adapters or guest storage**. Use the label if numbering changes. The launcher checks required host tools. Use **T** for missing software if prompted.
+2. Choose **16 Debian change CPUs, RAM, network adapters or guest storage**. Use the label if numbering changes. The launcher checks required host tools. Use **T** for missing software if prompted. If you chose **2 Inspect one registered VM**, enter the VM number alone (for example, `1`), then type `CHANGE` to continue with its UUID. Enter returns to the host menu.
 3. Confirm the hostname, enter the Linux account that owns the VM and select the correct UUID and settings path. Read **Current VM specifications** before choosing an operation. Verify the name, UUID, state, configured guest OS, vCPUs, memory, hard disks and network adapters. Disk capacity is the virtual size. Size on host measures image storage. Neither measures guest filesystem free space. Unavailable sizes appear as `unknown`. A conflicting disk identity stops the wizard. Choose **0** to return without changing the VM.
 4. If the preview shows two vCPUs, choose **1 vCPUs** at **Which resource do you want to change?** and enter **4** as the new total. Before approval the wizard checks the available CPU range, I/O APIC, CPU hot-plug, managed service state and disk access. For a running guest it checks ACPI and looks for KVM conflicts. Resolve any reported failure before retrying.
-5. Review `Proposed vCPU change: 2 -> 4`, **Resource preflight PASS**, backup, console access and downtime. Enter the displayed `APPLY <UUID>` only when ready. The wizard rechecks before shutdown, verifies released disks and saves the configuration before editing. A running VM is restarted and its VirtualBox settings are checked again.
+5. Review `Proposed vCPU change: 2 -> 4`, **Resource preflight PASS**, console access and downtime. Answer the [backup question](#backup-choice-before-a-resource-change). Enter the displayed `APPLY <UUID>` only when ready. The wizard rechecks before shutdown, verifies released disks and saves the configuration before editing. A running VM is restarted and its VirtualBox settings are checked again.
 6. Verify application health. To reverse the latest change, return through `./start.sh` and the same resource menu, choose **9 Undo** and verify the proposed previous values before approval.
+
+### Backup choice before a resource change
+
+After selecting a change, answer **Create a full VM backup before this change?**
+
+- **Yes** starts the guided offline backup after you confirm the change. Select a separate eligible ext4 partition and follow the mount and backup confirmations. The wizard compares the VM folder archive with the offline source and checks SHA-256 before proceeding. The archive excludes external files and host services. A checksum cannot establish that the guest will boot.
+- **No** skips a new full archive. Choose this only with an existing tested backup. Offline configuration changes still save the settings XML, which excludes virtual disk data.
+- **Enter** cancels before shutdown. A cancelled or failed backup stops the resource change. A failure after shutdown can leave the guest off. Verify power state before retrying.
+
+A running VM stays offline for copying, comparison, hashing and the CPU, RAM, network or disk addition change. The wizard then restarts it. Mount repair with backup requires a restart. Disk removal with backup requires a second shutdown after the guest unmounts the volume.
 
 ### Available resource operations
 

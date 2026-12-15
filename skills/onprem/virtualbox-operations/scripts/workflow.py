@@ -121,10 +121,12 @@ def tests(full):
     return result.returncode
 
 
-def debian(action):
+def debian(action, selected=None):
     script, *args = DEBIAN[action][1:]
     if action != "performance":
         vm.need(os.geteuid() == 0, "Relaunch as the host administrator for this Debian-only action.")
+    if action == "resources" and selected:
+        args.append(selected)
     if action == "kvm":
         choices = ["preview", "verify", "post-boot", "apply", "rollback"]
         args = [choices[prompt.choose("KVM operation", choices)]]
@@ -150,6 +152,12 @@ def execute(role, action, state, resume=""):
         {"create": vm.create, "retire": vm.retire, "restore": vm.rehearse}[action]()
     elif action in HOST:
         uid, data = vm.pick()
+        if action == "inspect" and "resources" in menu(role):
+            if prompt.confirm("Type CHANGE to review resources and backup options for this VM, Enter returns: ", "CHANGE"):
+                if not prerequisites("resources"):
+                    return 2
+                state.save("resources", "pending", "")
+                return debian("resources", uid)
         if action in ("start", "stop"):
             vm.power(uid, action == "start")
         elif action == "backup":
@@ -282,8 +290,10 @@ def run(role, initial=None, home_menu=False):
         except ERRORS as exc:
             print("Stopped.", ascii(str(exc)))
             status = "review"
-        last = action
         progress = state.read() or {}
+        if action == "inspect" and progress.get("step") == "resources":
+            action = "resources"
+        last = action
         resume = progress.get("section", "") if status == "review" else ""
         state.save(action, status, resume)
         print("Step", status, "— always verify the actual outcome before making changes.")

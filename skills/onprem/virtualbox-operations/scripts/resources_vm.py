@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 import automate as host
 import lifecycle as ctl
 import post_boot
+import vm_backup
 from lifecycle import require
 from vbox_repair import select
 
@@ -267,7 +268,28 @@ def attach(uid, ctrl, count, port, disk):
          "--device", 0, "--type", "hdd", "--medium", disk or "none")
 
 
-def main(base=Path("/root/.vbox-resources")):
+def ask_backup():
+    print("A full offline backup includes the VM directory and local disks. It extends downtime.")
+    print("NO skips a new archive. Use it only with a tested backup. A settings copy excludes disk data.")
+    while True:
+        reply = input("Create a full VM backup before this change? [yes/no, Enter cancels] ").strip().lower()
+        if not reply:
+            raise ValueError("Cancelled before shutdown")
+        if reply in ("yes", "y", "no", "n"):
+            return reply in ("yes", "y")
+        print("Enter yes or no, or press Enter to cancel.")
+
+
+def full_backup(uid, cfg, account, data, before_stop):
+    result = vm_backup.backup_selected(uid, cfg, account, data, True, True, before_stop)
+    require(result is not None, "Backup cancelled. Resource change cancelled.")
+    completed, dev = result
+    vm_backup.verify(completed)
+    vm_backup.backup_mount.detach(dev, "rw")
+    print("Full backup verified", completed)
+
+
+def main(base=Path("/root/.vbox-resources"), selected=None):
     require(os.geteuid() == 0, "Run on Debian as administrator")
     os.umask(0o077)
     hostname = socket.gethostname()
@@ -275,8 +297,12 @@ def main(base=Path("/root/.vbox-resources")):
     account = pwd.getpwnam(input("VirtualBox owner: ").strip())
     ctl.owner = account
     registry = host.registry(account)
-    print("Select the VM by its UUID and settings file")
-    uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
+    if selected:
+        require(selected in registry, "Inspected VM is not registered under this owner")
+        uid = selected
+    else:
+        print("Select the VM by its UUID and settings file")
+        uid = list(registry)[select([f"{uid}  {path}" for uid, path in registry.items()])]
     cfg = registry[uid]
     require(host.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration")
     folder = base / uid
@@ -330,14 +356,36 @@ def main(base=Path("/root/.vbox-resources")):
     if plan != "Repair":
         print("Graceful stop and restart." if running else "VM stays off.")
     print("Network changes can disconnect clients. Detached disks retain data and consume space.")
-    print("Confirm a verified backup, recovery console and maintenance window.")
+    requested = ask_backup()
+    if requested:
+        missing = [name for name in ("lsblk", "findmnt", "mount", "umount", "tune2fs", "tar", "du")
+                   if not shutil.which(name)]
+        require(not missing, "Missing backup tools. Use T in the launcher: " + ", ".join(missing))
+        print("If backup fails, the change stops and the VM may remain powered off.")
+    if requested and plan == "Repair":
+        preflight(uid, cfg, account, data, plan)
+        print("Backup requires a graceful stop and restart before mount repair.")
+    if requested and plan == "Unmount":
+        print("Backup requires a restart before guest unmount, then another stop and restart.")
+    print("Confirm recovery console, tested recovery plan and maintenance window.")
     require(input("Type APPLY "+uid+": ") == "APPLY "+uid, "Cancelled")
-    fresh = host.check_config(uid, cfg, account)
-    # Runtime counters may change during operator review.
-    verify(fresh, {k: data[k] for k in data if k in ("VMState", "cpus", "memory", "hardwareuuid")
-                   or k.startswith(("nic", "bridgeadapter", '"'))})
-    if plan != "Repair":
-        preflight(uid, cfg, account, fresh, plan)
+    def recheck():
+        fresh = host.check_config(uid, cfg, account)
+        verify(fresh, {k: data[k] for k in data if k in ("VMState", "cpus", "memory", "hardwareuuid")
+                       or k.startswith(("nic", "bridgeadapter", '"'))})
+        if plan != "Repair" or requested:
+            preflight(uid, cfg, account, fresh, plan)
+
+    recheck()
+    stopped = False
+    if requested:
+        full_backup(uid, cfg, account, data, recheck)
+        stopped = True
+        if plan in ("Repair", "Unmount"):
+            host.transition(uid, cfg, account, "start")
+            guest(endpoint, "probe", vol, wait=True)
+            recheck()
+            stopped = False
     if plan == "Repair":
         guest(endpoint, "mount", vol)
         return
@@ -348,7 +396,7 @@ def main(base=Path("/root/.vbox-resources")):
             json.dump(vol, out)
     if plan == "Unmount":
         guest(endpoint, "remove", vol)
-    if running:
+    if running and not stopped:
         try:
             host.transition(uid, cfg, account, "stop")
         except ValueError as exc:
@@ -404,6 +452,7 @@ def main(base=Path("/root/.vbox-resources")):
 
 if __name__ == "__main__":
     try:
-        main()
+        require(len(sys.argv) <= 2, "Expected at most one inspected VM UUID")
+        main(selected=str(uuid.UUID(sys.argv[1])) if len(sys.argv) == 2 else None)
     except (ValueError, KeyError, OSError, EOFError, KeyboardInterrupt, subprocess.SubprocessError, ET.ParseError) as exc:
         sys.exit(f"Stopped: {exc}. Check VM power and volume state before retrying.")

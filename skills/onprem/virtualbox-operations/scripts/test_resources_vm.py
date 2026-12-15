@@ -119,7 +119,7 @@ class Resources(unittest.TestCase):
             mock(vm.shutil, "disk_usage", return_value=vm.shutil._ntuple_diskusage(10**11, 0, 10**11))
             mock(vm.uuid, "uuid4", side_effect=[uuid.UUID(self.fs), uuid.UUID(self.medium)])
             first = [vm.socket.gethostname(), account.pw_name, "1"]
-            last = ["guest", "APPLY "+self.uid]
+            last = ["guest", "no", "APPLY "+self.uid]
             attached = dict(offline, **{'"SATA-ImageUUID-1-0"': self.medium, '"SATA-1-0"': str(self.disk)})
             check.side_effect = [online, online, offline, attached]
             with patch("builtins.input", side_effect=first+["5", "data", "10"]+last):
@@ -151,7 +151,7 @@ class Resources(unittest.TestCase):
         account = pwd.getpwuid(0)
         online = dict(VMState="running", cpus="2", memory="4096", acpi="on", ioapic="on")
         offline = dict(online, VMState="poweroff")
-        args = [vm.socket.gethostname(), account.pw_name, "1", "1", "4", "APPLY "+self.uid]
+        args = [vm.socket.gethostname(), account.pw_name, "1", "1", "4", "no", "APPLY "+self.uid]
         with ExitStack() as stack:
             def mock(obj, key, **kwargs):
                 return stack.enter_context(patch.object(obj, key, **kwargs))
@@ -179,6 +179,33 @@ class Resources(unittest.TestCase):
             self.assertEqual(disks.call_count, 3)
             undo = json.loads((self.folder/self.uid/"settings.undo").read_text())
             self.assertEqual(undo["before"], {"cpus": "2"})
+
+            args[-2] = "yes"
+            transition.reset_mock()
+            transition.side_effect = [dict(online, cpus="4")]
+            command.reset_mock()
+            mock(vm.shutil, "which", return_value="/test")
+            backup = mock(vm.vm_backup, "backup_selected", return_value=None)
+            checksum = mock(vm.vm_backup, "verify")
+            mock(vm.vm_backup.backup_mount, "detach")
+            check.side_effect = [online, online]
+            with patch("builtins.input", side_effect=args), self.assertRaisesRegex(ValueError, "Backup cancelled"):
+                vm.main(self.folder)
+            command.assert_not_called()
+            transition.assert_not_called()
+            backup.return_value = (self.folder, "device")
+            checksum.side_effect = ValueError("Archive checksum mismatch")
+            check.side_effect = [online, online]
+            with patch("builtins.input", side_effect=args), self.assertRaisesRegex(ValueError, "checksum"):
+                vm.main(self.folder)
+            command.assert_not_called()
+            checksum.side_effect = None
+            check.side_effect = [online, online, offline]
+            with patch("builtins.input", side_effect=args):
+                vm.main(self.folder)
+            self.assertEqual(backup.call_args.args[:3], (self.uid, self.cfg, account))
+            self.assertEqual([c.args[-1] for c in transition.call_args_list], ["start"])
+            command.assert_called_once_with("modifyvm", self.uid, "--cpus", "4")
 
     @patch.object(vm.ctl, "command")
     def test_preview_before_resource_selection(self, command):
@@ -225,3 +252,10 @@ class Resources(unittest.TestCase):
             transition.assert_not_called()
             modify.assert_not_called()
             self.assertFalse((self.folder/self.uid/"settings.undo").exists())
+
+    def test_backup_requires_explicit_choice(self):
+        with patch("builtins.input", side_effect=["invalid", "YES", "n", ""]):
+            self.assertTrue(vm.ask_backup())
+            self.assertFalse(vm.ask_backup())
+            with self.assertRaisesRegex(ValueError, "Cancelled"):
+                vm.ask_backup()

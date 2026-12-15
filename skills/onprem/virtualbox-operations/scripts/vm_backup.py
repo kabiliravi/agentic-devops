@@ -224,6 +224,23 @@ def backup(create, guided=False):
     uid, cfg = entries[prompts.choose("Select VM number", [f"{u} {p}" for u, p in entries])]
     require(admin.registry(pwd.getpwuid(0)).get(uid, cfg) == cfg, "Conflicting root registration.")
     data = admin.check_config(uid, cfg, account)
+    result = backup_selected(uid, cfg, account, data, create, guided)
+    if result is None:
+        return
+    completed, dev = result
+    running = data["VMState"] == "running"
+    if running and prompts.confirm("Type START to restore guest service now, Enter to leave it off: ", "START"):
+        admin.transition(uid, cfg, account, "start")
+    else:
+        print("Guest left powered off.")
+    if guided and prompts.confirm("Type VERIFY to recheck SHA-256 now: ", "VERIFY"):
+        verify(completed)
+    if guided:
+        backup_mount.detach(dev, "rw")
+
+
+def backup_selected(uid, cfg, account, data, create, guided, before_stop=None):
+    """Back up the selected registration and leave the guest off for the caller."""
     running = data["VMState"] == "running"
     require(running or data["VMState"] == "poweroff", "Guest must be running or powered off.")
     needed = layout(cfg, uid, data, account)
@@ -276,6 +293,8 @@ def backup(create, guided=False):
         with vault(pinned) as directory:
             private(directory / uid)
             require(ctl.check_state(uid, str(cfg))["VMState"] == data["VMState"], "Guest state changed.")
+            if before_stop:
+                before_stop()
             if running:
                 admin.transition(uid, cfg, account, "stop")
             offline()
@@ -289,14 +308,7 @@ def backup(create, guided=False):
         print("Backup folder", completed)
     finally:
         os.close(fd)
-    if running and prompts.confirm("Type START to restore guest service now, Enter to leave it off: ", "START"):
-        admin.transition(uid, cfg, account, "start")
-    else:
-        print("Guest left powered off.")
-    if guided and prompts.confirm("Type VERIFY to recheck SHA-256 now: ", "VERIFY"):
-        verify(completed)
-    if guided:
-        backup_mount.detach(dev, "rw")
+    return completed, dev
 
 
 def main():

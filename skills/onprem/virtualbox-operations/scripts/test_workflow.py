@@ -59,3 +59,21 @@ class Workflow(unittest.TestCase):
                 patch("application_health.check", return_value=True) as check:
             self.assertEqual(w.health.main(resume="Application"), 2)
             self.assertEqual(check.call_count, 1)
+
+
+class InspectResources(unittest.TestCase):
+    def test_inspected_uuid_is_preserved(self):
+        uid = "42f0916a-23b7-4a51-9691-9580b61b27ba"
+        with patch.object(w.vm, "pick", return_value=(uid, {})), \
+                patch.object(w, "menu", return_value=["inspect", "resources"]), \
+                patch.object(w, "prerequisites", return_value=True) as checks, \
+                patch.object(w, "debian", return_value=0) as launch, \
+                patch("builtins.input", side_effect=["", "CHANGE"]), \
+                patch.object(w.State, "save") as save:
+            state = object.__new__(w.State)
+            w.execute("host", "inspect", state)
+            launch.assert_not_called()
+            w.execute("host", "inspect", state)
+            checks.assert_called_once_with("resources")
+            save.assert_called_once_with("resources", "pending", "")
+            launch.assert_called_once_with("resources", uid)

@@ -28,6 +28,7 @@ IMAGE_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\]|(?!\())")
 REFERENCE_DEF = re.compile(r"^(\s{0,3}\[(?P<label>(?!\^)[^\]]+)\]:\s*)(?P<target><[^>]+>|\S+)(?P<suffix>.*)$")
 WIKI_LINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$")
 CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
 
 
@@ -58,7 +59,7 @@ def inline_targets(text):
                 continue
         close = LINK_END.match(text, end)
         if close and end > start:
-            yield start, end, text[match.start()] == "!"
+            yield start, end, match.group(0).startswith("!")
             cursor = close.end()
 
 
@@ -72,15 +73,15 @@ class Renderer:
         self.page_names = {name.lower(): name for name in self.pages.values()}
         self.errors = []
 
-    def repo_url(self, path, is_dir, image):
+    def repo_url(self, path, is_dir, is_image=False):
         if not (self.owner and self.repo):
             return None
-        if image and not is_dir:
+        if is_image and not is_dir:
             return f"https://raw.githubusercontent.com/{self.owner}/{self.repo}/{self.branch}/{quote(path)}"
         kind = "tree" if is_dir else "blob"
         return f"https://github.com/{self.owner}/{self.repo}/{kind}/{self.branch}/{quote(path)}"
 
-    def resolve(self, target, page_rel, where, image=False):
+    def resolve(self, target, page_rel, where, is_image=False):
         """Return the wiki form of one link target, recording broken links."""
         bracketed = target.startswith("<") and target.endswith(">")
         raw = target[1:-1] if bracketed else target
@@ -105,7 +106,7 @@ class Renderer:
                 return result
         full = self.repo_dir / repo_path
         if full.exists():
-            url = self.repo_url(repo_path, full.is_dir(), image)
+            url = self.repo_url(repo_path, full.is_dir(), is_image)
             if url is None:
                 return target
             return url + anchor
@@ -122,9 +123,9 @@ class Renderer:
 
         parts = []
         cursor = 0
-        for start, end, image in inline_targets(text):
+        for start, end, is_image in inline_targets(text):
             parts.append(text[cursor:start])
-            parts.append(self.resolve(text[start:end], page_rel, where, image))
+            parts.append(self.resolve(text[start:end], page_rel, where, is_image))
             cursor = end
         parts.append(text[cursor:])
         text = "".join(parts)
@@ -159,7 +160,9 @@ class Renderer:
                 definitions.append((len(out), ref, where))
                 out.append(line)
                 continue
-            paragraph = bool(line.strip()) and not re.match(r"^ {0,3}#{1,6}(?:\s|$)", line)
+            paragraph = bool(line.strip()) and not (
+                re.match(r"^ {0,3}#{1,6}(?:\s|$)", line) or THEMATIC_BREAK.match(line)
+            )
             # Hide code spans so links inside them are left alone, while links
             # whose text contains a code span are still rewritten.
             spans = []
@@ -176,8 +179,8 @@ class Renderer:
         # A reference definition may precede the image that uses it.
         for index, ref, where in definitions:
             label = ref.group("label")
-            image = " ".join(label.casefold().split()) in image_labels
-            out[index] = ref.group(1) + self.resolve(ref.group("target"), page_rel, where, image) + ref.group("suffix")
+            is_image = " ".join(label.casefold().split()) in image_labels
+            out[index] = ref.group(1) + self.resolve(ref.group("target"), page_rel, where, is_image) + ref.group("suffix")
         return "\n".join(out)
 
     def render(self):

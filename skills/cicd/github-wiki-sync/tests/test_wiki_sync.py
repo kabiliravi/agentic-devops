@@ -41,6 +41,22 @@ class WikiTests(unittest.TestCase):
         code = "    [a](missing.md)\n    [b](Home.md)\n\n\t[[missing]]\n"
         prose = "Paragraph\n    [live](Home.md)"
         self.assertEqual(renderer.rewrite(code + prose, "Home.md"), code + prose.replace(".md", ""))
+        after_rule = "---\n    [example](does-not-exist.md)\n    [home](Home.md)"
+        self.assertEqual(renderer.rewrite(after_rule, "Home.md"), after_rule)
+        self.assertFalse(renderer.errors)
+
+    def test_repository_images_use_raw_urls(self):
+        images = self.root / "docs/images"
+        images.mkdir()
+        (images / "flow.png").write_bytes(b"image")
+        (self.source / "local.png").write_bytes(b"image")
+        renderer = self.renderer()
+        text = "![diagram](../images/flow.png) [file](../images/flow.png) ![local](local.png)"
+        expected = (
+            "![diagram](https://raw.githubusercontent.com/test/demo/main/docs/images/flow.png) "
+            "[file](https://github.com/test/demo/blob/main/docs/images/flow.png) ![local](local.png)"
+        )
+        self.assertEqual(renderer.rewrite(text, "Home.md"), expected)
         self.assertFalse(renderer.errors)
 
     def git(self, *args):

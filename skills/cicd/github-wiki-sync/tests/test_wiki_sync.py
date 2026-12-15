@@ -51,20 +51,9 @@ class WikiTests(unittest.TestCase):
         (self.source / "local.png").write_bytes(b"image")
         renderer = self.renderer()
         text = "![diagram](../images/flow.png) [file](../images/flow.png) ![local](local.png)"
-        expected = ("![diagram](https://github.com/test/demo/raw/main/docs/images/flow.png) "
-                    "[file](https://github.com/test/demo/blob/main/docs/images/flow.png) ![local](local.png)")
-        self.assertEqual(renderer.rewrite(text, "Home.md"), expected)
-        self.assertFalse(renderer.errors)
-
-    def test_repository_images_use_raw_urls(self):
-        image = self.root / "docs/images/flow.png"
-        image.parent.mkdir(parents=True)
-        image.write_bytes(b"image")
-        renderer = self.renderer()
-        text = "![diagram](../images/flow.png) [source](../images/flow.png)"
         expected = (
             "![diagram](https://raw.githubusercontent.com/test/demo/main/docs/images/flow.png) "
-            "[source](https://github.com/test/demo/blob/main/docs/images/flow.png)"
+            "[file](https://github.com/test/demo/blob/main/docs/images/flow.png) ![local](local.png)"
         )
         self.assertEqual(renderer.rewrite(text, "Home.md"), expected)
         self.assertFalse(renderer.errors)

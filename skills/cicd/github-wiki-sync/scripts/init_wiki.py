@@ -168,10 +168,11 @@ def main():
         if old.exists() and not any(old.rglob("*")):
             shutil.rmtree(old)
 
-    write(src / "Home.md", home(title, args.description, source, args.template), args.force, created, skipped)
-    write(src / "_Sidebar.md", sidebar(title), args.force, created, skipped)
-    write(src / "_Footer.md", footer(source), args.force, created, skipped)
-    write(src / "README.md", readme(source), args.force, created, skipped)
+    scaffold_force = args.force and not args.migrate_from
+    write(src / "Home.md", home(title, args.description, source, args.template), scaffold_force, created, skipped)
+    write(src / "_Sidebar.md", sidebar(title), scaffold_force, created, skipped)
+    write(src / "_Footer.md", footer(source), scaffold_force, created, skipped)
+    write(src / "README.md", readme(source), scaffold_force, created, skipped)
     template_text = (SKILL_DIR / "assets" / TEMPLATES[args.template]).read_text(encoding="utf-8")
     write(repo / "docs" / "templates" / "wiki-page.md", template_text, args.force, created, skipped)
 

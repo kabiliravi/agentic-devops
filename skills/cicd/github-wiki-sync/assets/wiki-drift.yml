@@ -33,6 +33,6 @@ jobs:
             cat report.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if ! grep -q "^  (none)$" report.txt; then
+          if ! grep -q "^  (none)$" report.txt || grep -q '^Changed files with no page rule' report.txt; then
             echo "::warning title=Wiki may be out of date::Code changed since the wiki was last reviewed. See the job summary for the pages."
           fi

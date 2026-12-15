@@ -1,11 +1,15 @@
 """Debian VM power operations. Forced stops are separate, explicitly selected actions."""
+from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import select
+import shlex
+import sys
 import signal
 import socket
 import subprocess
 import time
+from typing import NamedTuple
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -21,26 +25,114 @@ from lifecycle import require
 HEADLESS = Path("/usr/lib/virtualbox/VBoxHeadless")
 
 
+def guest_endpoint():
+    while True:
+        value = input("Guest SSH alias or user@host (Enter cancels): ").strip(" ")
+        require(value, "Guest check cancelled")
+        try:
+            ssh_target(value)
+            address = value.split("@")[-1]
+            if address.replace(".", "").isdigit():
+                IPv4Address(address)
+                if "@" not in value:
+                    print("Include the guest username before @ when using an IP address.")
+                    continue
+            return value
+        except ValueError:
+            print("Invalid SSH destination. Clear the line with Ctrl+U and re-enter the full address.")
+
+
+def probe_error(result):
+    detail = getattr(result, "stderr", "") or ""
+    for marker, reason in (
+        ("REMOTE HOST IDENTIFICATION HAS CHANGED", "SSH host key changed. Verify its fingerprint independently."),
+        ("Host key verification failed", "SSH host key is untrusted. Verify its fingerprint independently."),
+        ("Permission denied (publickey", "SSH key authentication failed for the guest account."),
+        ("sudo:", "Guest noninteractive sudo failed. Check guest privileges."),
+        ("Guest hardware UUID mismatch", "Guest UUID mismatch. Check the SSH destination."),
+        ("Physical host name detected", "SSH reached the physical host."),
+        ("Expected a virtual guest", "Virtual guest detection failed."),
+        ("Could not resolve hostname", "SSH destination could not be resolved."),
+        ("Connection refused", "Guest SSH connection refused."),
+        ("Connection timed out", "Guest SSH connection timed out."),
+        ("No route to host", "No route to the SSH destination."),
+    ):
+        if marker in detail:
+            return reason
+    return f"Guest identity unconfirmed (SSH exit {result.returncode}). Check SSH, sudo and guest UUID."
+
+
+class TerminalLogin(NamedTuple):
+    destination: str
+
+
+class ShutdownUnconfirmed(ValueError):
+    """A shutdown request might have reached the guest."""
+
+
+def terminal_ssh(args):
+    # SSH reads the controlling terminal. Relay remote sudo prompts without
+    # waiting for a newline. Keep only the last output line for verification.
+    require(sys.stdin.isatty() and sys.stdout.isatty(), "Interactive SSH requires a terminal")
+    tail = b""
+    deadline = time.monotonic() + 180
+    with subprocess.Popen(args, stdout=subprocess.PIPE) as child:
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([child.stdout], [], [], remaining)[0]:
+                    raise TimeoutError("Interactive SSH timed out")
+                block = os.read(child.stdout.fileno(), 4096)
+                if not block:
+                    break
+                sys.stdout.buffer.write(block)
+                sys.stdout.buffer.flush()
+                tail = (tail + block)[-512:]
+            status = child.wait(timeout=max(0, deadline - time.monotonic()))
+        finally:
+            if child.poll() is None:
+                child.kill()
+    return subprocess.CompletedProcess(args, status, tail.decode(errors="replace"), "")
+
+
 def guest(endpoint, action, uid, wait=False):
+    interactive = isinstance(endpoint, TerminalLogin)
+    if interactive:
+        endpoint = endpoint.destination
     host_name = socket.gethostname()
     ssh_target(host_name)
     expected = str(uuid.UUID(uid))
     require(action in ("probe", "shutdown"), "Unknown guest action")
-    args = ["/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
-            "-oClearAllForwardings=yes", "-oForwardAgent=no", "-oConnectTimeout=6",
-            "--", ssh_target(endpoint), "sudo", "-n", "/usr/bin/python3", "-I", "-",
-            action, expected, host_name]
+    args = ["/usr/bin/ssh", "-oStrictHostKeyChecking=yes", "-oClearAllForwardings=yes",
+            "-oForwardAgent=no", "-oConnectTimeout=6"]
     payload = Path(__file__).with_name("guest_power.py").read_text()
-    deadline = time.monotonic() + 180
-    with activity("Checking guest identity" if action == "probe" else "Requesting guest shutdown"):
-        while True:
-            result = subprocess.run(args, input=payload, capture_output=True, text=True, timeout=30)
-            if result.returncode != 255 or not wait or action != "probe" or time.monotonic() >= deadline:
-                break
-            time.sleep(4)
-    fields = result.stdout.strip().split()
-    require(result.returncode == 0 and len(fields) == 3 and fields[:2] == ["VERIFIED", expected]
-            and fields[2].isdigit(), "Guest action unconfirmed. Check SSH trust, sudo, DMI UUID and guest state. Do not repeat blindly.")
+    target = ssh_target(endpoint)
+    if interactive:
+        command = shlex.join(["sudo", "/usr/bin/python3", "-I", "-c", payload,
+                              action, expected, host_name])
+        if wait:
+            input("Wait for guest SSH to be ready, then press Enter to verify CPUs: ")
+        result = terminal_ssh(args + ["-tt", "-oBatchMode=no", "--", target, command])
+    else:
+        args += ["-T", "-oBatchMode=yes", "--", target, "sudo", "-n", "/usr/bin/python3",
+                 "-I", "-", action, expected, host_name]
+        deadline = time.monotonic() + 180
+        with activity("Checking guest identity" if action == "probe" else "Requesting guest shutdown"):
+            while True:
+                result = subprocess.run(args, input=payload, capture_output=True, text=True, timeout=30)
+                if result.returncode != 255 or not wait or action != "probe" or time.monotonic() >= deadline:
+                    break
+                time.sleep(4)
+    lines = result.stdout.strip().splitlines()
+    fields = lines[-1].split() if lines else []
+    if (result.returncode or len(fields) != 3 or fields[:2] != ["VERIFIED", expected]
+            or not fields[2].isdigit()):
+        if action == "shutdown":
+            raise ShutdownUnconfirmed("Shutdown unconfirmed. Do not repeat the request.")
+        raise ValueError(probe_error(result))
+    if not interactive:
+        for line in lines[:-1]:
+            print(line)
     print("Verified guest UUID", expected, "| CPUs visible to the guest probe", fields[2])
     return int(fields[2])
 
@@ -215,7 +307,11 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
         endpoint = None
         if state == "detached":
             print("Neither inventory controls this process. Verify the guest over trusted SSH.")
-            endpoint = ssh_target(input("Guest SSH alias or user@host: ").strip())
+            endpoint = guest_endpoint()
+            mode = input("SSH login 1 Terminal (password or key), 2 Noninteractive key, Enter cancels: ").strip()
+            require(mode in ("1", "2"), "Guest check cancelled")
+            if mode == "1":
+                endpoint = TerminalLogin(endpoint)
             guest(endpoint, "probe", uid)
         else:
             require(data.get("acpi") == "on", "ACPI unavailable")
@@ -243,7 +339,13 @@ def run(uid, cfg, account, folder, restart_check, cpu_limit, ask_backup, preview
         require(identify(task, uid, cfg, account) == identity, "VM process changed")
         save_settings(cfg, folder)
         if endpoint:
-            guest(endpoint, "shutdown", uid)
+            try:
+                guest(endpoint, "shutdown", uid)
+            except (ShutdownUnconfirmed, OSError, subprocess.SubprocessError):
+                print("SSH shutdown unconfirmed. Checking process and disk without retrying.")
+                wait_exit(fd, 180)
+                offline(uid, cfg, account)
+                raise ValueError("VM verified offline. Review shutdown before using 16 to edit or 18 → 4 to start") from None
         else:
             host.transition(uid, cfg, account, "stop")
         wait_exit(fd, 180)

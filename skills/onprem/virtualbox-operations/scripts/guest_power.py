@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import socket
+import pwd
 import subprocess
 import sys
 import uuid
@@ -24,9 +25,17 @@ def main(action, expected, host):
     actual = Path("/sys/class/dmi/id/product_uuid").read_text().strip()
     hypervisor = subprocess.check_output(["/usr/bin/systemd-detect-virt", "--vm"], text=True).strip()
     verify_guest(expected, host, actual, name, hypervisor)
-    print("VERIFIED", expected, len(os.sched_getaffinity(0)), flush=True)
+    cpus = len(os.sched_getaffinity(0))
+    if action == "probe":
+        user = pwd.getpwuid(int(os.environ.get("SUDO_UID", os.getuid()))).pw_name
+        print("Guest", ascii(name), "| SSH user", ascii(user), "| CPUs", cpus,
+              "| DMI UUID", uuid.UUID(actual), flush=True)
+        subprocess.run(["/usr/bin/free", "-h"], check=True)
+        subprocess.run(["/usr/bin/df", "-h", "/"], check=True)
     if action == "shutdown":
         subprocess.run(["/usr/bin/systemctl", "--no-block", "poweroff"], check=True)
+
+    print("VERIFIED", expected, cpus, flush=True)
 
 
 if __name__ == "__main__":

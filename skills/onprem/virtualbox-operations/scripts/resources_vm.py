@@ -306,6 +306,8 @@ def full_backup(uid, cfg, account, data, before_stop):
 
 
 def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, power=False):
+    from backup_prompts import enable_editing
+    enable_editing()
     require(os.geteuid() == 0, "Run on Debian as administrator")
     os.umask(0o077)
     hostname = socket.gethostname()
@@ -337,6 +339,8 @@ def main(base=Path("/root/.vbox-resources"), selected=None, sessions=False, powe
         vm_sessions.recover(uid, cfg, account, folder, evidence, restart_check)
         return
     if sessions:
+        if evidence == ("poweroff", None):
+            vm_power.offline(uid, cfg, account)
         return
     data = host.check_config(uid, cfg, account)
     host.service_check(uid, account)

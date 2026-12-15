@@ -15,6 +15,18 @@ import resources_vm as resources
 
 
 class Power(unittest.TestCase):
+    def test_correct_guest_input_before_ssh(self):
+        with patch("builtins.input", side_effect=["bad\x7f", "192.0.2.1", "a@192.0.2.999", "a@192.0.2.1"]):
+            self.assertEqual(power.guest_endpoint(), "a@192.0.2.1")
+
+    def test_probe_failure_redacts_stderr(self):
+        result = SimpleNamespace(returncode=255, stdout="", stderr="private Host key verification failed")
+        with patch.object(power.subprocess, "run", return_value=result) as run:
+            with self.assertRaisesRegex(ValueError, "untrusted") as error:
+                power.guest("demo", "probe", self.uid)
+            self.assertNotIn("private", str(error.exception))
+            run.assert_called_once()
+
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
@@ -46,7 +58,8 @@ class Power(unittest.TestCase):
             guest.main("shutdown", self.uid, "physical")
         read.return_value = self.uid
         guest.main("probe", self.uid, "physical")
-        shutdown.assert_not_called()
+        self.assertEqual(shutdown.call_count, 2)
+        shutdown.reset_mock()
         guest.main("shutdown", self.uid, "physical")
         shutdown.assert_called_once_with(["/usr/bin/systemctl", "--no-block", "poweroff"], check=True)
 
@@ -94,7 +107,23 @@ class Power(unittest.TestCase):
             power.wait_exit(999, 1)
         send.assert_not_called()
 
+    def test_terminal_login(self):
+        result = SimpleNamespace(stdout=f"banner\r\nVERIFIED {self.uid} 2\r\n", returncode=0)
+        ssh = self.mock(power, "terminal_ssh", return_value=result)
+        self.assertEqual(power.guest(power.TerminalLogin("demo"), "probe", self.uid), 2)
+        args = ssh.call_args.args[0]
+        self.assertIn("-oStrictHostKeyChecking=yes", args)
+        self.assertIn("-tt", args)
+        self.assertIn("sudo /usr/bin/python3 -I -c", args[-1])
+        self.assertNotIn("sudo -n", args[-1])
+
     def test_detached_cpu_change(self):
+        self.cpu_trial(False)
+
+    def test_disconnect_checks_offline_without_edit(self):
+        self.cpu_trial(True)
+
+    def cpu_trial(self, disconnect):
         self.mock(resources.os, "geteuid", return_value=0)
         self.mock(power.ctl, "owner")
         self.mock(power.host, "registry", return_value={self.uid: self.cfg})
@@ -108,7 +137,7 @@ class Power(unittest.TestCase):
         self.mock(power.os, "pidfd_open", create=True, return_value=999)
         self.mock(power.os, "close")
         self.mock(power, "identify", return_value=(0, "stamp", (self.cfg,)))
-        remote = self.mock(power, "guest", side_effect=[2, 2, 4])
+        remote = self.mock(power, "guest", side_effect=[2, power.ShutdownUnconfirmed()] if disconnect else [2, 2, 4])
         self.mock(Path, "is_char_device", return_value=True)
         self.mock(power, "xmlinfo", return_value=(self.uid, {"cpus": "2"}))
         self.mock(power, "wait_exit")
@@ -123,8 +152,18 @@ class Power(unittest.TestCase):
         self.mock(power.ctl, "check_state", return_value=new)
         change = self.mock(resources, "vbox")
         start = self.mock(power.host, "transition", return_value=dict(new, VMState="running"))
-        answers = [power.socket.gethostname(), self.account.pw_name, "1", "3", "test", "4", "no",
+        answers = [power.socket.gethostname(), self.account.pw_name, "1", "3", "test", "2", "4", "no",
                    "STOP FOR CPU "+self.uid, "APPLY "+self.uid]
+        if disconnect:
+            answers[5] = "1"
+            with patch("builtins.input", side_effect=answers), self.assertRaisesRegex(ValueError, "verified offline"):
+                resources.main(self.folder, power=True)
+            self.assertEqual(remote.call_count, 2)
+            power.wait_exit.assert_called_once_with(999, 180)
+            power.host.disk_check.assert_called_with(self.cfg, self.account)
+            change.assert_not_called()
+            start.assert_not_called()
+            return
         with patch("builtins.input", side_effect=answers):
             resources.main(self.folder, power=True)
         change.assert_called_once_with("modifyvm", self.uid, "--cpus", "4")

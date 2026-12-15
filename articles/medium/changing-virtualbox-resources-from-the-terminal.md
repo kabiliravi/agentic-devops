@@ -67,6 +67,8 @@ A process ID in a terminal transcript goes stale. I don’t want to paste it int
 
 If the normal owner controls the VM, the script requests ACPI shutdown. In the case I saw, both inventories said poweroff. For that case, the new workflow can use an existing trusted SSH connection from the host. It checks the guest’s hardware UUID and rejects the physical host name before asking Linux to power off. If the identity is uncertain, it stops there.
 
+A password login worked from my terminal even though the automated key check failed. The power menu now offers interactive SSH and sudo alongside key-based automation. The guest preview shows the login, hostname, hardware UUID, CPU count, memory and root filesystem usage. A broken pipe during shutdown leaves the outcome uncertain. I’d use **Physical host → 17** to verify process exit and disk release before changing anything.
+
 For the four-CPU trial I’d choose **3** in that menu, review the two-to-four proposal and decide on a backup. The first approval covers shutdown. Only after the process exits and the disks are released does the wizard ask me to approve the edit and restart. On the SSH path it checks the guest’s visible CPU count again after boot.
 
 The emergency options are deliberately separate. Cutting virtual power or terminating a VM process can corrupt a database. The script never escalates after a timeout. It binds any approved signal to the verified process using a Linux PID descriptor, so a reused process number can’t redirect it. After a forced stop, I’d reassess recovery before starting anything. I’ve exercised the sequence in tests with simulated VM and SSH calls. I haven’t used it to terminate the production guest.

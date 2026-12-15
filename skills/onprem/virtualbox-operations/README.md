@@ -408,7 +408,16 @@ Run **1 → 17** first. If both accounts report poweroff and one target process 
 
 The host needs Linux PID descriptors, Python 3.9+, access to procfs, the packaged `/usr/lib/virtualbox/VBoxHeadless` executable and ordinary local VDI files in a dedicated directory without snapshots. The helper checks the executable, exact `--startvm` UUID, process owner and start time, and matches the open disk files by device and inode. The process must belong to root or the selected owner. An ambiguous match blocks the operation. No PID is entered by hand.
 
-For a tracked owner session the graceful path uses ACPI. For a detached process it requires an existing trusted SSH alias or `user@host` accessible from the host administrator account. The Linux guest needs readable DMI identity, systemd and existing noninteractive sudo access to Python 3. Do not grant unrestricted passwordless Python just for this workflow. The [guest helper](scripts/guest_power.py) runs from stdin and checks the virtual environment, hostname and DMI UUID, including the SMBIOS byte-order variant. It rejects the physical host name. A customized hardware UUID differing from the VM UUID blocks this path. A failed identity check or lost connection ends the attempt. Check the guest and repeat the audit before deciding what to do next.
+At the guest SSH prompt, use a trusted alias or include the guest username with an IPv4 address. Ctrl+U clears the line in terminals with GNU readline. Enter on an empty line cancels. The initial identity check cannot request shutdown. Verify the guest UUID before approving downtime.
+
+A tracked session uses VirtualBox ACPI. For a detached process, use a trusted SSH destination from the host administrator account. Keep strict host key checking enabled. The guest needs Linux, systemd, DMI identity, Python 3, sudo, free and df.
+
+- **1 Terminal** lets SSH and sudo prompt directly on the physical server. Expect separate logins for inspection, approved shutdown and post-boot verification. Wait for guest SSH to come up before pressing Enter after restart.
+- **2 Noninteractive key** uses existing key access and noninteractive sudo. Do not grant unrestricted passwordless Python for this workflow.
+
+The [guest helper](scripts/guest_power.py) checks virtualization, rejects the physical hostname and compares the hardware UUID in both SMBIOS byte orders before each action. The preview shows hostname, login user, CPU count, DMI UUID, memory, swap and root filesystem usage. A failed probe stops before shutdown.
+
+If SSH disconnects without confirming shutdown, the wizard waits for the selected process to exit and checks both inventories and disk release. It stops before editing or restarting. After an external shutdown or interrupted run, use **1 → 17** and look for **Verified poweroff and disk release**. Review any service failures. For an offline guest use **16 → 1** to change CPUs and **18 → 4** to start under the settings owner after checking the saved count.
 
 ### Example trial from two to four CPUs
 

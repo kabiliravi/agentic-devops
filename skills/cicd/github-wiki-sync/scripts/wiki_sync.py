@@ -27,6 +27,7 @@ LINK_END = re.compile(r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 REFERENCE_DEF = re.compile(r"^(\s{0,3}\[(?!\^)[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$")
 WIKI_LINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$")
 CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
 
 
@@ -57,7 +58,7 @@ def inline_targets(text):
                 continue
         close = LINK_END.match(text, end)
         if close and end > start:
-            yield start, end
+            yield start, end, match.group(0).startswith("!")
             cursor = close.end()
 
 
@@ -71,13 +72,13 @@ class Renderer:
         self.page_names = {name.lower(): name for name in self.pages.values()}
         self.errors = []
 
-    def repo_url(self, path, is_dir):
+    def repo_url(self, path, is_dir, is_image=False):
         if not (self.owner and self.repo):
             return None
-        kind = "tree" if is_dir else "blob"
+        kind = "tree" if is_dir else "raw" if is_image else "blob"
         return f"https://github.com/{self.owner}/{self.repo}/{kind}/{self.branch}/{quote(path)}"
 
-    def resolve(self, target, page_rel, where):
+    def resolve(self, target, page_rel, where, is_image=False):
         """Return the wiki form of one link target, recording broken links."""
         bracketed = target.startswith("<") and target.endswith(">")
         raw = target[1:-1] if bracketed else target
@@ -102,7 +103,7 @@ class Renderer:
                 return result
         full = self.repo_dir / repo_path
         if full.exists():
-            url = self.repo_url(repo_path, full.is_dir())
+            url = self.repo_url(repo_path, full.is_dir(), is_image)
             if url is None:
                 return target
             return url + anchor
@@ -119,9 +120,9 @@ class Renderer:
 
         parts = []
         cursor = 0
-        for start, end in inline_targets(text):
+        for start, end, is_image in inline_targets(text):
             parts.append(text[cursor:start])
-            parts.append(self.resolve(text[start:end], page_rel, where))
+            parts.append(self.resolve(text[start:end], page_rel, where, is_image))
             cursor = end
         parts.append(text[cursor:])
         text = "".join(parts)
@@ -153,7 +154,9 @@ class Renderer:
                 paragraph = False
                 out.append(ref.group(1) + self.resolve(ref.group(2), page_rel, where) + ref.group(3))
                 continue
-            paragraph = bool(line.strip()) and not re.match(r"^ {0,3}#{1,6}(?:\s|$)", line)
+            paragraph = bool(line.strip()) and not (
+                re.match(r"^ {0,3}#{1,6}(?:\s|$)", line) or THEMATIC_BREAK.match(line)
+            )
             # Hide code spans so links inside them are left alone, while links
             # whose text contains a code span are still rewritten.
             spans = []

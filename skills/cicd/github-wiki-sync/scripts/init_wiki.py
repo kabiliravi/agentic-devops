@@ -189,7 +189,7 @@ def main():
 
     vendor = repo / ".github" / "wiki-sync"
     for name in VENDORED:
-        write(vendor / name, (SKILL_DIR / "scripts" / name).read_text(encoding="utf-8"), True, created, skipped)
+        write(vendor / name, (SKILL_DIR / "scripts" / name).read_text(encoding="utf-8"), args.force, created, skipped)
     workflows = ["wiki-sync.yml"] + ([] if args.no_drift else ["wiki-drift.yml"])
     for name in workflows:
         text = (SKILL_DIR / "assets" / name).read_text(encoding="utf-8")

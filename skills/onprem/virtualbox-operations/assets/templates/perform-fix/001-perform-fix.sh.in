@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
+umask 077
+cd -- "$(dirname -- "$0")"
+mkdir -p results
+target=@@TARGET@@
+
+[[ $target == "@@TARGET@@" ]] || { echo 'Unexpected guest login'; exit 1; }
+echo "Physical host  |  Target $target  |  Guest @@HOST@@"
+echo 'Keep Webmin tabs closed. Use SSH directly, never the Webmin terminal.'
+echo 'Each selection runs once. Press Enter to leave without making changes.'
+vbox_menu_option 1 📊 'Measure CPU and local SSH without stopping anything.'
+vbox_menu_option 2 🔄 'Test and restart Webmin during a maintenance window only.'
+vbox_menu_option 3 📉 'Lower Webmin CPU priority during contention. Optional persistent change.'
+vbox_menu_option 4 ↩ 'Undo only the CPU priority change made by option 3.'
+vbox_menu_option 5 🟢 'Recovery. Start Webmin if it is down and check its status.'
+vbox_menu_option 6 📋 'Review the last Webmin stop and recovery, then measure current performance.'
+read -r -p "$(vbox_prompt 'Choose 1 through 6, or Enter to quit: ')" action
+case "$action" in
+  1) phrase=CHECK; echo 'Read-only sample. Guest sudo is used to inspect the Webmin service.' ;;
+  2) phrase=RESTART
+     echo 'Interrupts Webmin sessions and may interrupt jobs launched by Webmin. Finish all admin tasks first.'
+     echo 'The guest schedules a recovery start in 3 minutes before stopping Webmin. Normally it starts again after the short sample.'
+     echo 'If SSH drops, the recovery job needs a functioning guest and systemd. Keep console access available.'
+     echo 'This clears current Webmin workers. It cannot guarantee a lasting fix. SSH and networking are left running.' ;;
+  3) phrase=LOWER
+     echo 'Use only if CPU pressure and SSH delays fell while Webmin was stopped and returned when active.'
+     echo 'Sets CPUWeight=25 for webmin.service on cgroup v2. Default is 100. Other services get preference during contention.'
+     echo 'This can slow Webmin and its jobs. It is not a CPU cap. A dedicated drop-in persists across reboots. Option 4 removes it.' ;;
+  4) phrase=UNDO; echo 'Remove the dedicated CPUWeight drop-in only if its contents still match. Reload systemd unit definitions.' ;;
+  5) phrase=START; echo 'Start the guest Webmin service if inactive. This can re-open its configured network listeners.' ;;
+  6) phrase=REVIEW; echo 'Read-only. Show service events, timeout settings, current CPU and local SSH timing. No restart.' ;;
+  *) exit 0 ;;
+esac
+read -r -p "$(vbox_prompt "Type $phrase to proceed or Enter to cancel: ")" answer
+[[ $answer == "$phrase" ]] || { echo Cancelled; exit 0; }
+file="results/$(date +%Y%m%d-%H%M%S)-$action-$$.log"
+echo "Report: $(realpath -m "$file")"
+echo 'Enter passwords only at SSH or sudo prompts. Password input is hidden.'
+payload=$(base64 -w0 guest-action.bash)
+ssh -t -o ConnectTimeout=120 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$target" \
+ "printf '%s' '$payload' | base64 -d | sudo -- bash -s -- $action" | tee "$file"

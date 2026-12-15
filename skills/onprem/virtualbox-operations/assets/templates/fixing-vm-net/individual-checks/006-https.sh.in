@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record comparison
+echo 'Anonymous HTTPS GET. Times are cumulative seconds. HTTP 000 means no HTTP response.'
+probe(){
+  date -Is
+  curl -q -ksS --noproxy '*' --connect-timeout 5 --max-time 20 -o /dev/null \
+    -w 'HTTP=%{http_code} TCP=%{time_connect} TLS=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total} bytes=%{size_download}\n' \
+    --connect-to "@@IP@@:10000:$1:$2" https://@@IP@@:10000/ || echo 'Incomplete request'
+}
+for round in 1 2 3; do
+  echo "Round $round"
+  echo 'Bridge'
+  probe @@IP@@ 10000
+  if [[ ${1:-} != --bridge-only ]]; then
+    echo 'NAT'
+    probe @@LOOP@@ 11000
+  fi
+  echo 'Guest loopback'
+  { declare -f probe; echo 'probe @@LOOP@@ 10000'; } | ssh -T "$target" bash -s
+done

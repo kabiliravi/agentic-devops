@@ -29,11 +29,37 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [github-wiki-sync](skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
+| [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
 | [linux-server-admin](skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
 | [monitoring-logging](skills/observability/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |
 | [secrets-management](skills/security/secrets-management/SKILL.md) | security | Manage Vault, SOPS, and cloud secret stores without exposing values. |
 | [infra-security-scanning](skills/security/infra-security-scanning/SKILL.md) | security | Triage infrastructure and image findings with Trivy, Checkov, and tfsec. |
+
+## Start VirtualBox Operations
+
+Open [the skill directory](skills/onprem/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.ps1` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
+
+VirtualBox Operations [suggests editable target details](skills/onprem/virtualbox-operations/README.md#editable-defaults) across steps in one session. From a workstation choose **4 Remote physical host** to [run the host menu over SSH or transfer scripts and reports with SCP](skills/onprem/virtualbox-operations/README.md#remote-physical-host-over-ssh-and-scp).
+
+For [remote Linux health checks](skills/onprem/virtualbox-operations/README.md#remote-linux-health-checks), choose **5** for a guest or **4 → select server → 6** for a physical host. Stream the sampler over SSH or copy it to the login user's home with SCP and run a verified copy. The dashboard stays on the workstation.
+
+For a [VM performance dashboard](skills/onprem/virtualbox-operations/README.md#vm-health-dashboard) on a Debian host choose **1 → 11 → select VM → 3**. Run all checks or select network, latency, disk I/O, CPU or memory. The launcher prints trends and saves a private HTML report.
+
+For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](skills/onprem/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.
+
+Follow the [current menu path](skills/onprem/virtualbox-operations/README.md#menu-navigation). Where offered, **B** goes back one menu, **M** returns to role selection and **R** reopens the last role or paused workflow.
+
+Interactive terminals show **bold menu keys**, color-coded results and progress during long operations. See [terminal display and progress](skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) for plain text, ASCII and reduced motion.
+
+Role selection, host, guest and client tools, installation and nested menus show an icon beside each choice in supported terminals. Select by number or letter. The guarded power menu uses a distinct icon for each choice, including **1 🛑 Stop**, **4 🟢 Start** and **0 🔙 Cancel**. The [complete action table](skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) lists all eight choices.
+
+For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an unreadable root-owned settings file after shutdown](skills/onprem/virtualbox-operations/README.md#repair-a-root-owned-settings-file-after-shutdown). Use **1 → 18** for [guarded power operations and CPU changes](skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change). From a trusted workstation choose **3 → 4** to check SSH, Webmin and applications.
+
+## Medium articles
+
+- [Why I cut a Debian VM from eight vCPUs to two](articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) — a case study using the VirtualBox Operations skill.
+- [How I plan a VirtualBox CPU change from the terminal](articles/medium/changing-virtualbox-resources-from-the-terminal.md) — a Debian walkthrough covering VM inspection, backups, CPU and RAM changes, networking, storage and rollback.
 
 ## Use with coding agents
 

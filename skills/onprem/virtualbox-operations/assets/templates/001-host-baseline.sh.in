@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+umask 077
+mkdir -p results
+exec > >(tee "results/host-$(date +%Y%m%d-%H%M%S).log") 2>&1
+date -Is
+for cmd in ssh curl; do command -v "$cmd" || exit 1; done
+vm='@@DISK@@'
+findmnt -T "$vm" -o SOURCE,TARGET,FSTYPE || true
+df -h "$vm" || true
+lsblk -o NAME,SIZE,ROTA,MODEL,MOUNTPOINT
+echo "Host addresses and local port 10000 listeners"
+ip -br addr || true
+ss -lntp "sport = :10000" || true
+ip route get @@IP@@ || true
+ip -s link show @@BRIDGE@@ || true
+grep . /sys/class/net/@@BRIDGE@@/{speed,duplex,operstate} || true
+free -h
+if [[ -c /dev/vboxdrv ]] && command -v VBoxManage >/dev/null; then
+  VBoxManage showvminfo @@UUID@@ --machinereadable | grep -E '^(cpus|memory|nic1|nictype1|bridgeadapter1|VMState)=' || true
+fi
+echo 'Host to public IP'
+bash 004-guest-diagnostics.sh --public-only

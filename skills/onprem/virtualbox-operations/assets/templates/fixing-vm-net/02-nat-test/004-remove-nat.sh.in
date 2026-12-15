@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+offline remove
+testnic
+confirm REMOVE
+if grep -q 'name="vmnettest"' "$cfg"; then
+  VBoxManage modifyvm "$vm" --natpf2 delete vmnettest
+fi
+VBoxManage modifyvm "$vm" --nic2=none
+info
+grep -Fxq 'nic2="none"' <<<"$data" || die 'Check adapter 2 in VirtualBox.'
+echo 'Test adapter disabled. Start normally to restore bridge-only operation.'

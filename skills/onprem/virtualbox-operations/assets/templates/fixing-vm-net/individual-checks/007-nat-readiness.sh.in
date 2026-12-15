@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+record readiness
+echo 'Read-only inventory. No public IP changes.'
+ip -br addr
+ip route
+echo 'Host listeners. Wildcard bindings can conflict with forwarding on @@IP@@.'
+ss -lntup
+echo 'Guest addresses, routes and listening sockets'
+ssh "$target" 'ip -br addr; ip route; ss -lntu'
+echo 'Before any cutover, review required inbound services, outbound source IP, firewall rules, address ownership, provider routing and console rollback. Do not assign @@IP@@ to both machines.'

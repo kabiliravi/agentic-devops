@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+offline virtio
+grep -Fxq 'nic2="none"' <<<"$data" || die 'Remove the test adapter with 02-nat-test/004-remove-nat.sh first.'
+grep -Fxq 'nictype1="82540EM"' <<<"$data" || die 'Unexpected primary adapter type.'
+echo 'Confirm guest virtio_net support and working console access. Interface naming or a driver-bound profile can interrupt SSH.'
+confirm VIRTIO
+VBoxManage modifyvm "$vm" --nic-type1=virtio
+info
+echo 'Start normally. Check guest IP and run 002-compare.sh. Use 003-restore-intel.sh offline to revert.'

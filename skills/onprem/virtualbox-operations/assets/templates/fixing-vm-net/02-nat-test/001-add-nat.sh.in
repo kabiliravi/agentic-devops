@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/../common.bash"
+offline add
+grep -Fxq 'nic2="none"' <<<"$data" || die 'Adapter 2 already in use.'
+listeners=$(ss -H -lnt 'sport = :11000')
+[[ -z $listeners ]] || die 'Port 11000 is busy.'
+if grep -Eq '<Adapter slot="1"|@@TESTMAC@@' "$cfg"; then die 'Existing adapter 2 settings or duplicate MAC. Inspect first.'; fi
+confirm ADD
+VBoxManage modifyvm "$vm" --nic2=nat --nic-type2=82540EM --mac-address2=@@TESTMAC@@ --cable-connected2=off --nat-net2=@@NET@@ --nat-pf2=vmnettest,tcp,@@LOOP@@,11000,@@NAT@@,10000
+info
+testnic
+echo 'Start the VM normally, then run 002-enable-test.sh. Adapter 2 is disconnected until configured.'

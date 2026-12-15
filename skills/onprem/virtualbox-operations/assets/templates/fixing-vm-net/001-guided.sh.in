@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -uo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/../console.bash"
+umask 077
+cd -- "$(dirname -- "$0")" || exit 1
+mkdir -p results || exit 1
+summary="results/guided-$(date +%Y%m%d-%H%M%S)-$$.log"
+touch "$summary" || exit 1
+finish(){
+  printf '\nSession record saved in %s\nDetailed diagnostic logs are in %s/\n' "$(realpath "$summary")" "$(realpath results)"
+  echo 'Leaving this menu does not undo changes already made.'
+}
+title(){
+  if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-}${VBOX_PLAIN:-} ]]; then
+    printf '\033[1;36m%s\033[0m\n' "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+ask(){
+  local reply
+  while true; do
+    printf '\n%s [y = yes, Enter = skip, q = quit] ' "$1"
+    IFS= read -r reply || exit 0
+    case "$reply" in
+      y|Y|yes|YES) return 0 ;;
+      n|N|no|NO|'') return 1 ;;
+      q|Q|quit) exit 0 ;;
+      *) echo 'Type y, press Enter to skip, or type q.' ;;
+    esac
+  done
+}
+note(){ printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$summary"; }
+step(){
+  local title=$1 detail=$2 action=$3 rc
+  shift 3
+  printf '\n'
+  title "---- $title ----"
+  printf '%s\n' "$detail"
+  if ! ask 'Run this step?'; then note "Skipped $title"; return 0; fi
+  note "Selected $title"
+  if "$action" "$@"; then
+    note "Command completed for $title"
+    echo 'Review measurements and any timeouts above. A completed command can still report a slow or failed request.'
+  else
+    rc=$?
+    note "Stopped or failed (exit $rc) $title"
+    echo 'Check the message above before retrying. No other changes will run automatically.'
+  fi
+}
+idle(){
+  if ask 'Wait two minutes now so Webmin activity can settle? Skip the wait if the tabs have already been closed for two minutes.'; then
+    echo 'Keep Webmin closed. Waiting 120 seconds before sampling.'
+    if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-}${VBOX_PLAIN:-}${VBOX_NO_SPINNER:-} ]]; then
+      local remaining
+      for ((remaining=120; remaining>0; remaining--)); do
+        printf '\rWaiting %3d seconds ' "$remaining"
+        sleep 1 || return 1
+      done
+      printf '\r\033[2K'
+    else
+      sleep 120 || return 1
+    fi
+  fi
+  bash 01-diagnostics/002-guest-cpu.sh
+}
+webmin(){
+  local out="results/webmin-$(date +%Y%m%d-%H%M%S).log" target=@@TARGET@@
+
+  [[ $target == "@@TARGET@@" ]] || return 1
+  ssh -T -o ConnectTimeout=120 "$target" 'bash -s' <<'REMOTE' | tee "$out"
+date -Is
+uptime
+systemctl show webmin -p ActiveState -p MainPID -p TasksCurrent -p CPUUsageNSec -p NRestarts
+echo 'Webmin process names and parents. CPU percentages here are lifetime averages.'
+ps -eo pid,ppid,etimes,stat,pcpu,comm --sort=-pcpu | awk 'NR==1 || /webm|miniserv|collect_system|setfacl/' | head -40
+echo 'Recent Webmin warnings visible to the SSH account'
+journalctl -q -u webmin --since '1 hour ago' -p warning -n 10 --no-pager | wc -l
+if [[ -r /var/webmin/miniserv.error ]]; then
+  tail -n 200 /var/webmin/miniserv.error | grep -Fc 'scheduled_collect_system_info' || true
+else
+  echo 'Webmin error file is not readable with this login. No privileges changed.'
+fi
+REMOTE
+}
+diagnose(){
+  step '1. Idle CPU sample (start here)' 'Close all Webmin tabs first. Leave the VM running. This reads guest process counters three times over about 18 seconds. Repeated high CPU from the same workers suggests sustained load. Short-lived processes can be missed. Nothing is stopped.' idle
+  step '2. Webmin activity' 'Keep the tabs closed. Check the Webmin service, process names and readable warnings for repeated collection jobs. This does not restart Webmin. Limited log access can hide warnings.' webmin
+  step '3. VirtualBox and CPU timing' 'Compare host and guest CPU queues and VirtualBox timer warnings. Keep Webmin closed for an idle baseline. SSH login time can affect elapsed time. This does not change CPU settings.' env TIMING_NOTE='Keep Webmin closed for this idle sample.' bash individual-checks/005-timing.sh
+  step '4. SSH comparison' 'Compare the time to receive an SSH greeting through the bridge and inside the guest. Similar delays on both paths point toward guest processing. This opens short connections and may take several minutes.' bash individual-checks/003-ssh-compare.sh
+  step '5. Webmin response comparison' 'Send three anonymous HTTPS requests through each of the bridge and guest loopback paths. These may add load. No credentials are sent to Webmin. Certificate checks are skipped only for these probes. HTTP 000 means no response.' bash individual-checks/006-https.sh --bridge-only
+  step '6. Disk activity' 'Sample the physical drives for 15 seconds. Refresh Webmin once during this test if you want to reproduce the delay. No benchmark data is written. A busy disk and long waits together warrant more investigation.' bash individual-checks/004-storage.sh
+  echo 'End of diagnostics. Review the results before considering an adapter change.'
+}
+extra(){
+  step 'A. Verify VM identity' 'Compare VirtualBox state, host process, guest IP and MAC. If SSH reaches the VM while VirtualBox reports poweroff, do not change adapters or start another copy.' bash individual-checks/001-preflight.sh
+  step 'B. Detailed SSH login timing' 'Measure handshake and interactive response. Enter the VM password only at the SSH prompt. Login duration includes typing time.' bash individual-checks/002-ssh-login.sh
+  step 'C. NAT readiness inventory' 'List host and guest listeners for possible forwarding conflicts. The report contains network details. Nothing is forwarded or exposed.' bash individual-checks/007-nat-readiness.sh
+}
+change(){
+  printf '\n%s\n' 'Only proceed with a working VM console and backup. Resolve any VirtualBox state mismatch first. The script never powers the VM on or off.'
+  if ! ask 'Have you verified the stated VM power state, console access and backup?'; then echo 'No change attempted.'; return 1; fi
+  bash "$1" || return $?
+}
+maintenance(){
+  echo 'Select ONE action. Prefer diagnostics while both SSH and localhost are slow.'
+  vbox_menu_option 1 ➕ 'Add secondary NAT adapter (off)'
+  vbox_menu_option 2 🟢 'Activate temporary NAT connection (running)'
+  vbox_menu_option 3 📊 'Compare NAT and bridge (running)'
+  vbox_menu_option 4 ➖ 'Remove test NAT adapter (off)'
+  echo 'For VirtIO use n or r in the main launcher.'
+  vbox_menu_option Enter 🔙 'Return to main menu'
+  vbox_menu_option q 🚪 'Quit'
+  read -r -p "$(vbox_prompt 'Action number? ')" choice || exit 0
+  if [[ $choice == [1-4] && -z '@@NAT@@' ]]; then echo 'Select the NAT workflow at startup first.'; return; fi
+  if [[ $choice == [5-7] ]]; then echo "Use the main launcher n, 1 or r for a tracked VirtIO trial."; return; fi
+  case "$choice" in
+    1) step 'Add NAT' 'Cleanly shut down the guest first. Adds a disconnected second NIC and a host-only Webmin forward on @@LOOP@@ port 11000. The primary bridge keeps @@IP@@. Start normally afterward, then select action 2. Action 4 removes the test.' change 02-nat-test/001-add-nat.sh ;;
+    2) step 'Activate test NIC' 'With the VM running after action 1, use guest sudo to put @@NAT@@ on the test NIC and connect it. The script checks the existing default route. Network changes can interrupt SSH. Use action 4 offline to remove the test.' change 02-nat-test/002-enable-test.sh ;;
+    3) step 'Compare NAT and bridge' 'After action 2, send test requests over NAT, bridge and loopback and sample timing. This is a performance test only. A failed NAT request can also indicate a guest firewall restriction.' bash 02-nat-test/003-compare.sh ;;
+    4) step 'Remove test NAT' 'With the VM cleanly shut down, delete the test forward and disable adapter 2. Start normally afterward. The original bridge stays in place.' change 02-nat-test/004-remove-nat.sh ;;
+    5) step 'Switch to VirtIO' 'Only after removing NIC 2, verifying virtio_net support and shutting down. This may reduce emulation overhead but can break SSH if the guest interface changes. Start via console afterward. Action 7 reverses the adapter type.' change 03-virtio-test/001-enable-virtio.sh ;;
+    6) step 'Test VirtIO' 'After action 5, start the VM and verify @@IP@@ from its console. Compare the bridged and local HTTP timings with the Intel baseline. This does not change adapters.' bash 03-virtio-test/002-compare.sh ;;
+    7) step 'Restore Intel' 'With the guest shut down, restore the original Intel 82540EM adapter type. Start normally afterward and confirm the guest address from the console.' change 03-virtio-test/003-restore-intel.sh ;;
+    q|Q) exit 0 ;;
+    *) echo 'No action selected.' ;;
+  esac
+}
+title 'Debian host | @@HOST@@ guest @@IP@@'
+echo 'Use the VM owner terminal on the physical host. Type passwords only at SSH or sudo prompts. Each check may prompt separately.'
+while true; do
+  echo
+  vbox_menu_option 1 🔍 'Guided diagnostics (recommended first, VM running)'
+  vbox_menu_option 2 📋 'Additional read-only checks'
+  vbox_menu_option 3 🌐 'Optional NAT maintenance (workflow 5 only)'
+  vbox_menu_option q 🚪 'Quit'
+  read -r -p "$(vbox_prompt 'Choose 1, 2, 3 or q. Enter quits. ')" choice || exit 0
+  case "$choice" in
+    1) diagnose ;;
+    2) extra ;;
+    3) maintenance ;;
+    q|Q|'') exit 0 ;;
+    *) echo 'Unknown choice.' ;;
+  esac
+done

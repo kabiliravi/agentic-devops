@@ -75,6 +75,8 @@ def collect(repo_dir, config):
         raise WikiError(f"wiki source folder '{config['source']}' does not exist")
     pages, assets, names, errors = {}, {}, {}, []
     for path in sorted(source.rglob("*")):
+        if path.is_symlink():
+            raise WikiError(f"{path.relative_to(source).as_posix()}: symlinks cannot be published")
         if not path.is_file():
             continue
         rel = path.relative_to(source).as_posix()

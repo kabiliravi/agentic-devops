@@ -1,0 +1,3 @@
+interface:
+  display_name: "Jenkins"
+  short_description: "Install Jenkins and manage pipelines with its REST API"

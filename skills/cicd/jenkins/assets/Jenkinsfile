@@ -1,0 +1,10 @@
+pipeline {
+    agent none
+    stages {
+        stage('Smoke test') {
+            steps {
+                echo 'Pipeline started successfully'
+            }
+        }
+    }
+}

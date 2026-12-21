@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from controller import Controller, Problem
 from install import install
 from explorer import explore
+from scm import scm_pipeline
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
@@ -103,8 +104,13 @@ def job_path(name):
     return "".join("job/" + quote(p, safe="") + "/" for p in parts)
 
 
-def pipeline():
-    source = Path(input("Reviewed UTF-8 Jenkinsfile path: ").strip().strip('"'))
+def pipeline(c, folder):
+    print("Paste a GitHub, GitLab or Bitbucket file link, an HTTPS Git clone URL, or a local path.")
+    print("Do not include credentials in URLs. Private repository access is configured separately.")
+    value = input("Jenkinsfile URL or local path: ").strip().strip('"')
+    if "://" in value:
+        return scm_pipeline(c, folder, value, menu)
+    source = Path(value)
     with source.open("rb") as stream:
         raw = stream.read(1048577)
     if len(raw) > 1048576 or not raw.strip():
@@ -179,8 +185,8 @@ def change(c, action, name, path):
         if not isinstance(jobs, list) or any(j["name"].casefold() == leaf.casefold() for j in jobs):
             raise Problem("Folder unavailable or job exists. No overwrite.")
         route, query = folder + "createItem", {"name": leaf}
-        body, mime = pipeline(), "application/xml"
-        impact = "New disabled sandboxed Pipeline. Uses storage. Removal loses job history."
+        body, mime = pipeline(c, folder), "application/xml"
+        impact = "New disabled Pipeline. Uses storage. Removal loses job history."
     else:
         state = c.read(path, "name,buildable,color,inQueue")
         display([state], ["name", "buildable", "color", "inQueue"])
@@ -232,7 +238,7 @@ def operate(c):
     choices = {"T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
-               "C": "Create disabled Pipeline", "E": "Enable job", "D": "Disable job",
+               "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
                "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
     while True:
         key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") + (" | authenticated" if c.auth else " | anonymous"), choices)
@@ -263,7 +269,8 @@ def operate(c):
                 item = c.read("queue/item/" + number() + "/", "id,cancelled,executable[number]")
                 display([item], ["id", "cancelled", "executable"])
             else:
-                name = input("Full job path (folder/job): ").strip()
+                prompt = "New Jenkins job name (or folder/job): " if key == "C" else "Full job path (folder/job): "
+                name = input(prompt).strip()
                 path = job_path(name)
                 fields = "number,building,result,duration,timestamp"
                 if key == "6":

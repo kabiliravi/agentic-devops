@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
-from controller import Controller, Problem
+from controller import ApiError, Controller, Problem
 from install import install
 from explorer import explore
 from scm import scm_pipeline
@@ -172,6 +172,45 @@ def parameters():
     return urlencode(values).encode()
 
 
+def create_target(c, name):
+    while True:
+        parent, _, leaf = name.rpartition("/")
+        folder = job_path(parent) if parent else ""
+        print("Checking Jenkins folder", parent or "(root)", "| job", leaf)
+        if leaf.lower().endswith(".jenkinsfile"):
+            print("Tip | The Jenkinsfile URL comes next. The suffix is optional in a job name.")
+        try:
+            item = c.read(folder, "jobs[name]")
+        except ApiError as error:
+            if not parent or error.status not in (403, 404):
+                raise
+            print(f"HTTP {error.status} | GET /{folder}api/json | No changes made.")
+            print("Folder unavailable. Check spelling, capitalization and Job/Read permission.")
+            ancestor = parent.rpartition("/")[0]
+            try:
+                listing = c.read(job_path(ancestor) if ancestor else "", "jobs[name,_class]")
+                visible = [j["name"] for j in listing.get("jobs", [])
+                           if j.get("_class", "").endswith(".Folder")]
+                print("Visible folders under", ancestor or "(root)", "|",
+                      ", ".join(ascii(f)[:80] for f in visible[:6]) or "none listed")
+            except Problem:
+                print("Could not list the parent. Check visibility with your Jenkins administrator.")
+            print("If missing, use Jenkins > New Item > Folder, then retry with the same path.")
+        else:
+            jobs = item.get("jobs")
+            if isinstance(jobs, list) and not item.get("_class", "").endswith(
+                    ("MultiBranchProject", "OrganizationFolder")):
+                if any(j["name"].casefold() == leaf.casefold() for j in jobs):
+                    raise Problem("Job already exists. No overwrite. Choose a different job name.")
+                return name, folder, leaf
+            print("This item is not a regular Jenkins folder. Choose a writable folder.")
+        print("Enter a corrected path or just a job name for root (wider credential scope).")
+        name = input("Retry folder/job (blank cancels): ").strip()
+        if not name:
+            return None
+        job_path(name)
+
+
 def change(c, action, name, path):
     if not c.auth:
         raise Problem("Choose L to authenticate before changes.")
@@ -179,11 +218,11 @@ def change(c, action, name, path):
         raise Problem("Controller is draining. Wait for normal operation.")
     query, body, mime = None, b"", "application/x-www-form-urlencoded"
     if action == "Create":
-        parent, _, leaf = name.rpartition("/")
-        folder = job_path(parent) if parent else ""
-        jobs = c.read(folder, "jobs[name]").get("jobs")
-        if not isinstance(jobs, list) or any(j["name"].casefold() == leaf.casefold() for j in jobs):
-            raise Problem("Folder unavailable or job exists. No overwrite.")
+        target = create_target(c, name)
+        if target is None:
+            return
+        name, folder, leaf = target
+        path = job_path(name)
         route, query = folder + "createItem", {"name": leaf}
         body, mime = pipeline(c, folder), "application/xml"
         impact = "New disabled Pipeline. Uses storage. Removal loses job history."
@@ -207,7 +246,10 @@ def change(c, action, name, path):
         print("Cancelled.")
         return
     print("Submitting once. If interrupted, inspect state before retrying.")
-    code, headers, _ = c.request(route, query, body, mime)
+    try:
+        code, headers, _ = c.request(route, query, body, mime)
+    except Problem as error:
+        raise Problem(f"{action} outcome unknown for {name}. Inspect before retrying. {error}") from None
     if action in ("Build", "Parameters"):
         location = urlsplit(headers.get("Location", "")).path
         match = re.search(r"/queue/item/(\d+)/?$", location)
@@ -217,7 +259,10 @@ def change(c, action, name, path):
         return
     if code not in (200, 201, 302, 303):
         raise Problem(f"HTTP {code}. Change unverified.")
-    after = c.read(path, "name,color,buildable,_class")
+    try:
+        after = c.read(path, "name,color,buildable,_class")
+    except Problem as error:
+        raise Problem(f"Submitted {action} for {name}. Verification failed: {error} Inspect before retrying.") from None
     disabled = after.get("color") in ("disabled", "disabled_anime")
     if (after.get("name") != name.split("/")[-1] or
             (action == "Create" and not after.get("_class", "").endswith(".WorkflowJob")) or
@@ -235,16 +280,29 @@ def number():
 
 
 def operate(c):
-    choices = {"T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
+    choices = {"V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
                "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
+    compact = False
     while True:
-        key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") + (" | authenticated" if c.auth else " | anonymous"), choices)
+        if compact:
+            key = input("Choose > (? menu, 0 disconnect) ").strip().upper() or "0"
+            if key not in choices:
+                compact = False
+                continue
+        else:
+            key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") +
+                       (" | authenticated" if c.auth else " | anonymous"), choices)
+        compact = c.verbose or key in ("C", "V")
         try:
             if key == "0":
                 return
+            if key == "V":
+                c.verbose = not c.verbose
+                print("HTTP trace", "on" if c.verbose else "off")
+                continue
             if key == "T":
                 c.token_guide()
                 continue
@@ -283,8 +341,9 @@ def operate(c):
                     action = dict(C="Create", E="Enable", D="Disable", B="Build", P="Parameters")[key]
                     change(c, action, name, path)
         except Problem as e:
+            compact = True
             print("Attention |", e)
-            if key in "CEDBP":
+            if key in "EDBP":
                 print("Inspect job and queue before retrying.")
         except (ValueError, OSError, ET.ParseError, KeyError, TypeError, AttributeError):
             print("Invalid file, input or response. Inspect state before retrying.")

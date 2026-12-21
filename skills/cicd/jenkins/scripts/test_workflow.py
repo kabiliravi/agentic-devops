@@ -121,6 +121,35 @@ class Tests(unittest.TestCase):
         self.assertEqual(xml.findtext("definition/sandbox"), "true")
         self.assertEqual(xml.findtext("disabled"), "true")
 
+    def test_missing_folder_trace(self):
+        c = w.Controller("https://example.org")
+        c.auth = "private-header-fixture"
+        responses = [(200, {"X-Jenkins": "test"}, b'{"jobs":[]}'), (404, {}, b""),
+                     (200, {}, b'{"jobs":[{"name":"QA","_class":"example.Folder"}]}')]
+        with patch.object(c, "request", side_effect=responses) as calls, \
+                patch("builtins.input", side_effect=["V", "C", "qa/demo.Jenkinsfile", "", "0"]):
+            w.operate(c)
+        self.assertEqual([r.args[0] for r in calls.call_args_list], ["api/json", "job/qa/api/json", "api/json"])
+        self.assertTrue(all(len(r.args) == 2 for r in calls.call_args_list))
+        text = self.out.getvalue()
+        self.assertIn("GET /job/qa/api/json", text)
+        self.assertIn("QA", text)
+        self.assertNotIn("private-header-fixture", text)
+        self.assertNotIn("Inspect job and queue", text)
+
+    def test_retarget_create(self):
+        c = Mock()
+        c.health.return_value = {}
+        c.read.side_effect = [w.ApiError(404, "missing"), {"jobs": []}, {"jobs": []},
+                              {"name": "demo", "color": "disabled", "_class": "example.WorkflowJob"}]
+        c.request.return_value = (200, {}, b"")
+        with patch("builtins.input", side_effect=["QA/demo", "CREATE QA/demo"]), \
+                patch.object(w, "pipeline", return_value=b"<flow-definition/>") as source:
+            w.change(c, "Create", "qa/demo", "job/qa/job/demo/")
+        source.assert_called_once_with(c, "job/QA/")
+        self.assertEqual(c.request.call_args.args[0], "job/QA/createItem")
+        self.assertEqual(c.read.call_args.args[0], "job/QA/job/demo/")
+
     def test_no_overwrite(self):
         c = Mock()
         c.health.return_value = {}

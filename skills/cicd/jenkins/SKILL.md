@@ -34,6 +34,12 @@ Use modern Jenkins LTS with a trusted CA, direct API access and a personal API t
 5. Choose **B Build** for ordinary jobs or **P Build with parameters** for declared public string and choice parameters. Verify defaults and downstream targets. Each write requires its own displayed action and full job name. Cancel with Enter if unsure. No simulated Jenkins write is available. Never approve for the operator or retry an uncertain POST automatically.
 6. Use **Q Track queue ID** to find the executable number, then **7** for its result. Queue records expire. Compare build history and causes in Jenkins if tracking is lost. Do not assume the latest build belongs to this request.
 
+### Diagnose job creation
+
+Use **V** after connecting to toggle a concise trace. It shows HTTP methods, selected controller-relative paths and response codes. Query strings, headers, bodies and custom endpoint paths are omitted. Job names may be private. Redact them before sharing. Type **?** at the compact prompt to redisplay the menu.
+
+For **C**, the text before the last slash is an existing Jenkins folder. A 404 on a folder lookup can indicate an incorrect path or missing visibility. Check capitalization, Job/Read and Job/Create with the folder owner. Use the suggested visible folders or, after approval, create the missing folder via **New Item** in Jenkins. Retry the path at the prompt. Entering a job name alone targets root and changes credential scope. The Jenkinsfile URL is a separate input. A failed lookup before source selection makes no changes. After a submission failure inspect the exact job and any newly stored credentials before retrying.
+
 ### Create a disabled Pipeline from Git
 
 The [SCM helper](scripts/scm.py) works with the Jenkins [Git plugin](https://plugins.jenkins.io/git/), Pipeline Job, Pipeline Groovy, Pipeline SCM Step and [Credentials plugin](https://github.com/jenkinsci/credentials-plugin/blob/master/docs/user.adoc). Check **4 Plugins** and verify Git, repository connectivity and CA trust on the checkout system. Use a trusted folder with restricted job configuration rights. Adding new credentials requires Credentials/View and Credentials/Create in the selected store.

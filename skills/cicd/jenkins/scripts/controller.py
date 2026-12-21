@@ -15,6 +15,12 @@ class Problem(Exception):
     pass
 
 
+class ApiError(Problem):
+    def __init__(self, status, message):
+        self.status = status
+        super().__init__(f"HTTP {status}. {message}")
+
+
 def normalize(raw):
     error = Problem("Enter a full HTTP(S) controller URL with optional port and context path only.")
     if not raw.isascii() or re.search(r"[\s\\@?#%\x00-\x1f\x7f]", raw):
@@ -52,6 +58,7 @@ class Controller:
         self.parts = urlsplit(self.url)
         self.auth = None
         self.http_opt_in = False
+        self.verbose = False
 
     def request(self, route, query=None, body=None, mime="application/x-www-form-urlencoded",
                 *, method=None, capture=False):
@@ -63,8 +70,13 @@ class Controller:
             headers["Content-Type"] = mime
         path = u.path + "/" + route + ("?" + urlencode(query) if query else "")
         try:
-            connection.request(method or ("GET" if body is None else "POST"), path, body, headers)
+            verb = method or ("GET" if body is None else "POST")
+            connection.request(verb, path, body, headers)
             response = connection.getresponse()
+            if self.verbose:
+                safe = re.fullmatch(r"(?:job/[A-Za-z0-9_.%~-]+/)*(?:api/json|createItem|enable|disable|build|buildWithParameters)", route)
+                label = "/" + route if safe else "[endpoint hidden]"
+                print(f"[HTTP] {verb} {label} -> {response.status}")
             data = response.read(4_194_305) if (capture or body is None) and 200 <= response.status < 300 else b""
             if len(data) > 4_194_304:
                 raise Problem("Response exceeds 4 MiB. Narrow the scope.")
@@ -81,11 +93,11 @@ class Controller:
         if code in (401, 403):
             if probe and not self.auth:
                 return None
-            raise Problem("Access denied. Check API token, provider policy and read permissions.")
+            raise ApiError(code, "Access denied. Check API token, provider policy and read permissions.")
         if 300 <= code < 400:
             raise Problem("Redirect blocked. Use the canonical API-capable controller URL, not SSO.")
         if code != 200:
-            raise Problem(f"HTTP {code}. Check controller readiness and context path.")
+            raise ApiError(code, "Check controller readiness and context path." if probe else "Check resource path and permissions.")
         try:
             item = json.loads(data)
         except (ValueError, RecursionError):

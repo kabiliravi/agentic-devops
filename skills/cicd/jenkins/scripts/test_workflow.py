@@ -43,6 +43,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(server.paths), 3)
         self.assertTrue(server.paths[-1].startswith("/ci/api/json?"))
 
+    def test_token_help_before_http_consent(self):
+        c = w.Controller("http://example.org:8080/ci")
+        with patch("builtins.input", side_effect=["T", "0"]), patch.object(c, "request") as request:
+            self.assertIsNone(w.secure_address(c))
+            request.assert_not_called()
+        self.assertFalse(c.allows_token)
+        self.assertIn("http://127.0.0.1:8080/ci/me/security", self.out.getvalue())
+
+    def test_token_help_during_login(self):
+        c = w.Controller("https://example.org/jenkins")
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=["?", ""]), \
+                patch("getpass.getpass") as token, self.assertRaises(w.Problem):
+            c.login()
+        token.assert_not_called()
+        self.assertIn("https://example.org/jenkins/me/security", self.out.getvalue())
+
     def test_invalid_urls(self):
         for suffix in ("user@host", "host?key", "host/../", "host:99999", "host\\test", "host/#a"):
             with self.assertRaises(w.Problem):
@@ -51,6 +67,34 @@ class Tests(unittest.TestCase):
     def test_http_no_login(self):
         with self.assertRaises(w.Problem):
             w.Controller("http://example.org").login()
+
+    def test_http_tunnel(self):
+        with patch.object(w.Controller, "health", side_effect=[None, None]), \
+                patch.object(w.Controller, "login", autospec=True, return_value={}) as login, \
+                patch("builtins.input", side_effect=["http://example.org:8080/ci/", "2", "y"]):
+            client = w.connect()
+        self.assertEqual(client.url, "http://127.0.0.1:18080/ci")
+        login.assert_called_once_with(client)
+        self.assertIn("18080:127.0.0.1:8080", self.out.getvalue())
+
+    def test_http_back(self):
+        with patch.object(w.Controller, "request", return_value=(403, {}, b"")), \
+                patch("builtins.input", side_effect=["http://example.org", "2", "n", "0"]), \
+                patch("getpass.getpass") as token:
+            self.assertIsNone(w.connect())
+            token.assert_not_called()
+
+    def test_https_retry(self):
+        with patch.object(w.Controller, "health", return_value=None), \
+                patch.object(w.Controller, "login", side_effect=[w.Problem("denied"), {}]), \
+                patch("builtins.input", side_effect=["http://example.org", "1", "https://example.org", "1"]):
+            self.assertEqual(w.connect().url, "https://example.org")
+
+    def test_windows_menu(self):
+        with patch.object(w, "FANCY", True), patch.object(w.os, "name", "nt"), \
+                patch("builtins.input", return_value="0"):
+            w.menu("Jenkins", {"0": "Exit"})
+        self.assertNotIn("\x1b", self.out.getvalue())
 
     def test_login_failure_forgets_auth(self):
         c = w.Controller("https://example.org")

@@ -9,12 +9,13 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from controller import Controller, Problem
 from install import install
+from explorer import explore
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
 
 def menu(title, choices):
-    print(f"\n\033[1;36m{title}\033[0m" if FANCY and "NO_COLOR" not in os.environ else "\n" + title)
+    print(f"\n\033[1;36m{title}\033[0m" if FANCY and os.name != "nt" and "NO_COLOR" not in os.environ else "\n" + title)
     for key, label in choices.items():
         print("  ◆" if FANCY else "  >", f"[{key}] {label}")
     while True:
@@ -24,9 +25,45 @@ def menu(title, choices):
         print("Choose a displayed key.")
 
 
-def connect():
+def secure_address(client):
+    print("WARNING | HTTP is unencrypted. Anyone on the network path can read or change")
+    print("requests and steal your API token. Prefer HTTPS or SSH. Use a temporary scoped token.")
     while True:
-        raw = input("Full Jenkins URL including context path (blank goes back): ").strip()
+        key = menu(client.url, {"HTTP": "Accept the risk and authenticate over HTTP for this session",
+                                "T": "How to generate a Jenkins API token",
+                                "1": "Use the controller's HTTPS URL",
+                                "2": "Connect through an SSH tunnel",
+                                "3": "Enter a different URL", "0": "Back"})
+        if key == "0":
+            return None
+        if key == "T":
+            client.token_guide()
+            continue
+        if key == "HTTP":
+            client.http_opt_in = True
+            return client.url
+        if key == "3":
+            return ""
+        if key == "1":
+            url = input("Full trusted HTTPS URL (blank goes back): ").strip()
+            if url.lower().startswith("https://"):
+                return url
+            if url:
+                print("Expected https:// here. Type HTTP at the menu to use the original URL.")
+            continue
+        print("Only use this if SSH reaches the Jenkins machine and Jenkins listens on its loopback.")
+        print("In another terminal replace USER with your SSH login. Verify the SSH host key.")
+        print("Keep the command running. If forwarding fails, do not continue.")
+        port = client.parts.port or 80
+        print(f"ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:{port} USER@{client.parts.hostname}")
+        local = "http://127.0.0.1:18080" + client.parts.path
+        if input(f"Tunnel verified and running? Check {local} [y/N] ").lower() == "y":
+            return local
+
+
+def connect(raw=""):
+    while True:
+        raw = raw or input("Full Jenkins URL including context path (blank goes back): ").strip()
         if not raw:
             return
         try:
@@ -34,12 +71,28 @@ def connect():
             print("Checking Jenkins API ...")
             state = client.health()
             if state is None:
-                print("Access restricted. Verify this is your controller before login.")
-                state = client.login()
+                print("Server responded with HTTP 401 or 403. Jenkins identity still needs verification.")
+                if not client.allows_token:
+                    raw = secure_address(client)
+                    if raw is None:
+                        return
+                    if not client.http_opt_in:
+                        continue
+                try:
+                    state = client.login()
+                except Problem as error:
+                    print("Login failed |", error)
+                    choice = menu(client.url, {"1": "Retry login", "2": "Change URL", "0": "Back"})
+                    if choice == "0":
+                        return
+                    if choice == "2":
+                        raw = ""
+                    continue
             print("OK | Jenkins API reachable", "| draining" if state.get("quietingDown") else "")
             return client
         except Problem as e:
             print("Check failed |", e, "Re-enter the full URL.")
+            raw = ""
 
 
 def job_path(name):
@@ -176,21 +229,34 @@ def number():
 
 
 def operate(c):
-    choices = {"H": "Health", "L": "Login with API token", "1": "Jobs / folders",
+    choices = {"T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
                "C": "Create disabled Pipeline", "E": "Enable job", "D": "Disable job",
-               "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
+               "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
     while True:
-        key = menu(c.url + (" | authenticated" if c.auth else " | anonymous"), choices)
+        key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") + (" | authenticated" if c.auth else " | anonymous"), choices)
         try:
             if key == "0":
                 return
+            if key == "T":
+                c.token_guide()
+                continue
             if key in ("H", "L"):
+                if key == "L" and not c.allows_token:
+                    address = secure_address(c)
+                    if not c.http_opt_in:
+                        if address is not None:
+                            replacement = connect(address)
+                            if replacement:
+                                c = replacement
+                        continue
                 state = c.login() if key == "L" else c.health()
                 if state is None:
                     raise Problem("Login required.")
                 print("API reachable | quietingDown =", state.get("quietingDown", "unknown"))
+            elif key == "A":
+                explore(c, menu)
             elif key in "12345":
                 inventory(c, key)
             elif key == "Q":

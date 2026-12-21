@@ -51,8 +51,10 @@ class Controller:
         self.url = normalize(raw)
         self.parts = urlsplit(self.url)
         self.auth = None
+        self.http_opt_in = False
 
-    def request(self, route, query=None, body=None, mime="application/x-www-form-urlencoded"):
+    def request(self, route, query=None, body=None, mime="application/x-www-form-urlencoded",
+                *, method=None, capture=False):
         u = self.parts
         factory = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
         connection = factory(u.hostname, u.port, timeout=10)
@@ -61,9 +63,9 @@ class Controller:
             headers["Content-Type"] = mime
         path = u.path + "/" + route + ("?" + urlencode(query) if query else "")
         try:
-            connection.request("GET" if body is None else "POST", path, body, headers)
+            connection.request(method or ("GET" if body is None else "POST"), path, body, headers)
             response = connection.getresponse()
-            data = response.read(4_194_305) if body is None and response.status == 200 else b""
+            data = response.read(4_194_305) if (capture or body is None) and 200 <= response.status < 300 else b""
             if len(data) > 4_194_304:
                 raise Problem("Response exceeds 4 MiB. Narrow the scope.")
             return response.status, response.headers, data
@@ -99,13 +101,42 @@ class Controller:
     def health(self):
         return self.read("", "jobs[name]{0,1},quietingDown", probe=True)
 
+    @property
+    def allows_token(self):
+        return self.http_opt_in or self.parts.scheme == "https" or self.parts.hostname in ("127.0.0.1", "::1")
+
+    def token_guide(self):
+        print("\nCreate a personal Jenkins API token in your browser")
+        if self.parts.scheme == "http" and self.parts.hostname not in ("127.0.0.1", "::1"):
+            print("WARNING | Remote HTTP exposes browser passwords, cookies and tokens.")
+            print("Use trusted HTTPS or a verified SSH tunnel. On the Jenkins host itself,")
+            print("if Jenkins listens on loopback, open the local address below.")
+            base = f"http://127.0.0.1:{self.parts.port or 80}{self.parts.path}"
+        else:
+            base = self.url
+        print("1. Sign in to the intended controller with the least-privileged Jenkins account.")
+        print("2. Select your profile > Security (older versions: Configure). Shortcut:")
+        print("   " + base + "/me/security")
+        print("3. Under API Token select Add new Token. Name it for this client, e.g. cli-laptop.")
+        print("4. Select Generate. Copy the value immediately into a password manager.")
+        print("   It is shown once. Select Done and Save if offered.")
+        print("5. Enter the Jenkins user ID here, then paste the token at the hidden prompt.")
+        print("   Never paste it into chat, a URL or a shell command. Clear the clipboard.")
+        print("6. Check authenticated status, then H for health and 1 for expected jobs.")
+        print("7. Return to Security to revoke the named token after use or exposure.")
+        print("   If lost, generate a replacement. Disconnecting does not revoke a token.\n")
+
     def login(self):
-        if self.parts.scheme != "https" and self.parts.hostname not in ("127.0.0.1", "::1"):
+        if not self.allows_token:
             raise Problem("Use HTTPS for remote tokens or an approved local tunnel on numeric loopback.")
         if not sys.stdin.isatty():
             raise Problem("Token entry requires an interactive terminal.")
         print("Verify this trusted API endpoint before sending a token:", self.url)
-        user = input("Jenkins user (blank cancels): ").strip()
+        while True:
+            user = input("Jenkins user ID (? for token instructions, blank cancels): ").strip()
+            if user != "?":
+                break
+            self.token_guide()
         if not user or ":" in user:
             raise Problem("Login cancelled or invalid user.")
         with warnings.catch_warnings():

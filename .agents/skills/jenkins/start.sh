@@ -18,11 +18,11 @@ launch() {
 }
 launch
 echo "Jenkins CLI requires Python 3.11+ with TLS."
-if [ -f ../../frameworks/python/start.sh ]; then
+if [ -f ../python/start.sh ]; then
     printf "Open the Python setup menu? [y/N] "
     read -r choice
     case "$choice" in
-        y|Y) sh ../../frameworks/python/start.sh
+        y|Y) sh ../python/start.sh
              hash -r
              launch ;;
     esac

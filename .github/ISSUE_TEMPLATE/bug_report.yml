@@ -9,7 +9,7 @@ body:
     id: skill
     attributes:
       label: Skill path and revision
-      placeholder: skills/iac/terraform-opentofu/SKILL.md at commit
+      placeholder: .agents/skills/terraform-opentofu/SKILL.md at commit
     validations:
       required: true
   - type: textarea

@@ -18,7 +18,7 @@ import prompt_defaults as hints
 ROOT = Path(__file__).resolve().parent.parent
 OPTIONS = ["-oStrictHostKeyChecking=yes", "-oForwardAgent=no", "-oClearAllForwardings=yes",
            "-oConnectTimeout=10", "-oNumberOfPasswordPrompts=1"]
-DEFAULT_PATH = "projects/agentic-devops/skills/onprem/virtualbox-operations"
+DEFAULT_PATH = "projects/agentic-devops/.agents/skills/virtualbox-operations"
 
 
 def path_arg(value):

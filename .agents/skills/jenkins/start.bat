@@ -3,14 +3,14 @@ setlocal DisableDelayedExpansion
 call :find
 if defined runtime goto run
 echo Jenkins CLI requires Python 3.11+ with TLS.
-if not exist "%~dp0..\..\frameworks\python\start.bat" (
+if not exist "%~dp0..\python\start.bat" (
     echo Install Python 3.11+ from python.org and retry.
     exit /b 1
 )
 choice /c YN /n /m "Open the Python setup menu? [Y/N] "
 if errorlevel 2 exit /b 1
 if not errorlevel 1 exit /b 1
-call "%~dp0..\..\frameworks\python\start.bat"
+call "%~dp0..\python\start.bat"
 call :find
 if not defined runtime (
     echo Python still unavailable locally. Retry from a new terminal.

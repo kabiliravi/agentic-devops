@@ -3,8 +3,8 @@
 ## Add a skill
 
 1. Open a new skill request to discuss scope and overlap.
-2. Pick an existing category or propose a focused new one.
-3. Copy `templates/SKILL.template.md` to `skills/<category>/<name>/SKILL.md`.
+2. Choose a category for the README table only. Keep the skill tree flat.
+3. Copy `templates/SKILL.template.md` to `.agents/skills/<name>/SKILL.md`.
 4. Replace the frontmatter and every placeholder. Use a unique lowercase,
    hyphenated name matching the leaf folder, such as `network-diagnostics`.
    Names may contain digits, must be at most 64 characters, and cannot start/end
@@ -33,15 +33,15 @@ and sanitized outcome in the PR; do not include secret output.
 
 ## Validation
 
-CI checks all category-nested skills recursively, Markdown, and shell scripts.
+CI checks the flat skill layout, Markdown, and shell scripts.
 Use Python 3.12, Node.js 22, and ShellCheck, matching the workflow:
 
 ```sh
 python -m pip install PyYAML==6.0.3
 npm install --global markdownlint-cli@0.50.0
 python scripts/validate_skills.py
-markdownlint '**/*.md' --ignore node_modules
-find skills scripts -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
+markdownlint '**/*.md' '.agents/skills/**/*.md' --ignore node_modules
+find .agents/skills scripts -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
 ```
 
 The validator also checks that all required instruction sections exist and that

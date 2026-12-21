@@ -105,7 +105,7 @@ On the workstation run `./start.sh` or `.\start.bat` and select **4** from the f
 
 The [remote menu](scripts/remote_host.py) requires an explicit target-specific phrase before launching or transferring. It uses strict SSH host key checking and disables agent forwarding. SSH handles passwords. Each connection can prompt again. The login needs the privileges for the selected operation. The launcher never silently elevates privileges. Debian administrator workflows still require the normal host administrator login.
 
-Use simple absolute or home-relative remote paths without spaces, shell expressions or parent traversal. The default skill path is `projects/agentic-devops/skills/onprem/virtualbox-operations` relative to the SSH account's home. The runtime copy is separate from Git and omits VM data, logs and local session files. Review the local scripts before uploading. Uploaded files remain on the server. Exit the remote launcher with **0** to return to the workstation. If connectivity drops during a change, check the server's actual state before retrying.
+Use simple absolute or home-relative remote paths without spaces, shell expressions or parent traversal. The default skill path is `projects/agentic-devops/.agents/skills/virtualbox-operations` relative to the SSH account's home. The runtime copy is separate from Git and omits VM data, logs and local session files. Review the local scripts before uploading. Uploaded files remain on the server. Exit the remote launcher with **0** to return to the workstation. If connectivity drops during a change, check the server's actual state before retrying.
 
 ### Remote Linux health checks
 
@@ -286,7 +286,7 @@ sudo -i
 In the root shell, run the following command from the repository root.
 
 ```bash
-./skills/onprem/virtualbox-operations/scripts/002-auto.sh
+./.agents/skills/virtualbox-operations/scripts/002-auto.sh
 ```
 
 1. Confirm the physical hostname, enter the Linux account that saved the settings, and select the VM by UUID. This account is independent of the guest SSH login. The controller checks both the selected and root registries. It runs VirtualBox under the selected account and keeps administrative work in the root shell.
@@ -319,7 +319,7 @@ Use the Linux account that registered the VM. VirtualBox keeps a separate invent
 From the repository root, run the following commands.
 
 ```bash
-cd skills/onprem/virtualbox-operations
+cd .agents/skills/virtualbox-operations
 hostname
 VBoxManage list vms
 VBoxManage list runningvms
@@ -703,7 +703,7 @@ read -r -p 'Existing destination project directory: ' project
 test -d "$project" &&
   mkdir -p "$project/.agents/skills" &&
   mkdir "$project/.agents/skills/virtualbox-operations" &&
-  cp -R skills/onprem/virtualbox-operations/. "$project/.agents/skills/virtualbox-operations/"
+  cp -R .agents/skills/virtualbox-operations/. "$project/.agents/skills/virtualbox-operations/"
 ```
 
 Open the destination project in Codex and try this prompt.

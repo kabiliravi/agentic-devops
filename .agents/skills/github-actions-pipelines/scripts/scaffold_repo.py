@@ -288,15 +288,15 @@ ARCHETYPES = {
     "agent-skills": {
         "summary": "Library of agent skills (SKILL.md format) like this repository",
         "directories": {
-            "skills": "One folder per skill: `skills/CATEGORY/SKILL/SKILL.md`",
+            ".agents/skills": "One folder per skill: `.agents/skills/SKILL/SKILL.md`",
             "templates": "SKILL.md template",
             "scripts": "Validation scripts",
         },
         "files": {
-            "AGENTS.md": "# Agent instructions\n\nDiscover skills under `skills/*/*/SKILL.md` and read the selected skill before acting.\n",
+            "AGENTS.md": "# Agent instructions\n\nDiscover skills under `.agents/skills/*/SKILL.md` and read the selected skill before acting.\n",
             "templates/SKILL.template.md": "---\nname: example-skill\ndescription: What this skill does and when to use it.\n---\n\n# Example skill\n",
         },
-        "getting_started": ["Copy templates/SKILL.template.md to skills/<category>/<skill>/SKILL.md"],
+        "getting_started": ["Copy templates/SKILL.template.md to .agents/skills/<skill>/SKILL.md"],
         "gitignore": [],
     },
     "algorithms": {

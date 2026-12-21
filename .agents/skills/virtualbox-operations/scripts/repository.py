@@ -10,7 +10,7 @@ from console_ui import say as print, ask as input
 
 HTTPS = "https://github.com/kabiliravi/agentic-devops.git"
 SSH = "git@github.com:kabiliravi/agentic-devops.git"
-SKILL = Path("skills/onprem/virtualbox-operations")
+SKILL = Path(".agents/skills/virtualbox-operations")
 
 
 def git(root, *args, output=False):

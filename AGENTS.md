@@ -3,8 +3,8 @@
 ## Discovery and format
 
 This repository is the `infra-agent-skills` library. Discover skills by enumerating
-`skills/*/*/SKILL.md`; categories are organizational, and the leaf directory is the
-portable skill. Read the selected skill before acting and load referenced files
+`.agents/skills/*/SKILL.md`; each immediate child is a portable skill. Keep categories
+in the README inventory only. Read the selected skill before acting and load referenced files
 only as needed. Never assume a client's native discovery recurses into categories.
 
 Each `SKILL.md` starts with YAML frontmatter between `---` lines:

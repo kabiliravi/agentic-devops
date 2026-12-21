@@ -30,6 +30,6 @@ jobs:
       - name: Validate skill frontmatter and sections
         run: python scripts/validate_skills.py
       - name: Lint Markdown
-        run: markdownlint '**/*.md' --ignore node_modules
+        run: markdownlint '**/*.md' '.agents/skills/**/*.md' --ignore node_modules
       - name: Check shell scripts
-        run: find skills scripts -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
+        run: find .agents/skills scripts -type f -name '*.sh' -print0 | xargs -0 -r shellcheck

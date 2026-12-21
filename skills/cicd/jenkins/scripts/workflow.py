@@ -17,12 +17,12 @@ from session import session
 import terminal as ui
 import logbook
 from requirements_check import review
-from menus import letters, menu
+from menus import ExitCLI, letters, menu
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
 
-def secure_address(client):
+def secure_address(client, *, level="login"):
     print("WARNING | HTTP is unencrypted. Anyone on the network path can read or change")
     print("requests and steal your API token. Prefer HTTPS or SSH. Use a temporary scoped token.")
     while True:
@@ -30,7 +30,7 @@ def secure_address(client):
                                 "T": "How to generate a Jenkins API token",
                                 "1": "Use the controller's HTTPS URL",
                                 "2": "Connect through an SSH tunnel",
-                                "3": "Enter a different URL", "0": "Back"})
+                                "3": "Enter a different URL", "0": "Back"}, level=level)
         if key == "0":
             return None
         if key == "T":
@@ -84,7 +84,7 @@ def connect(raw="", require_login=False):
                     state = client.login()
                 except Problem as error:
                     print("Login failed |", error)
-                    choice = menu(client.url, {"1": "Retry login", "2": "Change URL", "0": "Back"})
+                    choice = menu(client.url, {"1": "Retry login", "2": "Change URL", "0": "Back"}, level="login")
                     if choice == "0":
                         return
                     if choice == "2":
@@ -291,12 +291,12 @@ def number():
 
 
 def operate(c, pending=""):
-    choices = {"J": "Job prerequisites and plugin installation", "Z": "Open logs",
+    choices = {"J": "Job prerequisites and plugin installation",
                "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
-               "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
+               "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect and return to main menu"}
     compact = False
     stepping_back = False
     while True:
@@ -309,14 +309,19 @@ def operate(c, pending=""):
                 key, pending = pending, ""
                 print("Resuming", choices[key])
             elif compact:
-                answer = input("Choose > (? menu, X disconnect, Ctrl+G logs) ", single=True).strip().upper() or "0"
+                answer = input("Choose > (? menu, Z logs, Esc disconnect, X exit) ", single=True).strip().upper() or "0"
+                if answer == "X":
+                    raise ExitCLI
+                if answer == "Z":
+                    logbook.view()
+                    continue
                 key = next((k for k, letter in letters("", choices).items() if letter == answer), answer)
                 if key not in choices:
                     compact = False
                     continue
             else:
                 key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") +
-                           (" | authenticated" if c.auth else " | anonymous"), choices)
+                           (" | authenticated" if c.auth else " | anonymous"), choices, level="controller")
         except ui.Jump as nav:
             if str(nav) in ("home", "back"):
                 return
@@ -328,9 +333,6 @@ def operate(c, pending=""):
             if key == "0":
                 return
             logbook.event("ACTION", choices[key])
-            if key == "Z":
-                logbook.view()
-                continue
             if key == "L":
                 session.begin(c.url, "connect", True)
             else:
@@ -348,7 +350,7 @@ def operate(c, pending=""):
                 continue
             if key in ("H", "L"):
                 if key == "L" and not c.allows_token:
-                    address = secure_address(c)
+                    address = secure_address(c, level="connected")
                     if not c.http_opt_in:
                         if address is not None:
                             replacement = connect(address)
@@ -418,6 +420,8 @@ def main():
     while True:
         try:
             return home()
+        except ExitCLI:
+            return
         except ui.Jump as nav:
             if str(nav) in ("jobs", "api"):
                 print("Connect to Jenkins first.")
@@ -438,11 +442,7 @@ def home():
                 previous = letters("", {"J": "", "B": "", previous: ""})[previous]
             choices = {"R": f"Resume {last['url']} | last action {previous} ({last['stage']})",
                        **choices, "F": "Forget saved defaults and resume point"}
-        choices["Z"] = "Open event logs"
-        key = menu("JENKINS  /  Is Jenkins already installed?", choices)
-        if key == "Z":
-            logbook.view()
-            continue
+        key = menu("JENKINS  /  Is Jenkins already installed?", choices, level="home")
         if key == "0":
             return
         if key == "F":

@@ -419,7 +419,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if not standalone and not missing and not inactive and report.source and not report.notes and not report.tools:
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
-                   "T": "Test agent commands with a separate probe job", "L": "View event logs"}
+                   "T": "Test agent commands with a separate probe job"}
         if xml is None:
             options["W"] = "Read Jenkins workspace Jenkinsfile and referenced scripts"
         if allowed:
@@ -427,12 +427,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if not standalone:
             options["C"] = "Continue to the original confirmation"
         options["0"] = "Back / cancel"
-        while True:
-            key = menu("Prerequisites", options)
-            if key != "L":
-                break
-            from logbook import view
-            view()
+        key = menu("Prerequisites", options)
         if key == "0":
             return False
         if key == "C":

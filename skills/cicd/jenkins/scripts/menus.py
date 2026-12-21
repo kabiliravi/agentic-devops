@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import shutil
+import sys
+import textwrap
+
 from session import session
 import terminal as ui
 import logbook
@@ -16,26 +20,84 @@ ICONS = {"A": "🧭", "B": "🚀", "C": "🛠", "D": "⏸", "E": "▶", "G": "�
 def letters(title, choices):
     codes = next((v for t, v in LETTERS.items() if title.startswith(t)),
                  "FUNKWYI" if "J" in choices and "B" in choices else "HSU")
-    return {key: ("X" if key == "0" else codes[int(key)-1] if key.isdigit() else key)
+    return {key: ("Esc" if key == "0" else codes[int(key)-1] if key.isdigit() else key)
             for key in choices}
 
 
-def menu(title, choices):
+class ExitCLI(Exception):
+    """Leave every nested menu without running another action."""
+
+
+def footer(level, back):
+    rows = [("Z / Ctrl+G", "Open log viewer", "\U0001f4dc")]
+    if level != "home":
+        rows.append(("Esc / Ctrl+K", back, "\u21a9"))
+        if level == "connected":
+            rows.append(("Ctrl+O", "Back to Jenkins menu", "\U0001f5a5"))
+        if level != "controller":
+            rows.append(("Ctrl+U", "Back to main menu", "\U0001f3e0"))
+    rows.append(("X", "Exit CLI", "\U0001f6aa"))
+    return rows
+
+
+def render_rows(rows, columns):
+    # Emoji width varies by console and font. Position the shortcut by terminal
+    # column instead of estimating how many cells each glyph occupies.
+    icons = ui.ICONS and ui.LIVE and sys.stdout.isatty()
+    key_column = 6 if icons else 4
+    key_width = max(len(row[0].partition(" / ")[0]) for row in rows if row) + 2
+    label_column = key_column + key_width + 2
+    available = max(10, columns - label_column - 1)
+    for row in rows:
+        if row is None:
+            print(ui.paint("  " + "-" * max(1, min(columns - 4, 54)), "2;36"))
+            continue
+        shortcut, label, icon, color = row
+        key, _, alternate = shortcut.partition(" / ")
+        if alternate:
+            label += " (" + alternate + ")"
+        prefix = f"  {icon}\033[{key_column+1}G" if icons else "  > "
+        badge = f"[{key}]".ljust(key_width)
+        lines = textwrap.wrap(label, available, break_on_hyphens=False) or [""]
+        print(prefix + ui.paint(badge, color) + "  " + lines[0])
+        for line in lines[1:]:
+            print(" " * label_column + line)
+
+
+def menu(title, choices, *, level="connected"):
     display = letters(title, choices)
     print("\n" + ui.paint(title))
-    for key, label in choices.items():
-        icon = ICONS.get("0" if key == "0" else display[key], "🔹") if ui.ICONS else ">"
-        print(" ", icon, ui.paint("[" + display[key] + "]", "1;32"), label)
-    print(ui.paint(ui.HELP, "35"))
+    rows = [(display[key], label, ICONS.get(display[key], "\U0001f539"), "1;32")
+            for key, label in choices.items() if key not in ("0", "Z")]
+    if level == "connected" and title != "REST API":
+        rows.append(("Ctrl+R", "REST API explorer", ICONS["A"], "35"))
+    rows.append(None)
+    for shortcut, label, icon in footer(level, choices.get("0", "Back")):
+        rows.append((shortcut, label, icon, "1;31" if shortcut == "X" else "1;36"))
+    render_rows(rows, shutil.get_terminal_size().columns)
     field = {"REST API": "api", "Guided requests": "guided", "Request body": "body_kind",
              "Bitbucket token": "token_kind", "Git checkout authentication": "checkout"}.get(title)
     if title.startswith("Git access"):
         field = "guide"
     while True:
-        if field:
-            answer = session.choice(field, choices, display)
-        else:
-            answer = ui.ask("Choose > ", single="HTTP" not in choices).strip().upper() or "0"
+        try:
+            if field:
+                answer = session.choice(field, choices, display)
+            else:
+                answer = ui.ask("Choose > ", single="HTTP" not in choices).strip().upper() or "0"
+        except ui.Jump as nav:
+            if str(nav) != "back":
+                raise
+            if level == "home":
+                continue
+            return "0"
+        if answer == "Z":
+            if field and ui.history:
+                ui.history.pop()
+            logbook.view()
+            continue
+        if answer == "X":
+            raise ExitCLI
         key = next((k for k, letter in display.items() if letter == answer), answer)
         if key in choices:
             if field and key.isdigit() and key != "0":

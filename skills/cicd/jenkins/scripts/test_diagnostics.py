@@ -79,7 +79,7 @@ class Diagnostics(unittest.TestCase):
         c.read.side_effect = [{"plugins": [plugin]}, {"plugins": [plugin, {"shortName": "credentials",
                               "active": True}, {"shortName": "workflow-cps", "active": False}]}]
         c.request.return_value = (302, {"Location": "/pluginManager/updates/"}, b"")
-        with patch("builtins.input", side_effect=["P", "credentials", "INSTALL credentials", "X"]):
+        with patch("builtins.input", side_effect=["P", "credentials", "INSTALL credentials", ":back"]):
             check.review(c, "job/demo/", workflow.menu, xml=b"<flow-definition/>", standalone=True)
         self.assertEqual(c.read.call_count, 2)
         c.request.assert_called_once()
@@ -111,7 +111,7 @@ class Diagnostics(unittest.TestCase):
     def test_unknown_inventory(self):
         c = Mock()
         c.read.side_effect = Problem("denied")
-        with patch("builtins.input", return_value="X"):
+        with patch("builtins.input", return_value=":back"):
             self.assertFalse(check.review(c, "", menus.menu, xml=b"<flow-definition/>"))
         self.assertIn("UNKNOWN", self.output.getvalue())
         c.request.assert_not_called()
@@ -156,13 +156,13 @@ class Diagnostics(unittest.TestCase):
     def test_go_back_from_number_and_change_job(self):
         c = Controller("https://example.org")
         with patch.object(c, "read", return_value={}) as read, patch(
-                "builtins.input", side_effect=["I", "before", ":back", "after", "7", "X"]):
+                "builtins.input", side_effect=["I", "before", ":back", "after", "7", ":back"]):
             workflow.operate(c)
         self.assertEqual(read.call_args.args[0], "job/after/7/")
 
     def test_jump_to_api(self):
         c = Controller("https://example.org")
-        with patch("builtins.input", side_effect=[":api", ":jobs", "X"]):
+        with patch("builtins.input", side_effect=[":api", ":jobs", ":back"]):
             workflow.operate(c)
         self.assertIn("REST API", self.output.getvalue())
 
@@ -180,11 +180,49 @@ class Diagnostics(unittest.TestCase):
                               {"plugins": [{"shortName": "workflow-job", "active": True}]}]
         c.request.side_effect = [(200, {}, b"<flow-definition/>"),
                                  (200, {}, b"No such DSL method 'readJSON'")]
-        with patch("builtins.input", return_value="X"):
+        with patch("builtins.input", return_value=":back"):
             workflow.change(c, "Build", "demo", "job/demo/", check=True)
         self.assertTrue(all(len(call.args) == 1 for call in c.request.call_args_list))
         self.assertIn("pipeline-utility-steps", self.output.getvalue())
         self.assertIn("Build #1 FAILURE", self.output.getvalue())
+
+    def test_common_controls_last(self):
+        for level in ("home", "login", "controller", "connected"):
+            with self.subTest(level=level):
+                self.output.seek(0)
+                self.output.truncate()
+                with patch("builtins.input", side_effect=["Z", "X"]), patch("logbook.view") as view:
+                    with self.assertRaises(menus.ExitCLI):
+                        menus.menu("Test", {"0": "Back", "F": "Forget defaults"}, level=level)
+                    view.assert_called_once()
+                output = self.output.getvalue()
+                self.assertLess(output.index("Forget defaults"), output.index("Open log viewer"))
+                self.assertTrue(output.rstrip().endswith("Exit CLI"))
+                if level != "home":
+                    self.assertLess(output.index("Open log viewer"), output.index("[Esc]"))
+
+    def test_aligned_rows(self):
+        self.output.seek(0)
+        self.output.truncate()
+        rows = [("R", "Resume last session", "\U0001f504", "32"),
+                ("Ctrl+R", "REST API", "\u21a9", "35"), None,
+                ("Z / Ctrl+G", "Open log viewer", "\U0001f4dc", "36")]
+        with patch.object(ui, "COLOR", False), patch.object(ui, "ICONS", False):
+            menus.render_rows(rows, 32)
+        lines = self.output.getvalue().splitlines()
+        self.assertEqual(lines[0].index("Resume"), lines[2].index("REST"))
+        self.assertEqual(lines[0].index("Resume"), lines[1].index("session"))
+        self.assertEqual(lines[0].index("Resume"), lines[4].index("Open"))
+        self.output.seek(0)
+        self.output.truncate()
+        with patch.object(ui, "LIVE", True), patch.object(ui, "ICONS", True), \
+                patch.object(self.output, "isatty", return_value=True), patch.object(ui, "COLOR", False):
+            menus.render_rows(rows, 80)
+        self.assertEqual(self.output.getvalue().count("\033[7G["), 3)
+
+    def test_exit_from_connected_submenu(self):
+        with patch("builtins.input", side_effect=["A", "X"]), self.assertRaises(menus.ExitCLI):
+            workflow.operate(Controller("https://example.org"))
 
     def test_letter_keys(self):
         for title, keys in [("REST API", "123450"), ("Guided requests", "123456780"),

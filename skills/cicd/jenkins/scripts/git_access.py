@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Keep workstation SSH, Jenkins authentication and repository checkout separate."""
 import re
+from terminal import ask as input
 import shlex
 import subprocess
 from pathlib import Path
@@ -60,7 +61,7 @@ Git credentials on Windows or Unix | no SSH login to Jenkins required
    Bitbucket Repository settings > Access keys > Add key (read-only).
    For other providers use a read-only deploy key. Verify Git host keys in
    Manage Jenkins > Security > Git Host Key Verification Configuration.
-5. Return to repository access. Choose 2 for HTTPS or 4 for SSH and enter
+5. Return to repository access. Choose E for HTTPS or S for SSH and enter
    the ID. Verify Configure > Pipeline > SCM before enabling the job.
 """)
 
@@ -109,9 +110,10 @@ def remote_setup():
         raise Problem("Check host trust, operator login, Jenkins account and prerequisites.")
     print("Verify the account and home with the Jenkins service owner. A nologin shell is OK.")
     print("Keep the helper in a trusted directory outside workspaces, writable only by administrators.")
-    folder = input("Absolute Jenkins skill folder on server [/opt/jenkins-skill]: ").strip() or "/opt/jenkins-skill"
+    folder = session.ask("remote_dir", "Absolute Jenkins skill folder on server", "/opt/jenkins-skill", automatic=False)
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", folder) or ".." in folder.split("/"):
         raise Problem("Invalid installation directory.")
+    session.remember("remote_dir", folder)
     helper = shlex.quote(folder.rstrip("/") + "/scripts/deploy_key.py")
     command = "sudo -H -u jenkins -- /usr/bin/python3 -I -B " + helper
     print("Confirm the intended host, trusted helper ownership and service user before sudo.")
@@ -119,6 +121,8 @@ def remote_setup():
     print("The helper asks separately before key generation and credential storage.")
     if input(f"Type RUN {dest} to start the helper: ") != "RUN " + dest:
         return False
+    from terminal import reset
+    reset()
     session.stage("submitted")
     if subprocess.run(ssh + ["-tt", dest, command]).returncode:
         raise Problem("Setup incomplete. Inspect Jenkins credentials before retrying.")

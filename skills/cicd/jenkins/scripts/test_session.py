@@ -51,10 +51,10 @@ class SessionTests(unittest.TestCase):
         start = session.start
         with patch.object(session, "start", side_effect=lambda: start(self.directory)), \
                 patch.object(w.Controller, "health", return_value={}), \
-                patch.object(w.Controller, "read", side_effect=[{"authenticated": True}, {"jobs": []}]), \
+                patch.object(w.Controller, "read", side_effect=[{"authenticated": True}, {"jobs": []}, {"plugins": []}]), \
                 patch.object(w.Controller, "request") as request, patch("sys.stdin.isatty", return_value=True), \
                 patch("getpass.getpass", return_value="private-token") as token, \
-                patch("builtins.input", side_effect=["R", "private-user", "private-id", "", "0", "0"]) as prompts:
+                patch("builtins.input", side_effect=["R", "private-user", "private-id", "C", "", "0", "0"]) as prompts:
             w.main()
         request.assert_not_called()
         token.assert_called_once()

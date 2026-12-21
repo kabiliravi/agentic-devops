@@ -1,0 +1,466 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Conservative Pipeline evidence. Never evaluate Groovy or replay a logged command."""
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import quote
+import re
+import xml.etree.ElementTree as ET
+
+from controller import Problem
+from logbook import event
+from terminal import ask, paint
+
+STEPS = {
+    "workflow-basic-steps": "echo error retry timeout sleep catchError deleteDir stash unstash fileExists readFile writeFile withEnv warnError",
+    "workflow-durable-task-step": "sh bat powershell pwsh node dir ws",
+    "workflow-scm-step": "checkout",
+    "workflow-multibranch": "readTrusted resolveScm",
+    "pipeline-build-step": "build waitForBuild",
+    "pipeline-input-step": "input",
+    "pipeline-stage-step": "stage",
+    "pipeline-model-definition": "pipeline",
+    "pipeline-utility-steps": "readJSON writeJSON readYaml writeYaml readProperties findFiles zip unzip readCSV writeCSV",
+    "pipeline-aws": "withAWS s3Upload s3Download awsIdentity",
+    "pipeline-maven": "withMaven",
+    "credentials-binding": "withCredentials",
+    "git": "git",
+    "ssh-agent": "sshagent",
+    "ssh-steps": "sshCommand sshPut sshGet sshScript",
+    "docker-workflow": "withDockerContainer withDockerRegistry docker",
+    "kubernetes": "podTemplate container",
+    "kubernetes-cli": "withKubeConfig withKubeCredentials",
+    "junit": "junit", "htmlpublisher": "publishHTML", "ansicolor": "ansiColor",
+    "timestamper": "timestamps", "ws-cleanup": "cleanWs", "email-ext": "emailext",
+    "slack": "slackSend", "http_request": "httpRequest", "nodejs": "nodejs",
+    "sonar": "withSonarQubeEnv waitForQualityGate", "lockable-resources": "lock",
+    "config-file-provider": "configFileProvider", "copyartifact": "copyArtifacts",
+    "build-user-vars-plugin": "withBuildUser", "ssh-credentials": "sshUserPrivateKey",
+}
+# Only reviewed identifiers can be proposed for automatic installation.
+BY_STEP = {name: plugin for plugin, names in STEPS.items() for name in names.split()}
+BASE = {"workflow-job", "workflow-cps", "git-client", "credentials", "durable-task",
+        "workflow-api", "workflow-step-api", "plain-credentials", "structs", "script-security",
+        "cloudbees-folder", "scm-api", "pipeline-groovy-lib", "branch-api"}
+KNOWN = set(STEPS) | BASE
+TOOLS = set(("git bash sh cmd python python3 pip pip3 java javac mvn gradle node npm npx yarn pnpm dotnet "
+             "go docker podman kubectl helm terraform tofu ansible ansible-playbook aws az gcloud "
+             "jq yq curl wget make gcc zip unzip tar rsync ssh scp sed grep awk pwsh powershell "
+             "composer php ruby bundle sonar-scanner trivy packer openssl").split())
+SCRIPT = re.compile(r"(?<![\w$/{.-])((?:\./)?[\w./-]+\.(?:sh|bash|ps1|bat|cmd|py|groovy|js))\b", re.I)
+SHELL = re.compile(r"""\b(sh|bat|pwsh|powershell)\s*(?:\(\s*)?(?:[^\n'"]{0,100}?\bscript\s*:\s*)?('''|\"\"\"|'|\")(.*?)\2""", re.S)
+CALL = re.compile(r"(?<![\w.])([a-zA-Z]\w*)\b(?=\s*(?:\(|\{|['\"]|[a-zA-Z_]\w*\s*:|\.))")
+FAILURES = {
+    "SCM checkout failed - check access, branch and Git host trust": r"could not read from remote|authentication failed|host key verification failed|couldn't find any revision",
+    "Credential unavailable - check scope and ID": r"could not find credentials|credentialsid.+not found|credential.+not found",
+    "Agent capacity or label mismatch": r"still waiting to schedule|doesn.t have label|no nodes with the label",
+    "Script permissions - check executable mode and service identity": r"permission denied|access is denied",
+    "Missing file - check checkout, workspace and working directory": r"no such file or directory|cannot find the path|cannot find the file",
+    "Shell syntax error - check interpreter, quoting and line endings": r"syntax error|bad interpreter|bad substitution",
+    "Jenkins tool configuration unavailable": r"tool type.+does not have|no tool named",
+    "Pipeline compilation failed - review Jenkinsfile syntax or shared libraries": r"multiplecompilationerrorsexception|workflowScript:\s*\d+:",
+    "Script approval required - review with administrator": r"rejectedaccessexception|scripts not permitted",
+    "Build command returned an error - inspect the failing stage": r"script returned exit code [1-9]",
+    "Command unavailable on agent": r"command not found|not recognized as an internal|: not found",
+}
+
+
+@dataclass
+class Report:
+    plugins: set = field(default_factory=set)
+    tools: set = field(default_factory=set)
+    notes: set = field(default_factory=set)
+    scripts: set = field(default_factory=set)
+    source: bool = False
+    status: str = ""
+
+
+def commands(report, text):
+    for line in text.splitlines():
+        if line.lstrip().startswith(("#", "//", "REM ")):
+            continue
+        for piece in re.split(r"[;&|]|\$\(", line):
+            words = piece.strip().split()
+            while words and (words[0] in ("sudo", "env", "exec", "then", "if", "do", "time", "call") or
+                             re.match(r"^\w+=", words[0])):
+                words.pop(0)
+            if words:
+                exe = re.split(r"[/\\]", words[0])[-1].lower().removesuffix(".exe")
+                if exe in TOOLS:
+                    report.tools.add(exe)
+                if exe in ("mvnw", "gradlew"):
+                    report.tools.add("java")
+                    report.notes.add("Check build wrapper file, execute bit and matching JDK.")
+        for match in SCRIPT.finditer(line):
+            value = match[1].removeprefix("./")
+            if ".." not in value.split("/") and not value.startswith("/") and len(value) <= 160:
+                report.scripts.add(value)
+
+
+def scan(report, text):
+    report.source = True
+    report.plugins.update(("workflow-cps", "workflow-job"))
+    text = re.sub(r"(?m)^[ \t]*//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+    def extract(match):
+        kind, _, body = match.groups()
+        report.tools.add({"bat": "cmd", "sh": "sh"}.get(kind, kind))
+        commands(report, body)
+        return kind + "()"
+    masked = SHELL.sub(extract, text)
+    if re.search(r"@Library|\blibrary\s*[( '\"]", masked):
+        report.plugins.add("pipeline-groovy-lib")
+        report.notes.add("Check shared library versions and configure their retrieval separately.")
+    for match in re.finditer(r"""\bload\s*\(?\s*['"]([\w./-]+\.groovy)['"]""", masked):
+        if ".." not in match[1].split("/") and len(match[1]) <= 160:
+            report.scripts.add(match[1])
+    masked = re.sub(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*" """.strip(), " STRING ", masked)
+    for step in re.findall(r"(?<![\w.])([a-zA-Z]\w*)\s+STRING", masked):
+        if step in BY_STEP:
+            report.plugins.add(BY_STEP[step])
+    for step in CALL.findall(masked):
+        if step in BY_STEP:
+            report.plugins.add(BY_STEP[step])
+    for step in re.findall(r"(?m)^\s*(echo|sh|bat|git|load|error|sleep|junit|stash|unstash|readFile|writeFile)\b", text):
+        if step in BY_STEP:
+            report.plugins.add(BY_STEP[step])
+    if re.search(r"\btools\s*\{", masked):
+        report.notes.add("Confirm named tool installations under Manage Jenkins > Tools.")
+    if re.search(r"\b(?:label|agent)\b", masked):
+        report.notes.add("Verify online agents, label expressions and container images.")
+    if "workflow-durable-task-step" in report.plugins:
+        report.plugins.add("durable-task")
+    if "docker-workflow" in report.plugins:
+        report.tools.add("docker")
+    if "git" in report.plugins:
+        report.tools.add("git")
+
+
+def local_scan(report, source, root):
+    base = root.resolve(strict=True)
+    if not base.is_dir():
+        raise Problem("Choose a local checkout directory.")
+    seen = set()
+    queue = [source]
+    total = 0
+    while queue and len(seen) < 24:
+        name = queue.pop(0)
+        if name in seen:
+            continue
+        seen.add(name)
+        if not re.fullmatch(r"[\w./ -]{1,240}", name) or name.startswith("/") or ".." in name.split("/"):
+            report.notes.add("Unsafe or dynamic script path skipped.")
+            continue
+        path = (base / name).resolve()
+        if not path.is_relative_to(base) or not path.is_file():
+            report.notes.add("Missing or outside checkout (may be generated): " + name)
+            continue
+        try:
+            with path.open("rb") as stream:
+                data = stream.read(1048577)
+            total += len(data)
+            if len(data) > 1048576 or total > 4194304:
+                report.notes.add("Source size limit reached. Review remaining scripts manually.")
+                break
+            text = data.decode("utf-8-sig")
+        except (UnicodeError, OSError):
+            report.notes.add("Unreadable script: " + name)
+            continue
+        if name == source or name.endswith(".groovy"):
+            scan(report, text)
+        elif name.endswith((".sh", ".bash", ".ps1", ".bat", ".cmd")):
+            commands(report, text)
+            if name.endswith((".sh", ".bash")) and b"\r\n" in data:
+                report.notes.add("Check CRLF shell script: " + name)
+            if name.endswith((".sh", ".bash")) and not path.stat().st_mode & 0o111:
+                report.notes.add("Check executable permission if invoked directly: " + name)
+        else:
+            report.notes.add("Inspect runtime and packages for " + name)
+        queue.extend(sorted(report.scripts - seen - set(queue)))
+    if queue:
+        report.notes.add("Script count limit reached. Review remaining scripts manually.")
+
+
+def console(report, text):
+    count = 0
+    for line in text.splitlines():
+        step = re.fullmatch(r"\[Pipeline\] (\w+)", line)
+        if step and step[1] in BY_STEP and count < 400:
+            report.plugins.add(BY_STEP[step[1]])
+            event("STEP", step[1])
+            count += 1
+        outcome = re.fullmatch(r"Finished: (SUCCESS|FAILURE|ABORTED|UNSTABLE|NOT_BUILT)", line)
+        if outcome:
+            event("RESULT", outcome[1])
+    for label, pattern in FAILURES.items():
+        if re.search(pattern, text, re.I):
+            report.notes.add(label)
+            event("BUILD", label)
+    for step in re.findall(r"No such DSL method ['\"](\w+)['\"]", text):
+        plugin = BY_STEP.get(step)
+        if plugin:
+            report.plugins.add(plugin)
+            report.notes.add("Unknown DSL step " + step + " - check " + plugin + " and its version.")
+            event("DSL", step + " -> " + plugin)
+        else:
+            report.notes.add("Unmapped DSL method - check shared libraries and spelling.")
+            event("DSL", "Unmapped step")
+    for tool in re.findall(r"(?im)(?:^|[\s:'])([a-z0-9.-]+)[':]?\s*(?:command not found|not found|is not recognized)", text):
+        if tool.lower() in TOOLS:
+            report.tools.add(tool.lower())
+            report.notes.add("Check agent PATH for " + tool.lower())
+            event("AGENT", "unavailable " + tool.lower())
+    for tool, state in re.findall(r"(?m)^CLI_TOOL ([\w.-]+) (FOUND|MISSING)\s*$", text):
+        if tool in TOOLS:
+            report.notes.add("Probe " + state + " | " + tool)
+            event("PROBE", tool + " " + state)
+
+
+def config(report, data):
+    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        raise Problem("Unsupported XML declaration.")
+    root = ET.fromstring(data)
+    for node in root.iter():
+        plugin = node.get("plugin", "").partition("@")[0]
+        if plugin in KNOWN:
+            report.plugins.add(plugin)
+        elif re.fullmatch(r"[a-z][a-z0-9-]{1,70}", plugin):
+            report.notes.add("Review additional configuration plugin: " + plugin)
+    if root.tag not in ("flow-definition", "project", "matrix-project", "maven2-moduleset") and root.find("definition") is None:
+        report.notes.add("Unrecognized job type or sign-in page. Verify config.xml access.")
+    if root.tag == "flow-definition":
+        report.plugins.update(("workflow-job", "workflow-cps"))
+    if root.find(".//hudson.plugins.git.UserRemoteConfig") is not None:
+        report.plugins.update(("git", "git-client", "workflow-scm-step"))
+        report.tools.add("git")
+    if root.findtext(".//credentialsId"):
+        report.plugins.add("credentials")
+        if root.findtext(".//url", "").startswith(("ssh://", "git@")):
+            report.plugins.add("ssh-credentials")
+    for builder in root.findall(".//hudson.tasks.Shell") + root.findall(".//hudson.tasks.BatchFile"):
+        commands(report, builder.findtext("command", ""))
+        report.source = True
+    inline = root.findtext("definition/script")
+    if inline:
+        scan(report, inline)
+    return root.findtext("definition/scriptPath") or "Jenkinsfile"
+
+
+def workspace_scan(c, path, script, report):
+    # Read only explicitly selected workspace sources on this controller.
+    if not re.fullmatch(r"[A-Za-z0-9_./ -]{1,240}", script) or any(
+            part in ("", ".", "..") for part in script.split("/")):
+        report.notes.add("Invalid workspace script path. Choose a local checkout.")
+        return
+    if "jenkinsfile" not in script.lower() and not script.endswith(".groovy"):
+        report.notes.add("For nonstandard Pipeline filenames use the local checkout option.")
+        return
+    queue, seen, total = [script], set(), 0
+    while queue and len(seen) < 12:
+        name = queue.pop(0)
+        if name in seen:
+            continue
+        seen.add(name)
+        if not re.fullmatch(r"[A-Za-z0-9_./ -]{1,240}", name) or any(
+                part in ("", ".", "..") or part.startswith(".") for part in name.split("/")):
+            report.notes.add("Skipped unsafe workspace path.")
+            continue
+        try:
+            code, headers, data = c.request(path + "ws/" + quote(name))
+            total += len(data)
+            if total > 4194304:
+                report.notes.add("Workspace scan limit reached.")
+                break
+            if code != 200 or "text/html" in headers.get("Content-Type", "") or len(data) > 1048576:
+                report.notes.add(f"Workspace file unavailable ({code}): {name}")
+                continue
+            text = data.decode("utf-8-sig")
+        except (Problem, UnicodeError):
+            report.notes.add("Cannot read workspace source: " + name)
+            continue
+        if name == script or name.endswith(".groovy"):
+            scan(report, text)
+        elif name.endswith((".sh", ".bash", ".cmd", ".bat", ".ps1")):
+            commands(report, text)
+        else:
+            report.notes.add("Review language dependencies: " + name)
+        queue.extend(sorted(report.scripts - seen - set(queue)))
+    if queue:
+        report.notes.add("Workspace file limit reached. Use a local checkout for additional analysis.")
+    report.notes.add("Workspace may differ from the selected build. Confirm the revision.")
+
+
+def inspect(c, path, xml=None, local=None, build="lastBuild"):
+    report = Report()
+    script = "Jenkinsfile"
+    try:
+        if xml is None:
+            code, _, xml = c.request(path + "config.xml")
+            if code != 200:
+                raise Problem("Unavailable configuration")
+        script = config(report, xml)
+    except (Problem, ET.ParseError, ValueError):
+        report.notes.add("Job configuration unavailable. Verify Job/Read and Extended Read access.")
+    if local == "workspace":
+        workspace_scan(c, path, script, report)
+    elif local:
+        local_scan(report, local[0] or script, local[1])
+    if build:
+        try:
+            meta = c.read(path + build + "/", "number,building,result")
+            state = "RUNNING" if meta.get("building") else meta.get("result")
+            number = meta.get("number")
+            if not isinstance(number, int) or state not in ("RUNNING", "SUCCESS", "FAILURE", "ABORTED", "UNSTABLE", "NOT_BUILT"):
+                raise Problem("Unknown build state")
+            report.status = f"Build #{number} {state}"
+            event("BUILD", report.status)
+            code, _, data = c.request(path + str(number) + "/consoleText")
+            if code == 200:
+                console(report, data.decode("utf-8", "replace"))
+            else:
+                report.notes.add("No console access. Verify build permissions.")
+        except Problem:
+            report.notes.add("Build evidence unavailable, too large or no build yet.")
+    return report
+
+
+def inventory(c, report):
+    payload = c.read("pluginManager/", "plugins[shortName,version,active,enabled,dependencies[shortName,optional,version]]")
+    plugins = payload.get("plugins")
+    if not isinstance(plugins, list) or not plugins:
+        raise Problem("Plugin inventory unavailable. Check access in Manage Jenkins > Plugins.")
+    installed = {p["shortName"]: p for p in plugins}
+    required = set(report.plugins)
+    queue = list(required)
+    while queue:
+        name = queue.pop()
+        for dependency in installed.get(name, {}).get("dependencies") or []:
+            child = dependency.get("shortName", "")
+            if (dependency.get("optional") is False and re.fullmatch("[A-Za-z0-9_.-]+", child)
+                    and child not in required):
+                required.add(child)
+                queue.append(child)
+    missing = required - installed.keys()
+    inactive = {name for name in required - missing if installed[name].get("active") is not True
+                or installed[name].get("enabled") is False}
+    active = required - missing - inactive
+    for state, items, color in (("MISSING", missing, "1;31"), ("INACTIVE", inactive, "1;33"),
+                                ("ACTIVE", active, "1;32")):
+        print(paint(state, color), ", ".join(sorted(items)) or "-")
+        for name in sorted(items):
+            event("PLUGIN", state + " " + name)
+    if inactive:
+        print("Inspect disabled plugins, dependency conflicts and pending restarts in Manage Jenkins.")
+    if missing:
+        print("Review candidates before installing. Historical errors and unused steps can be stale.")
+    return missing, inactive
+
+
+def report_job(report):
+    print(paint("JOB CHECK  |  " + (report.status or "configuration only")))
+    if not report.source:
+        print("PARTIAL | No Pipeline source. Choose S for a checkout or W for an available workspace.")
+        event("CHECK", "No source available")
+    if report.tools:
+        print("Agent tools to verify:", ", ".join(sorted(report.tools)))
+        event("TOOLS", ", ".join(sorted(report.tools)))
+    if report.scripts:
+        print("Script references:", ", ".join(sorted(report.scripts)[:24]))
+    for note in sorted(report.notes)[:24]:
+        print(paint("REVIEW", "33"), note)
+    print("Static hints only. Verify plugin versions, dynamic libraries, agent labels and PATH.")
+
+
+def install_plugins(c, selected):
+    if not c.auth:
+        raise Problem("Authenticate with plugin administration permission.")
+    if not selected or not selected <= KNOWN:
+        raise Problem("Use Manage Jenkins for unrecognized dependencies.")
+    names = ",".join(sorted(selected))
+    if c.health().get("quietingDown") is True:
+        raise Problem("Controller draining. Recheck after maintenance.")
+    print("Controller", c.url, "| install", names)
+    print("Controller-wide change from configured Jenkins update sites. Dependencies may be added")
+    print("or updated. Allow disk, network and downtime. A restart may be needed and is never forced.")
+    print("Verify core compatibility, maintenance window and a tested JENKINS_HOME backup.")
+    print("Uninstall may not restore configurations. Restore the matching snapshot for rollback.")
+    if getattr(c, "http_opt_in", False):
+        print("WARNING | Unencrypted administration. Use a trusted HTTPS controller or SSH tunnel.")
+    if ask(f"Type INSTALL {names} to submit once: ") != "INSTALL " + names:
+        return False
+    root = ET.Element("jenkins")
+    for name in sorted(selected):
+        ET.SubElement(root, "install", plugin=name + "@0")
+    event("INSTALL", "requested " + names)
+    code, headers, _ = c.request("pluginManager/installNecessaryPlugins",
+                                 body=ET.tostring(root), mime="application/xml")
+    if code not in (200, 201, 202, 302, 303) or (code in (302, 303)
+            and "/pluginManager/updates" not in headers.get("Location", "")):
+        raise Problem(f"HTTP {code}. Inspect Update Center before retrying. Check permissions and compatibility.")
+    print("Request submitted. Check Manage Jenkins > Plugins for progress and failures.")
+    return True
+
+
+def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None):
+    attempted = set()
+    while True:
+        report = inspect(c, path, xml, local, None if xml is not None else build)
+        report_job(report)
+        try:
+            missing, inactive = inventory(c, report)
+        except Problem as exc:
+            print("UNKNOWN |", exc)
+            report.notes.add("Inventory unknown")
+            missing, inactive = set(), set()
+            event("PLUGIN", "inventory unavailable")
+        allowed = (missing & KNOWN) - attempted
+        if missing - KNOWN:
+            print("Inspect missing transitive dependencies in Jenkins. Only catalog IDs can be submitted here.")
+        if attempted & missing:
+            print("Pending or failed:", ", ".join(sorted(attempted & missing)), "| Check Update Center.")
+        if not standalone and not missing and not inactive and report.source and not report.notes and not report.tools:
+            return True
+        options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
+                   "T": "Test agent commands with a separate probe job", "L": "View event logs"}
+        if xml is None:
+            options["W"] = "Read Jenkins workspace Jenkinsfile and referenced scripts"
+        if allowed:
+            options.update({"I": "Install all suggested missing plugins", "P": "Pick plugin IDs to install"})
+        if not standalone:
+            options["C"] = "Continue to the original confirmation"
+        options["0"] = "Back / cancel"
+        while True:
+            key = menu("Prerequisites", options)
+            if key != "L":
+                break
+            from logbook import view
+            view()
+        if key == "0":
+            return False
+        if key == "C":
+            return True
+        if key == "W":
+            local = "workspace"
+        elif key == "S":
+            from session import session
+            directory = session.ask("checkout_dir", "Local checkout directory", automatic=False)
+            if directory:
+                base = Path(directory.strip('"')).resolve()
+                if not base.is_dir():
+                    print("Directory unavailable.")
+                    continue
+                session.remember("checkout_dir", str(base))
+                script = session.ask("checkout_file", "Relative Jenkinsfile (! for job setting)", automatic=False)
+                if script:
+                    session.remember("checkout_file", script)
+                local = (script, base)
+        elif key == "T":
+            from probe import run
+            run(c, report.tools)
+        elif key in ("I", "P"):
+            selected = allowed
+            if key == "P":
+                selected = set(ask("Plugin IDs separated by commas or spaces: ").replace(",", " ").split())
+                if not selected or not selected <= allowed:
+                    print("Select exact IDs from the missing list.")
+                    continue
+            if install_plugins(c, selected):
+                attempted.update(selected)

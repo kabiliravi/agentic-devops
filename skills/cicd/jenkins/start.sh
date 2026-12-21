@@ -8,6 +8,10 @@ launch() {
             continue
         fi
         if "$exe" -I -B -c 'import sys,ssl;sys.exit(sys.version_info < (3,11))' 2>/dev/null; then
+            if [ -t 0 ] && [ -t 1 ] && [ -n "${MSYSTEM:-}" ] && command -v winpty >/dev/null &&
+                ! "$exe" -I -B -c 'import sys;sys.exit(not sys.stdin.isatty())'; then
+                exec winpty "$exe" -B scripts/workflow.py
+            fi
             exec "$exe" -B scripts/workflow.py
         fi
     done

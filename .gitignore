@@ -48,3 +48,7 @@ Desktop.ini
 *.swp
 *.swo
 *~
+
+# Jenkins CLI disposable event logs (including custom TMPDIR locations)
+jenkins-cli-logs/
+jenkins-cli-logs-*/

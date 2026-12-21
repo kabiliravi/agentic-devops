@@ -3,6 +3,7 @@ import hashlib
 import os
 import platform
 import re
+from terminal import ask as input
 import shutil
 import socket
 import subprocess
@@ -72,7 +73,7 @@ def install():
         raise Problem("Installed WAR failed verification. Do not start it.")
     print("Open", url, "when ready. Complete setup privately using the file")
     print(home / "secrets" / "initialAdminPassword")
-    print("Use another terminal for option 1 and health checks. Leave this window open.")
+    print("Use another terminal for option M and health checks. Leave this window open.")
     print("Use Jenkins safe exit after draining builds. Startup output suppressed to protect secrets.")
     status = subprocess.run([java, "-jar", str(war), "--httpListenAddress=127.0.0.1",
                              f"--httpPort={port}"], cwd=base,

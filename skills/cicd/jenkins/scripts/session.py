@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import re
+from terminal import ask as input
 import tempfile
 
 FIELDS = {"job", "folder", "number", "source", "branch", "script", "port", "war",
-          "method", "api", "guided", "copy", "checkout", "guide", "ssh_host", "ssh_port", "ssh_repo"}
-ACTIONS = set("1234567QCEDBPAHG") | {"install", "connect"}
+          "method", "api", "guided", "copy", "checkout", "guide", "ssh_host", "ssh_port", "ssh_repo",
+          "checkout_dir", "checkout_file", "diagnostic_build", "agent_label", "probe_job", "body_kind", "token_kind", "resource", "remote_dir"}
+ACTIONS = set("1234567QCEDBPAHGJ") | {"install", "connect"}
 STAGES = {"draft", "menu", "submitted"}
 
 
@@ -17,7 +19,11 @@ def safe(field, value):
         return False
     if field in ("job", "folder", "copy"):
         return bool(re.fullmatch(r"[A-Za-z0-9_./ -]*", value))
-    if field in ("port", "ssh_port", "number", "api", "guided", "checkout", "guide"):
+    if field == "resource":
+        return bool(re.fullmatch(r"(?:(?:job|view)/[A-Za-z0-9_. -]+/)*(?:lastBuild|lastSuccessfulBuild|[0-9]+|queue|computer|pluginManager)?/?", value.rstrip("/") + ("/" if value else "")))
+    if field == "diagnostic_build":
+        return value == "lastBuild" or bool(re.fullmatch("[0-9]+", value))
+    if field in ("port", "ssh_port", "number", "api", "guided", "checkout", "guide", "token_kind", "body_kind"):
         return bool(re.fullmatch("[0-9]+", value))
     if field == "method":
         return value in ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD")
@@ -171,21 +177,26 @@ class Session:
             print("Resumed |", label, value)
             return value
         default = (self.scope or {}).get(field, fallback)
+        if field == "job" and not default and self.last:
+            actions = self.data["defaults"][self.last["url"]]
+            if self.last["action"] == "J":
+                default = next((actions[other]["job"] for other in ("B", "P", "E", "C")
+                                if other in actions and "job" in actions[other]), fallback)
         suffix = f" [{default}]" if default else ""
-        answer = input(label + suffix + ": ").strip()
+        answer = input(label + suffix + ": ", record=True).strip()
         if answer == "!":
             return ""
         return answer or default
 
-    def choice(self, field, choices):
+    def choice(self, field, choices, display):
         saved = self.restore.pop(field, "")
         if saved in choices and saved != "0":
             print("Resumed |", choices[saved])
             return saved
         default = (self.scope or {}).get(field, "")
         if default in choices and default != "0":
-            return input(f"Choose [{default}] > ").strip().upper() or default
-        return input("Choose > ").strip().upper() or "0"
+            return input(f"Choose [{display[default]}] > ", single=True, record=True).strip().upper() or default
+        return input("Choose > ", single=True, record=True).strip().upper() or "0"
 
 
 session = Session()

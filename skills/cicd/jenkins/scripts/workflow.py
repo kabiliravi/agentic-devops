@@ -2,6 +2,7 @@
 import hashlib
 import os
 import re
+from terminal import ask as input
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -13,24 +14,12 @@ from explorer import explore
 from scm import scm_pipeline
 from git_access import guide
 from session import session
+import terminal as ui
+import logbook
+from requirements_check import review
+from menus import letters, menu
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
-
-
-def menu(title, choices):
-    print(f"\n\033[1;36m{title}\033[0m" if FANCY and os.name != "nt" and "NO_COLOR" not in os.environ else "\n" + title)
-    for key, label in choices.items():
-        print("  ◆" if FANCY else "  >", f"[{key}] {label}")
-    while True:
-        field = {"REST API": "api", "Guided requests": "guided",
-                 "Git access | independent of your Jenkins API login": "guide",
-                 "Git checkout authentication": "checkout"}.get(title)
-        key = session.choice(field, choices) if field else input("Choose > ").strip().upper() or "0"
-        if key in choices:
-            if field and key.isdigit() and key != "0":
-                session.remember(field, key)
-            return key
-        print("Choose a displayed key.")
 
 
 def secure_address(client):
@@ -226,7 +215,7 @@ def create_target(c, name):
         job_path(name)
 
 
-def change(c, action, name, path):
+def change(c, action, name, path, check=False):
     if not c.auth:
         raise Problem("Choose L to authenticate before changes.")
     if c.health().get("quietingDown"):
@@ -255,11 +244,15 @@ def change(c, action, name, path):
             impact = "May deploy, spend agent minutes and incur cloud charges. External effects may persist."
         else:
             impact = "Changes scheduling. Enabling may trigger paid builds. Reversing cannot undo executions."
+    if check and action in ("Create", "Build", "Parameters", "Enable"):
+        if not review(c, path, menu, xml=body if action == "Create" else None):
+            return
     print(action, name, "on", c.url, "\n", impact)
     phrase = action.upper() + " " + name
     if input(f"Confirm scope, environment, cost and tested recovery. Type {phrase}: ") != phrase:
         print("Cancelled.")
         return
+    logbook.event("CHANGE", action + " approved")
     print("Submitting once. If interrupted, inspect state before retrying.")
     try:
         code, headers, _ = c.request(route, query, body, mime)
@@ -270,6 +263,7 @@ def change(c, action, name, path):
         match = re.search(r"/queue/item/(\d+)/?$", location)
         if code != 201 or not match:
             raise Problem(f"HTTP {code}. Queue submission unverified.")
+        logbook.event("QUEUE", "accepted ID " + match[1])
         print("Accepted | queue ID", match[1], "| use Q to check progress. Build success pending.")
         return
     if code not in (200, 201, 302, 303):
@@ -284,6 +278,7 @@ def change(c, action, name, path):
             (action == "Enable" and after.get("buildable") is not True) or
             (action != "Enable" and not disabled)):
         raise Problem("Expected job state not verified.")
+    logbook.event("CHANGE", action + " verified")
     print("Verified |", name, "disabled" if disabled else "enabled")
 
 
@@ -296,29 +291,46 @@ def number():
 
 
 def operate(c, pending=""):
-    choices = {"G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
+    choices = {"J": "Job prerequisites and plugin installation", "Z": "Open logs",
+               "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
                "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
     compact = False
+    stepping_back = False
     while True:
-        resuming = bool(pending)
-        if pending:
-            key, pending = pending, ""
-            print("Resuming", choices[key])
-        elif compact:
-            key = input("Choose > (? menu, 0 disconnect) ").strip().upper() or "0"
-            if key not in choices:
-                compact = False
-                continue
-        else:
-            key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") +
-                       (" | authenticated" if c.auth else " | anonymous"), choices)
+        try:
+            if not pending:
+                ui.reset()
+            resuming = bool(pending) and not stepping_back
+            stepping_back = False
+            if pending:
+                key, pending = pending, ""
+                print("Resuming", choices[key])
+            elif compact:
+                answer = input("Choose > (? menu, X disconnect, Ctrl+G logs) ", single=True).strip().upper() or "0"
+                key = next((k for k, letter in letters("", choices).items() if letter == answer), answer)
+                if key not in choices:
+                    compact = False
+                    continue
+            else:
+                key = menu(c.url + (" | UNENCRYPTED" if c.http_opt_in else "") +
+                           (" | authenticated" if c.auth else " | anonymous"), choices)
+        except ui.Jump as nav:
+            if str(nav) in ("home", "back"):
+                return
+            pending = "A" if str(nav) == "api" else ""
+            compact = False
+            continue
         compact = c.verbose or key in ("C", "V")
         try:
             if key == "0":
                 return
+            logbook.event("ACTION", choices[key])
+            if key == "Z":
+                logbook.view()
+                continue
             if key == "L":
                 session.begin(c.url, "connect", True)
             else:
@@ -362,7 +374,13 @@ def operate(c, pending=""):
                 path = job_path(name)
                 session.remember("job", name)
                 fields = "number,building,result,duration,timestamp"
-                if key == "6":
+                if key == "J":
+                    build = session.ask("diagnostic_build", "Build number or lastBuild", "lastBuild")
+                    if build != "lastBuild" and not re.fullmatch("[0-9]+", build):
+                        raise Problem("Use a numeric build ID or lastBuild.")
+                    session.remember("diagnostic_build", build)
+                    review(c, path, menu, standalone=True, build=build)
+                elif key == "6":
                     display(c.read(path, f"builds[{fields}]{{0,10}}").get("builds"), fields.split(","))
                 elif key == "7":
                     item = c.read(path + number() + "/", fields + ",artifacts[fileName]")
@@ -370,9 +388,23 @@ def operate(c, pending=""):
                     display(item.get("artifacts", []), ["fileName"])
                 else:
                     action = dict(C="Create", E="Enable", D="Disable", B="Build", P="Parameters")[key]
-                    change(c, action, name, path)
+                    change(c, action, name, path, check=True)
+            logbook.event("ACTION", "finished " + choices[key])
             session.stage("menu")
+        except ui.Jump as nav:
+            action = str(nav)
+            if action == "home":
+                return
+            if action == "back" and ui.back():
+                session.restore = {}
+                stepping_back = True
+                pending = key
+            else:
+                ui.reset()
+                pending = "A" if action == "api" else ""
+            compact = False
         except Problem as e:
+            logbook.event("ERROR", "action failed " + key)
             compact = True
             print("Attention |", e)
             if key in "EDBP":
@@ -384,15 +416,33 @@ def operate(c, pending=""):
 def main():
     session.start()
     while True:
+        try:
+            return home()
+        except ui.Jump as nav:
+            if str(nav) in ("jobs", "api"):
+                print("Connect to Jenkins first.")
+            ui.reset()
+
+
+def home():
+    while True:
+        ui.reset()
         last = session.last
         choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
                    "3": "No, install locally or restart a local WAR", "0": "Exit"}
         if last:
             if last["stage"] == "submitted":
                 print("An operation may have been submitted. Inspect its outcome before retrying.")
-            choices = {"R": f"Resume {last['url']} | last action {last['action']} ({last['stage']})",
+            previous = last["action"]
+            if previous.isdigit():
+                previous = letters("", {"J": "", "B": "", previous: ""})[previous]
+            choices = {"R": f"Resume {last['url']} | last action {previous} ({last['stage']})",
                        **choices, "F": "Forget saved defaults and resume point"}
+        choices["Z"] = "Open event logs"
         key = menu("JENKINS  /  Is Jenkins already installed?", choices)
+        if key == "Z":
+            logbook.view()
+            continue
         if key == "0":
             return
         if key == "F":
@@ -431,6 +481,7 @@ def main():
 
 if __name__ == "__main__":
     try:
+        logbook.start()
         main()
     except (EOFError, KeyboardInterrupt):
         print("\nSession ended. Verify pending actions before retrying.")

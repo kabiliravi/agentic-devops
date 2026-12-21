@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from terminal import ask as input
 import secrets
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
@@ -212,7 +213,9 @@ def explore(c, menu):
         session.remember("method", method)
         route = route_for(input("Relative endpoint, e.g. job/demo/42/api/json: ").strip())
     else:
-        resource = route_for(input("Resource, e.g. job/team/job/demo or blank for root: ").strip())
+        value = session.ask("resource", "Resource, e.g. job/team/job/demo (! for root)")
+        resource = route_for(value)
+        session.remember("resource", value)
         route = (resource.rstrip("/") + "/" if resource else "") + "api/" + {
             "1": "json", "2": "xml", "3": "python"}[key]
     if key != "5":

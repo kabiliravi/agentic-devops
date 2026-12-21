@@ -2,6 +2,7 @@
 """Build a disabled Pipeline from SCM without fetching or running repository code."""
 import getpass
 import re
+from terminal import ask as input
 import sys
 import warnings
 import xml.etree.ElementTree as ET
@@ -9,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from controller import Problem, normalize
 from session import session
+from terminal import hidden
 from git_access import choose_ssh, guide, ssh_url
 
 
@@ -64,11 +66,9 @@ def store_credential(c, folder, repo, key):
     if not sys.stdin.isatty():
         raise Problem("Use an interactive terminal for the Git token.")
     if urlsplit(repo).hostname == "bitbucket.org":
-        print("Bitbucket Cloud | Which token did you create?")
-        print("  [1] Repository settings > Access tokens (repository access token)")
-        print("  [2] Atlassian account > Security > API tokens (personal API token)")
-        print("  [0] Cancel")
-        kind = input("Token type > ").strip()
+        from menus import menu
+        kind = menu("Bitbucket token", {"1": "Repository settings > Access tokens",
+                                        "2": "Atlassian account > Security > API tokens", "0": "Cancel"})
         if kind not in ("1", "2"):
             raise Problem("No token type selected. Nothing stored.")
         username = "x-token-auth" if kind == "1" else "x-bitbucket-api-token-auth"
@@ -89,7 +89,7 @@ def store_credential(c, folder, repo, key):
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         try:
-            token = getpass.getpass("Git access token (hidden, separate from Jenkins API token): ")
+            token = hidden("Git access token (hidden, separate from Jenkins API token): ")
         except getpass.GetPassWarning:
             raise Problem("Hidden input unavailable.") from None
     if not token or not token.isprintable():

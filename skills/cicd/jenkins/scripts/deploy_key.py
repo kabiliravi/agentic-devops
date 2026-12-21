@@ -57,7 +57,7 @@ def provision(c, folder, key):
     print("Copy this PUBLIC key now to Bitbucket > Repository settings > Access keys > Add key.")
     print(pub)
     print("Use read-only access. Verify the git host key independently before checkout.")
-    print("Return to repository access > 4 and enter the credential ID.")
+    print("Return to repository access > S and enter the credential ID.")
 
 
 def main():

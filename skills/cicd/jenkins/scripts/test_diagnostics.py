@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from xml.etree import ElementTree as ET
+
+import logbook
+from controller import Controller, Problem
+import menus
+import probe
+import requirements_check as check
+import terminal as ui
+import workflow
+
+
+class Diagnostics(unittest.TestCase):
+    def setUp(self):
+        self.output = io.StringIO()
+        self.enterContext(redirect_stdout(self.output))
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(logbook, "root", None))
+        self.enterContext(patch.object(logbook, "current", None))
+        logbook.start(self.folder)
+        self.addCleanup(ui.reset)
+        ui.reset()
+
+    def test_scan(self):
+        (self.folder / "Jenkinsfile").write_text("""
+        // slackSend(message: 'not required')
+        pipeline { agent any
+          stages { stage('Compile') { steps {
+            withCredentials([string(credentialsId: 'private-value')]) {
+              sh 'bash ci.sh'
+              sh(script: 'docker build . && kubectl version')
+              junit 'results.xml'
+            }
+          }}}
+        }""")
+        (self.folder / "ci.sh").write_bytes(b"mvn package\r\n./missing.sh\r\n")
+        r = check.Report()
+        check.local_scan(r, "Jenkinsfile", self.folder)
+        self.assertTrue({"pipeline-model-definition", "credentials-binding",
+                         "workflow-durable-task-step", "junit"} <= r.plugins)
+        self.assertNotIn("slack", r.plugins)
+        self.assertTrue({"bash", "mvn", "docker", "kubectl"} <= r.tools)
+        self.assertTrue(any("missing.sh" in v for v in r.notes))
+        self.assertTrue(any("CRLF" in v for v in r.notes))
+
+    def test_workspace(self):
+        c = Mock()
+        c.request.side_effect = [(200, {}, b"pipeline { stages { stage('a'){ steps { sh './ci.sh' } } } }"),
+                                 (200, {}, b"kubectl version")]
+        r = check.Report()
+        check.workspace_scan(c, "job/demo/", "ci.Jenkinsfile", r)
+        self.assertIn("kubectl", r.tools)
+        self.assertEqual(c.request.call_args.args[0], "job/demo/ws/ci.sh")
+        check.workspace_scan(c, "job/demo/", "../Jenkinsfile", r)
+        self.assertEqual(c.request.call_count, 2)
+
+    def test_console_and_privacy(self):
+        r = check.Report()
+        check.console(r, "private-value\n[Pipeline] sh\nNo such DSL method 'readJSON'\n"
+                         "sh: mvn: not found\nCLI_TOOL git FOUND\nFinished: FAILURE")
+        self.assertIn("pipeline-utility-steps", r.plugins)
+        self.assertIn("mvn", r.tools)
+        data = logbook.current.read_text()
+        self.assertNotIn("private-value", data)
+        self.assertIn("git FOUND", data)
+        self.assertIn("FAILURE", data)
+
+    def test_recheck_and_install_one(self):
+        c = Mock(auth=True, url="https://ci.example.org", http_opt_in=False)
+        plugin = {"shortName": "workflow-job", "active": True,
+                  "dependencies": [{"shortName": "credentials", "optional": False},
+                                   {"shortName": "git", "optional": True}]}
+        c.read.side_effect = [{"plugins": [plugin]}, {"plugins": [plugin, {"shortName": "credentials",
+                              "active": True}, {"shortName": "workflow-cps", "active": False}]}]
+        c.request.return_value = (302, {"Location": "/pluginManager/updates/"}, b"")
+        with patch("builtins.input", side_effect=["P", "credentials", "INSTALL credentials", "X"]):
+            check.review(c, "job/demo/", workflow.menu, xml=b"<flow-definition/>", standalone=True)
+        self.assertEqual(c.read.call_count, 2)
+        c.request.assert_called_once()
+        self.assertEqual(c.request.call_args.args[0], "pluginManager/installNecessaryPlugins")
+        nodes = ET.fromstring(c.request.call_args.kwargs["body"]).findall("install")
+        self.assertEqual([x.get("plugin") for x in nodes], ["credentials@0"])
+        self.assertIn("INACTIVE workflow-cps", self.output.getvalue())
+
+    def test_cancel_and_bulk(self):
+        c = Mock(auth=True, url="https://ci.example.org")
+        c.request.return_value = (200, {}, b"")
+        with patch("builtins.input", side_effect=["", "INSTALL git,slack"]):
+            self.assertFalse(check.install_plugins(c, {"git"}))
+            c.request.assert_not_called()
+            self.assertTrue(check.install_plugins(c, {"git", "slack"}))
+        self.assertEqual(len(ET.fromstring(c.request.call_args.kwargs["body"])), 2)
+        with self.assertRaises(Problem):
+            check.install_plugins(c, {"untrusted"})
+
+    def test_probe_allowlist(self):
+        text = probe.script_for("test-agent", {"mvn", "git"})
+        self.assertIn("command -v mvn", text)
+        self.assertIn("where.exe git", text)
+        self.assertNotIn("checkout", text)
+        for label, tools in [("label';", {"git"}), ("agent", {"git; bad"}), ("agent", set())]:
+            with self.assertRaises(Problem):
+                probe.script_for(label, tools)
+
+    def test_unknown_inventory(self):
+        c = Mock()
+        c.read.side_effect = Problem("denied")
+        with patch("builtins.input", return_value="X"):
+            self.assertFalse(check.review(c, "", menus.menu, xml=b"<flow-definition/>"))
+        self.assertIn("UNKNOWN", self.output.getvalue())
+        c.request.assert_not_called()
+
+    def test_search_navigation_delete(self):
+        lines = ["Check Plugin", "PLUGIN", "unrelated"]
+        self.assertEqual(len(logbook.search(lines, "plug", False, False)), 2)
+        self.assertFalse(logbook.search(lines, "plug", True, False))
+        self.assertEqual(len(logbook.search(lines, "^PL.G", True, True)), 1)
+        with self.assertRaises(ValueError):
+            logbook.search(lines, "[", True, True)
+        other = self.folder / "other.log"
+        other.write_text("untouched")
+        with self.assertRaises(OSError):
+            logbook.remove(other)
+        logbook.event("TEST", "sample")
+        paths = logbook.files()
+        with patch.object(ui, "key", side_effect=["down", "pgdn", "pgup", "right", "left", "tab",
+                                                 "d", "n", "d", "y"]):
+            logbook.browse(paths)
+        self.assertEqual(logbook.files(), [])
+        self.assertTrue(other.is_file())
+        self.assertIn("READ ONLY", self.output.getvalue())
+
+    def test_viewer_returns_to_partial_prompt(self):
+        with patch.object(ui, "LIVE", True), patch.object(self.output, "isatty", return_value=True), \
+                patch.object(ui, "key", side_effect=["a", "\x07", "b", "enter"]), patch("logbook.view") as view:
+            self.assertEqual(ui.ask("Job: "), "ab")
+            view.assert_called_once()
+
+    def test_no_credentials_in_events(self):
+        c = Controller("https://example.org")
+        c.auth = "private-value"
+        with patch("http.client.HTTPSConnection") as transport:
+            response = transport.return_value.getresponse.return_value
+            response.status = 403
+            c.request("private-value", {"secret": "private-value"}, body=b"private-value")
+        text = logbook.current.read_text()
+        self.assertIn("POST 403", text)
+        self.assertNotIn("private-value", text)
+
+    def test_go_back_from_number_and_change_job(self):
+        c = Controller("https://example.org")
+        with patch.object(c, "read", return_value={}) as read, patch(
+                "builtins.input", side_effect=["I", "before", ":back", "after", "7", "X"]):
+            workflow.operate(c)
+        self.assertEqual(read.call_args.args[0], "job/after/7/")
+
+    def test_jump_to_api(self):
+        c = Controller("https://example.org")
+        with patch("builtins.input", side_effect=[":api", ":jobs", "X"]):
+            workflow.operate(c)
+        self.assertIn("REST API", self.output.getvalue())
+
+    def test_colors_and_cursor(self):
+        with patch.object(ui, "COLOR", True):
+            line = logbook.highlight("hello", [(1, 3)], 0, 5, False)
+            self.assertIn("\033[1;30;43mel", line)
+            self.assertIn("\033[30;46mh", line)
+
+    def test_job_preflight_blocks_build_on_back(self):
+        c = Mock(auth=True, url="https://example.org")
+        c.health.return_value = {}
+        c.read.side_effect = [{"name": "demo", "buildable": True},
+                              {"number": 1, "result": "FAILURE"},
+                              {"plugins": [{"shortName": "workflow-job", "active": True}]}]
+        c.request.side_effect = [(200, {}, b"<flow-definition/>"),
+                                 (200, {}, b"No such DSL method 'readJSON'")]
+        with patch("builtins.input", return_value="X"):
+            workflow.change(c, "Build", "demo", "job/demo/", check=True)
+        self.assertTrue(all(len(call.args) == 1 for call in c.request.call_args_list))
+        self.assertIn("pipeline-utility-steps", self.output.getvalue())
+        self.assertIn("Build #1 FAILURE", self.output.getvalue())
+
+    def test_letter_keys(self):
+        for title, keys in [("REST API", "123450"), ("Guided requests", "123456780"),
+                            ("controller", "1234567JBGCDAEHLTPVQZ0"), ("Request body", "1234560"),
+                            ("JENKINS", "123RFZ0"), ("Git checkout authentication", "1234G0")]:
+            aliases = list(menus.letters(title, dict.fromkeys(keys)).values())
+            self.assertTrue(all(k.isalpha() for k in aliases))
+            self.assertEqual(len(set(aliases)), len(aliases))

@@ -5,10 +5,13 @@ import http.client
 import ipaddress
 import json
 import re
+from terminal import ask as input
 import ssl
 import sys
 import warnings
 from session import session
+from logbook import event
+from terminal import reset, hidden
 from urllib.parse import urlsplit, urlencode
 
 
@@ -73,9 +76,11 @@ class Controller:
         try:
             verb = method or ("GET" if body is None else "POST")
             if verb not in ("GET", "HEAD", "OPTIONS"):
+                reset()
                 session.stage("submitted")
             connection.request(verb, path, body, headers)
             response = connection.getresponse()
+            event("HTTP", f"{verb} {response.status}")
             if self.verbose:
                 safe = re.fullmatch(r"(?:job/[A-Za-z0-9_.%~-]+/)*(?:api/json|createItem|enable|disable|build|buildWithParameters)", route)
                 label = "/" + route if safe else "[endpoint hidden]"
@@ -137,7 +142,7 @@ class Controller:
         print("   It is shown once. Select Done and Save if offered.")
         print("5. Enter the Jenkins user ID here, then paste the token at the hidden prompt.")
         print("   Never paste it into chat, a URL or a shell command. Clear the clipboard.")
-        print("6. Check authenticated status, then H for health and 1 for expected jobs.")
+        print("6. Check authenticated status, then H for health and F for expected jobs.")
         print("7. Return to Security to revoke the named token after use or exposure.")
         print("   If lost, generate a replacement. Disconnecting does not revoke a token.\n")
 
@@ -157,7 +162,7 @@ class Controller:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             try:
-                token = getpass.getpass("API token (hidden): ")
+                token = hidden("API token (hidden): ")
             except getpass.GetPassWarning:
                 raise Problem("Hidden input unavailable.") from None
         if not token:

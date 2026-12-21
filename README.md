@@ -28,6 +28,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [github-actions-pipelines](.agents/skills/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
 | [github-wiki-sync](.agents/skills/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](.agents/skills/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
+| [java](.agents/skills/java/SKILL.md) | frameworks | Check the local JDK, detect Maven and Gradle projects and run a disposable Java probe. |
 | [python](.agents/skills/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [jenkins](.agents/skills/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
 | [local-dev-env](.agents/skills/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |

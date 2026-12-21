@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import io
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
+from xml.etree import ElementTree as ET
+
+import deploy_key
+import git_access
+import scm
+import workflow
+
+
+class GitAccessTests(unittest.TestCase):
+    def setUp(self):
+        self.out = io.StringIO()
+        self.enterContext(redirect_stdout(self.out))
+
+    def test_link_to_ssh(self):
+        url = "https://bitbucket.org/example/demo/src/master/ci/build.Jenkinsfile"
+        with patch("builtins.input", side_effect=["", "", "G", "1", "0", "4", "", "demo-read"]):
+            body = scm.scm_pipeline(Mock(), "", url, workflow.menu)
+        xml = ET.fromstring(body)
+        self.assertEqual(xml.findtext(".//url"), "ssh://git@bitbucket.org/example/demo.git")
+        self.assertEqual(xml.findtext(".//credentialsId"), "demo-read")
+        self.assertEqual(xml.findtext("definition/scriptPath"), "ci/build.Jenkinsfile")
+        self.assertEqual(xml.findtext(".//hudson.plugins.git.BranchSpec/name"), "*/master")
+        self.assertIn("SSH Username with private key", self.out.getvalue())
+
+    def test_ssh_urls(self):
+        self.assertEqual(scm.parse_source("git@example.org:team/app.git")[0],
+                         "ssh://git@example.org/team/app.git")
+        self.assertEqual(git_access.ssh_url("ssh://git@example.org:2222/team/app.git"),
+                         "ssh://git@example.org:2222/team/app.git")
+        for url in ["ssh://git:pw@example.org/team/app", "git@-bad:foo", "git@example.org:x/../y",
+                    "git@example.org:a?token=t", "ssh://git@example.org:88888/a"]:
+            with self.assertRaises(workflow.Problem):
+                git_access.ssh_url(url)
+
+    def test_remote_probe_then_cancel(self):
+        with patch("builtins.input", side_effect=["ci", "operator", "", "", "", ""]), \
+                patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            self.assertFalse(git_access.remote_setup())
+        run.assert_called_once()
+        self.assertIn("StrictHostKeyChecking=yes", run.call_args.args[0])
+        self.assertNotIn("sudo", run.call_args.args[0][-1])
+
+    def test_operator_session(self):
+        with patch("builtins.input", side_effect=["ci", "operator", "", "n", "", "RUN operator@ci"]), \
+                patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            self.assertTrue(git_access.remote_setup())
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("sudo -H -u jenkins", run.call_args.args[0][-1])
+        self.assertIn("ForwardAgent=no", run.call_args.args[0])
+
+    def test_agent_ttl(self):
+        with patch("builtins.input", side_effect=["y", __file__]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            git_access.cache_operator_key()
+        self.assertEqual(run.call_args.args[0][:3], ["ssh-add", "-t", "3600"])
+
+    def test_deploy_key(self):
+        def fake_keygen(args, **kwargs):
+            p = Path(args[-1])
+            p.write_text("private-fixture")
+            p.with_suffix(".pub").write_text("ssh-ed25519 AAAA demo")
+            return Mock(returncode=0)
+
+        c = Mock(url="http://127.0.0.1:8080")
+        c.read.side_effect = [{"credentials": []}, {"credentials": [{"id": "demo"}]}]
+        c.request.return_value = (200, {}, b"")
+        with patch("builtins.input", return_value="GENERATE demo"), patch("subprocess.run", side_effect=fake_keygen) as run:
+            deploy_key.provision(c, "job/team/", "demo")
+        self.assertFalse(Path(run.call_args.args[0][-1]).exists())
+        self.assertNotIn("private-fixture", self.out.getvalue())
+        self.assertIn("ssh-ed25519 AAAA demo", self.out.getvalue())
+        self.assertEqual(c.request.call_args.args[0], "job/team/credentials/store/folder/domain/_/createCredentials")
+        root = ET.fromstring(c.request.call_args.kwargs["body"])
+        self.assertEqual(root.findtext("privateKeySource/privateKey"), "private-fixture")
+        self.assertEqual(root.findtext("username"), "git")
+
+    def test_no_generation_without_confirmation(self):
+        c = Mock(url="https://example.org")
+        c.read.return_value = {"credentials": []}
+        with patch("builtins.input", return_value=""), patch("subprocess.run") as run, \
+                self.assertRaises(workflow.Problem):
+            deploy_key.provision(c, "", "demo")
+        run.assert_not_called()
+        c.request.assert_not_called()

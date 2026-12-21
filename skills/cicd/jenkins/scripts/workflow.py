@@ -11,6 +11,7 @@ from controller import ApiError, Controller, Problem
 from install import install
 from explorer import explore
 from scm import scm_pipeline
+from git_access import guide
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
@@ -105,10 +106,10 @@ def job_path(name):
 
 
 def pipeline(c, folder):
-    print("Paste a GitHub, GitLab or Bitbucket file link, an HTTPS Git clone URL, or a local path.")
+    print("Paste a GitHub, GitLab or Bitbucket file link, an HTTPS or git@ SSH clone URL, or a local path.")
     print("Do not include credentials in URLs. Private repository access is configured separately.")
     value = input("Jenkinsfile URL or local path: ").strip().strip('"')
-    if "://" in value:
+    if "://" in value or value.startswith("git@"):
         return scm_pipeline(c, folder, value, menu)
     source = Path(value)
     with source.open("rb") as stream:
@@ -280,7 +281,7 @@ def number():
 
 
 def operate(c):
-    choices = {"V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
+    choices = {"G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
@@ -299,6 +300,9 @@ def operate(c):
         try:
             if key == "0":
                 return
+            if key == "G":
+                guide(menu)
+                continue
             if key == "V":
                 c.verbose = not c.verbose
                 print("HTTP trace", "on" if c.verbose else "off")

@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote, urlsplit
 
 from controller import Problem, normalize
+from git_access import choose_ssh, guide, ssh_url
 
 
 def relative(value):
@@ -19,6 +20,8 @@ def relative(value):
 
 
 def parse_source(url):
+    if url.startswith(("git@", "ssh://")):
+        return ssh_url(url), "main", "Jenkinsfile"
     if re.search(r"[\s\\?#@]", url) or not url.lower().startswith("https://"):
         raise Problem("Use a clean HTTPS Git clone or file URL without credentials, query or fragment.")
     u = urlsplit(url)
@@ -62,6 +65,8 @@ def store_credential(c, folder, repo, key):
     default = "x-bitbucket-api-token-auth" if urlsplit(repo).hostname == "bitbucket.org" else ""
     if default:
         print("Bitbucket Cloud: use a Bitbucket API token with repository read permission.")
+        print("Atlassian account > Security > Create and manage API tokens > Create API token")
+        print("with scopes > Bitbucket > Repositories Read. Use the default Git username.")
     username = input(f"Git username [{default}]: ").strip() or default
     if not username or ":" in username or not username.isprintable():
         raise Problem("Invalid Git username.")
@@ -95,7 +100,7 @@ def store_credential(c, folder, repo, key):
 
 def scm_pipeline(c, folder, url, menu):
     repo, branch, script = parse_source(url)
-    print("HTTPS repository", repo)
+    print("Repository", repo)
     print("For branches containing /, check both defaults and correct the split if needed.")
     branch = relative(input(f"Branch [{branch}]: ").strip() or branch)
     if (not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", branch)
@@ -105,8 +110,22 @@ def scm_pipeline(c, folder, url, menu):
     script = relative(input(f"Jenkinsfile path [{script}]: ").strip() or script)
     print("Review Git source |", repo, "| branch", branch, "| file", script)
     print("Only use trusted repositories. Branch changes can change what future builds execute.")
-    mode = menu("Repository access", {"1": "Public", "2": "Private - existing Jenkins credential ID",
-                "3": "Private - save new Git credential in Jenkins", "0": "Cancel"})
+    while True:
+        choices = {} if repo.startswith("ssh://") else {
+            "1": "HTTPS - public repository",
+            "2": "HTTPS - existing Jenkins username/password credential ID",
+            "3": "HTTPS - save Git username + provider access token in Jenkins"}
+        choices.update({"4": "SSH - use Jenkins SSH private key credential ID",
+                        "G": "Set up credentials | manual, Windows or Unix host key generation",
+                        "0": "Cancel"})
+        mode = menu("Git checkout authentication", choices)
+        if mode != "G":
+            break
+        guide(menu)
+    if mode == "4":
+        repo = choose_ssh(repo)
+        print("Checkout", repo, "| use an SSH Username with private key credential for git.")
+        print("Check repository access and Git host key verification before enabling.")
     if mode == "0":
         raise Problem("Cancelled.")
     key = ""
@@ -117,7 +136,7 @@ def scm_pipeline(c, folder, url, menu):
         print("Verify this ID is intended for", urlsplit(repo).hostname, "and this repository.")
         if mode == "3":
             store_credential(c, folder, repo, key)
-        else:
+        elif mode != "4":
             print("Existing ID must be a username/password credential visible to this job.")
     job = ET.Element("flow-definition", plugin="workflow-job")
     ET.SubElement(job, "properties")

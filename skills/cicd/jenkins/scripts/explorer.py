@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
 
 from controller import Problem
+from session import session
 
 LIMIT = 4 * 1024 * 1024
 METHODS = ("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE")
@@ -159,26 +160,30 @@ def shortcut(menu):
     if key == "0":
         raise Problem("Cancelled.")
     if key == "3":
-        item = input("Queue ID: ").strip()
+        item = session.ask("number", "Queue ID")
         if not re.fullmatch("[0-9]+", item):
             raise Problem("Expected a numeric queue ID.")
+        session.remember("number", item)
         return "POST", "queue/cancelItem", [("id", item)]
-    parts = input("Full job name, e.g. team/demo: ").strip().split("/")
+    parts = session.ask("job", "Full job name, e.g. team/demo").split("/")
     if any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", part) for part in parts):
         raise Problem("Use simple folder and job names or the custom endpoint option.")
+    session.remember("job", "/".join(parts))
     parent = "".join("job/" + quote(part) + "/" for part in parts[:-1])
     job = parent + "job/" + quote(parts[-1]) + "/"
     if key == "1":
-        name = input("New job name: ").strip()
+        name = session.ask("copy", "New job name")
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", name):
             raise Problem("Invalid job name.")
+        session.remember("copy", name)
         print("Check copied triggers, permissions and credential references before use.")
         return "POST", parent + "createItem", [("name", name), ("mode", "copy"), ("from", parts[-1])]
     if key in ("4", "5"):
         return "POST", job + ("buildWithParameters" if key == "4" else "build"), []
-    number = input("Build number: ").strip()
+    number = session.ask("number", "Build number")
     if not re.fullmatch("[0-9]+", number):
         raise Problem("Expected a numeric build number.")
+    session.remember("number", number)
     build = job + number + "/"
     if key == "8":
         artifact = route_for(input("Relative artifact path: ").strip())
@@ -201,9 +206,10 @@ def explore(c, menu):
     if key == "5":
         method, route, query = shortcut(menu)
     elif custom:
-        method = input("Method [GET] / HEAD / OPTIONS / POST / PUT / PATCH / DELETE: ").strip().upper() or "GET"
+        method = session.ask("method", "Method GET / HEAD / OPTIONS / POST / PUT / PATCH / DELETE", "GET").upper()
         if method not in METHODS:
             raise Problem("Unsupported method.")
+        session.remember("method", method)
         route = route_for(input("Relative endpoint, e.g. job/demo/42/api/json: ").strip())
     else:
         resource = route_for(input("Resource, e.g. job/team/job/demo or blank for root: ").strip())

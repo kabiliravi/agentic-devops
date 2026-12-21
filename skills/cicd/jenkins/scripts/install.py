@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from controller import Problem
+from session import session
 
 
 def digest(file):
@@ -39,7 +40,7 @@ def install():
     fresh = not base.exists()
     if fresh:
         print("Get the matching LTS WAR and trusted SHA-256 from https://www.jenkins.io/download/")
-        source = Path(input("Downloaded WAR path: ").strip().strip('"'))
+        source = Path(session.ask("war", "Downloaded WAR path", automatic=False).strip('"'))
     else:
         if not war.is_file() or not home.is_dir():
             raise Problem("Existing incomplete installation. Inspect it manually. No overwrite.")
@@ -47,11 +48,13 @@ def install():
     expected = input("Trusted release SHA-256: ").strip().lower()
     if not re.fullmatch("[a-f0-9]{64}", expected) or digest(source) != expected:
         raise Problem("Checksum mismatch. Obtain a verified release.")
-    port = int(input("Local port [8080]: ") or "8080")
+    session.remember("war", str(source.resolve()))
+    port = int(session.ask("port", "Local port", "8080"))
     if not 1024 <= port <= 65535:
         raise Problem("Choose a port from 1024 through 65535.")
     with socket.socket() as check:
         check.bind(("127.0.0.1", port))
+    session.remember("port", str(port))
     url = f"http://127.0.0.1:{port}"
     action = "INSTALL" if fresh else "START"
     print(action, host, url, home)
@@ -59,6 +62,7 @@ def install():
     print("Stopping cannot reverse builds. Confirm private paths, backup and recovery access.")
     if input(f"Type {action} {host} to proceed: ") != f"{action} {host}":
         return
+    session.stage("submitted")
     if fresh:
         base.mkdir(mode=0o700)
         home.mkdir(mode=0o700)

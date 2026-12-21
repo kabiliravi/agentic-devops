@@ -12,6 +12,7 @@ from install import install
 from explorer import explore
 from scm import scm_pipeline
 from git_access import guide
+from session import session
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
@@ -21,8 +22,13 @@ def menu(title, choices):
     for key, label in choices.items():
         print("  ◆" if FANCY else "  >", f"[{key}] {label}")
     while True:
-        key = input("Choose > ").strip().upper() or "0"
+        field = {"REST API": "api", "Guided requests": "guided",
+                 "Git access | independent of your Jenkins API login": "guide",
+                 "Git checkout authentication": "checkout"}.get(title)
+        key = session.choice(field, choices) if field else input("Choose > ").strip().upper() or "0"
         if key in choices:
+            if field and key.isdigit() and key != "0":
+                session.remember(field, key)
             return key
         print("Choose a displayed key.")
 
@@ -63,7 +69,7 @@ def secure_address(client):
             return local
 
 
-def connect(raw=""):
+def connect(raw="", require_login=False):
     while True:
         raw = raw or input("Full Jenkins URL including context path (blank goes back): ").strip()
         if not raw:
@@ -72,8 +78,13 @@ def connect(raw=""):
             client = Controller(raw)
             print("Checking Jenkins API ...")
             state = client.health()
-            if state is None:
-                print("Server responded with HTTP 401 or 403. Jenkins identity still needs verification.")
+            if session.last.get("url") != client.url:
+                session.begin(client.url, "connect", state is None or require_login)
+            if state is None or require_login:
+                if state is None:
+                    print("Server responded with HTTP 401 or 403. Jenkins identity still needs verification.")
+                else:
+                    print("Sign in again to resume the authenticated session.")
                 if not client.allows_token:
                     raw = secure_address(client)
                     if raw is None:
@@ -108,7 +119,7 @@ def job_path(name):
 def pipeline(c, folder):
     print("Paste a GitHub, GitLab or Bitbucket file link, an HTTPS or git@ SSH clone URL, or a local path.")
     print("Do not include credentials in URLs. Private repository access is configured separately.")
-    value = input("Jenkinsfile URL or local path: ").strip().strip('"')
+    value = session.ask("source", "Jenkinsfile URL or local path").strip('"')
     if "://" in value or value.startswith("git@"):
         return scm_pipeline(c, folder, value, menu)
     source = Path(value)
@@ -117,6 +128,7 @@ def pipeline(c, folder):
     if len(raw) > 1048576 or not raw.strip():
         raise Problem("Provide a nonempty Jenkinsfile up to 1 MiB.")
     script = raw.decode("utf-8-sig")
+    session.remember("source", str(source.resolve()))
     root = ET.Element("flow-definition", plugin="workflow-job")
     ET.SubElement(root, "actions")
     ET.SubElement(root, "description").text = "Managed from a reviewed Jenkinsfile"
@@ -152,8 +164,9 @@ def inventory(c, key):
         "5": ("", "views", "name,_class"),
     }[key]
     if key == "1":
-        folder = input("Folder path (blank for root): ").strip()
+        folder = session.ask("folder", "Folder path (! for root)")
         route = job_path(folder) if folder else ""
+        session.remember("folder", folder)
     display(c.read(route, f"{group}[{fields}]").get(group), fields.split(","))
 
 
@@ -203,6 +216,7 @@ def create_target(c, name):
                     ("MultiBranchProject", "OrganizationFolder")):
                 if any(j["name"].casefold() == leaf.casefold() for j in jobs):
                     raise Problem("Job already exists. No overwrite. Choose a different job name.")
+                session.remember("job", name)
                 return name, folder, leaf
             print("This item is not a regular Jenkins folder. Choose a writable folder.")
         print("Enter a corrected path or just a job name for root (wider credential scope).")
@@ -274,13 +288,14 @@ def change(c, action, name, path):
 
 
 def number():
-    value = input("Numeric ID: ").strip()
+    value = session.ask("number", "Numeric ID")
     if not re.fullmatch("[0-9]+", value):
         raise Problem("Expected a numeric ID.")
+    session.remember("number", value)
     return value
 
 
-def operate(c):
+def operate(c, pending=""):
     choices = {"G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
@@ -288,7 +303,11 @@ def operate(c):
                "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect"}
     compact = False
     while True:
-        if compact:
+        resuming = bool(pending)
+        if pending:
+            key, pending = pending, ""
+            print("Resuming", choices[key])
+        elif compact:
             key = input("Choose > (? menu, 0 disconnect) ").strip().upper() or "0"
             if key not in choices:
                 compact = False
@@ -300,8 +319,13 @@ def operate(c):
         try:
             if key == "0":
                 return
+            if key == "L":
+                session.begin(c.url, "connect", True)
+            else:
+                session.begin(c.url, key, c.auth, resuming)
             if key == "G":
                 guide(menu)
+                session.stage("menu")
                 continue
             if key == "V":
                 c.verbose = not c.verbose
@@ -318,6 +342,8 @@ def operate(c):
                             replacement = connect(address)
                             if replacement:
                                 c = replacement
+                                session.begin(c.url, "connect", c.auth)
+                                session.stage("menu")
                         continue
                 state = c.login() if key == "L" else c.health()
                 if state is None:
@@ -332,8 +358,9 @@ def operate(c):
                 display([item], ["id", "cancelled", "executable"])
             else:
                 prompt = "New Jenkins job name (or folder/job): " if key == "C" else "Full job path (folder/job): "
-                name = input(prompt).strip()
+                name = session.ask("job", prompt.rstrip(": "))
                 path = job_path(name)
+                session.remember("job", name)
                 fields = "number,building,result,duration,timestamp"
                 if key == "6":
                     display(c.read(path, f"builds[{fields}]{{0,10}}").get("builds"), fields.split(","))
@@ -344,6 +371,7 @@ def operate(c):
                 else:
                     action = dict(C="Create", E="Enable", D="Disable", B="Build", P="Parameters")[key]
                     change(c, action, name, path)
+            session.stage("menu")
         except Problem as e:
             compact = True
             print("Attention |", e)
@@ -354,23 +382,51 @@ def operate(c):
 
 
 def main():
+    session.start()
     while True:
-        key = menu("JENKINS  /  Is Jenkins already installed?", {
-            "1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
-            "3": "No, install locally or restart a local WAR", "0": "Exit"})
+        last = session.last
+        choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
+                   "3": "No, install locally or restart a local WAR", "0": "Exit"}
+        if last:
+            if last["stage"] == "submitted":
+                print("An operation may have been submitted. Inspect its outcome before retrying.")
+            choices = {"R": f"Resume {last['url']} | last action {last['action']} ({last['stage']})",
+                       **choices, "F": "Forget saved defaults and resume point"}
+        key = menu("JENKINS  /  Is Jenkins already installed?", choices)
         if key == "0":
             return
-        if key == "3":
+        if key == "F":
+            if input("Type FORGET to clear local history: ") == "FORGET":
+                session.clear()
+            continue
+        resume = key == "R"
+        if key == "3" or (resume and last["action"] == "install"):
             try:
+                session.begin("local", "install", resume=resume)
                 install()
+                session.stage("menu")
             except Problem as e:
                 print("Setup stopped |", e)
             except (ValueError, OSError):
                 print("Check Java, filesystem permissions, port and installation media.")
         else:
-            client = connect()
+            default = last.get("url", "")
+            if default == "local":
+                default = ""
+            raw = default if resume else ""
+            if default and not resume:
+                raw = input(f"Full Jenkins URL [{default}] (! goes back): ").strip() or default
+                if raw == "!":
+                    continue
+            client = connect(raw, resume and last["login"])
             if client:
-                operate(client)
+                same = resume and client.url == default
+                pending = last["action"] if same and last["stage"] == "draft" else ""
+                if not same or pending == "connect":
+                    session.begin(client.url, "connect", client.auth)
+                    session.stage("menu")
+                    pending = ""
+                operate(client, pending)
 
 
 if __name__ == "__main__":

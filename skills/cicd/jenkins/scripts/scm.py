@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote, urlsplit
 
 from controller import Problem, normalize
+from session import session
 from git_access import choose_ssh, guide, ssh_url
 
 
@@ -107,14 +108,17 @@ def store_credential(c, folder, repo, key):
 
 def scm_pipeline(c, folder, url, menu):
     repo, branch, script = parse_source(url)
+    session.remember("source", url)
     print("Repository", repo)
     print("For branches containing /, check both defaults and correct the split if needed.")
-    branch = relative(input(f"Branch [{branch}]: ").strip() or branch)
+    branch = relative(session.ask("branch", "Branch", branch))
     if (not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", branch)
             or ".." in branch or branch.endswith(".") or any(
                 p.startswith(".") or p.endswith(".lock") for p in branch.split("/"))):
         raise Problem("Enter a literal branch name without wildcards.")
-    script = relative(input(f"Jenkinsfile path [{script}]: ").strip() or script)
+    session.remember("branch", branch)
+    script = relative(session.ask("script", "Jenkinsfile path", script))
+    session.remember("script", script)
     print("Review Git source |", repo, "| branch", branch, "| file", script)
     print("Only use trusted repositories. Branch changes can change what future builds execute.")
     while True:
@@ -143,6 +147,9 @@ def scm_pipeline(c, folder, url, menu):
         print("Verify this ID is intended for", urlsplit(repo).hostname, "and this repository.")
         if mode == "3":
             store_credential(c, folder, repo, key)
+            # A verified credential persists independently of the job. Resume by ID.
+            session.remember("checkout", "2")
+            session.stage("draft")
         elif mode != "4":
             print("Existing ID must be a username/password credential visible to this job.")
     job = ET.Element("flow-definition", plugin="workflow-job")

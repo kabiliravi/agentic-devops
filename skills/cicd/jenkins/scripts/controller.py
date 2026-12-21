@@ -8,6 +8,7 @@ import re
 import ssl
 import sys
 import warnings
+from session import session
 from urllib.parse import urlsplit, urlencode
 
 
@@ -71,6 +72,8 @@ class Controller:
         path = u.path + "/" + route + ("?" + urlencode(query) if query else "")
         try:
             verb = method or ("GET" if body is None else "POST")
+            if verb not in ("GET", "HEAD", "OPTIONS"):
+                session.stage("submitted")
             connection.request(verb, path, body, headers)
             response = connection.getresponse()
             if self.verbose:

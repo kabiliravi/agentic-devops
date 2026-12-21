@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from controller import Problem, normalize
+from session import session
 
 
 def ssh_url(value):
@@ -31,7 +32,9 @@ def choose_ssh(repo):
     elif u.hostname in ("github.com", "gitlab.com", "bitbucket.org") and u.port is None:
         default = f"ssh://git@{u.hostname}{u.path.removesuffix('.git')}.git"
     print("Compare with the repository Clone > SSH address before choosing a credential.")
-    return ssh_url(input(f"SSH clone URL [{default}]: ").strip() or default)
+    value = ssh_url(session.ask("ssh_repo", "SSH clone URL", default))
+    session.remember("ssh_repo", value)
+    return value
 
 
 def manual():
@@ -83,15 +86,17 @@ def remote_setup():
     print("Unix controller | use a verified SSH host and an authorized operator with sudo.")
     print("Requires the reviewed Jenkins skill on the host, Python 3.11+, OpenSSH and SSH Credentials.")
     print("No service password, shell, sshd configuration or authorized_keys will be changed.")
-    host = input("Trusted SSH alias or hostname (blank cancels): ").strip()
+    host = session.ask("ssh_host", "Trusted SSH alias or hostname (! cancels)", automatic=False)
     if not host:
         return False
+    session.remember("ssh_host", host)
     user = input("Operator SSH username: ").strip()
-    port = input("SSH port [22]: ").strip() or "22"
+    port = session.ask("ssh_port", "SSH port", "22", automatic=False)
     if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", host)
             or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.-]*", user)
             or not re.fullmatch("[0-9]{1,5}", port) or not 1 <= int(port) <= 65535):
         raise Problem("Invalid SSH host, account or port.")
+    session.remember("ssh_port", port)
     identity = cache_operator_key()
     ssh = ["ssh", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no",
            "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=12", "-p", port]
@@ -114,6 +119,7 @@ def remote_setup():
     print("The helper asks separately before key generation and credential storage.")
     if input(f"Type RUN {dest} to start the helper: ") != "RUN " + dest:
         return False
+    session.stage("submitted")
     if subprocess.run(ssh + ["-tt", dest, command]).returncode:
         raise Problem("Setup incomplete. Inspect Jenkins credentials before retrying.")
     return True

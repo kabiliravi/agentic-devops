@@ -42,8 +42,10 @@ Git credentials on Windows or Unix | no SSH login to Jenkins required
    Root alternative: Manage Jenkins > Credentials > System > Global credentials.
    Root credentials can be used across the controller. Prefer a restricted folder.
 2. For HTTPS choose Username with password. Use the Git provider username
-   and a repository-read token in Password. For Bitbucket Cloud API tokens
-   use x-bitbucket-api-token-auth. Never enter your Jenkins login token here.
+   and a repository-read token in Password. Bitbucket Cloud Git usernames:
+   Repository settings > Access tokens: x-token-auth
+   Atlassian account > Security > API tokens: x-bitbucket-api-token-auth
+   Never enter your Jenkins login token here.
 3. For SSH first obtain a dedicated repository key pair. If needed, in a
    private workstation terminal run the following with a fresh filename:
    ssh-keygen -t ed25519 -f "$HOME/.ssh/jenkins-repo-read"

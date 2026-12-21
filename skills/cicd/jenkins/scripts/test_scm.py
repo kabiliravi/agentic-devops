@@ -38,7 +38,7 @@ class ScmTests(unittest.TestCase):
         self.c.read.side_effect = [{"jobs": []}, {"credentials": []}, {"credentials": [{"id": "git-read"}]},
                                    {"name": "demo", "color": "disabled", "_class": "example.WorkflowJob"}]
         self.c.request.return_value = (200, {}, b"")
-        answers = [self.url, "", "", "3", "git-read", "", "STORE git-read", "CREATE team/demo"]
+        answers = [self.url, "", "", "3", "git-read", "2", "STORE git-read", "CREATE team/demo"]
         with patch("builtins.input", side_effect=answers), patch("sys.stdin.isatty", return_value=True), \
                 patch("getpass.getpass", return_value="fixture<&>"):
             w.change(self.c, "Create", "team/demo", "job/team/job/demo/")
@@ -65,11 +65,22 @@ class ScmTests(unittest.TestCase):
             self.assertEqual(job.findtext(".//hudson.plugins.git.BranchSpec/name"), "*/dev")
         self.c.request.assert_not_called()
 
+    def test_repository_token(self):
+        self.c.read.side_effect = [{"credentials": []}, {"credentials": [{"id": "git"}]}]
+        self.c.request.return_value = (200, {}, b"")
+        with patch("sys.stdin.isatty", return_value=True), patch("getpass.getpass", return_value="fixture"), \
+                patch("builtins.input", side_effect=["1", "STORE git"]):
+            scm.store_credential(self.c, "", self.url, "git")
+        xml = ET.fromstring(self.c.request.call_args.kwargs["body"])
+        self.assertEqual(xml.findtext("username"), "x-token-auth")
+        self.assertEqual(xml.findtext("password"), "fixture")
+        self.assertNotIn("fixture", self.output.getvalue())
+
     def test_duplicate_and_cancel(self):
         with patch("sys.stdin.isatty", return_value=True), patch("getpass.getpass") as prompt:
             for entries in ([{"id": "git"}], []):
                 self.c.read.return_value = {"credentials": entries}
-                with patch("builtins.input", side_effect=["name", ""]), self.assertRaises(w.Problem):
+                with patch("builtins.input", side_effect=["1", ""]), self.assertRaises(w.Problem):
                     scm.store_credential(self.c, "", self.url, "git")
             prompt.assert_not_called()
         self.c.request.assert_not_called()
@@ -77,7 +88,7 @@ class ScmTests(unittest.TestCase):
     def test_failed_credential_verification_blocks_job(self):
         self.c.read.side_effect = [{"jobs": []}, {"credentials": []}, {"credentials": []}]
         self.c.request.return_value = (200, {}, b"")
-        with patch("builtins.input", side_effect=[self.url, "", "", "3", "git", "", "STORE git"]), \
+        with patch("builtins.input", side_effect=[self.url, "", "", "3", "git", "1", "STORE git"]), \
                 patch("sys.stdin.isatty", return_value=True), patch("getpass.getpass", return_value="fixture"), \
                 self.assertRaises(w.Problem):
             w.change(self.c, "Create", "demo", "job/demo/")

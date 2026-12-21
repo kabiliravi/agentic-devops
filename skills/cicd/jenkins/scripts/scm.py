@@ -62,12 +62,19 @@ def store_credential(c, folder, repo, key):
         raise Problem("Credential ID already exists. Choose existing ID or a unique new ID.")
     if not sys.stdin.isatty():
         raise Problem("Use an interactive terminal for the Git token.")
-    default = "x-bitbucket-api-token-auth" if urlsplit(repo).hostname == "bitbucket.org" else ""
-    if default:
-        print("Bitbucket Cloud: use a Bitbucket API token with repository read permission.")
-        print("Atlassian account > Security > Create and manage API tokens > Create API token")
-        print("with scopes > Bitbucket > Repositories Read. Use the default Git username.")
-    username = input(f"Git username [{default}]: ").strip() or default
+    if urlsplit(repo).hostname == "bitbucket.org":
+        print("Bitbucket Cloud | Which token did you create?")
+        print("  [1] Repository settings > Access tokens (repository access token)")
+        print("  [2] Atlassian account > Security > API tokens (personal API token)")
+        print("  [0] Cancel")
+        kind = input("Token type > ").strip()
+        if kind not in ("1", "2"):
+            raise Problem("No token type selected. Nothing stored.")
+        username = "x-token-auth" if kind == "1" else "x-bitbucket-api-token-auth"
+        print("Git username", username, "| check repository read access and expiry.")
+        print("Paste the secret value at the hidden prompt. The token name alone cannot authenticate.")
+    else:
+        username = input("Git username: ").strip()
     if not username or ":" in username or not username.isprintable():
         raise Problem("Invalid Git username.")
     print("Destination", c.url + "/" + domain, "| ID", key)

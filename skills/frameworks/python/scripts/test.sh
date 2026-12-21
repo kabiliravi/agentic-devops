@@ -42,4 +42,9 @@ simulate '2\nexample.org\n22\nuser\nlab\n1\n\n0\n' | grep 'incomplete'
 [ ! -e "$tmp/action" ]
 simulate '2\nexample.org\n22\nuser\nlab\n3\nadmin\nlab\n1\nINSTALL lab\n0\n' | grep 'READY'
 [ "$(cat "$tmp/action")" = "-- dnf install python3.12" ]
-echo "Offline SSH checks passed."
+PATH="$tmp" /bin/sh scripts/unix.sh local </dev/null | grep READY
+printf "#!/bin/sh\nexit 1\n" > "$tmp/hostname"
+printf "#!/bin/sh\ncase \$1 in -n) exit 1 ;; *) echo Linux ;; esac\n" > "$tmp/uname"
+PATH="$tmp" /bin/sh scripts/unix.sh local </dev/null | grep READY
+if printf '\n' | PATH="$tmp" /bin/sh scripts/unix.sh; then exit 1; fi
+echo "Offline local and SSH checks passed."

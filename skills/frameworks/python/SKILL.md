@@ -19,14 +19,14 @@ On Linux, macOS or BSD run `sh start.sh` from this folder using the [shell launc
 
 ## Inputs to gather
 
-- Local or SSH, exact hostname, SSH alias or IP, port, user, expected OS, environment and application account. Verify host fingerprints independently before enrollment.
+- Local or SSH. Only for SSH gather the alias or IP, port and user. Confirm expected OS, environment and application account. Verify host fingerprints independently before enrollment.
 - Approved vendor repository and package version, maintenance window, bandwidth and storage limits, dependency impact, recovery access and tested backup.
 - Ask whether to use the current account, an authorized administrator login, or sudo or doas on Unix. Never ask for passwords in chat.
 
 ## Steps
 
 1. Choose **1 This machine** or **2 Remote host over SSH**. For SSH enter host, port (default 22) and username separately. Use simple usernames and configure keys or a jump host in trusted SSH configuration. The read-only OS probe runs first. Windows detection can show a failed uname command before the Windows version check. Separate SSH sessions can each request authentication.
-2. Compare the detected hostname, operating system and login with inventory. Type the displayed hostname only if expected. Enter cancels. The helper checks Python 3.11+ and imports ssl. A compatible runtime ends setup without installing anything.
+2. Compare the detected hostname, operating system and login with inventory. For **1 This machine**, the CLI displays the hostname when available and checks Python immediately. No hostname or IP input is needed. If detection fails, the local installation label is LOCAL. For SSH, type the displayed hostname to confirm or press Enter to cancel. The helper checks Python 3.11+ and imports ssl. A compatible runtime ends setup without installing anything.
 3. If missing, inspect the selected package and dependencies. On APT review the simulated transaction. On other platforms review the plan and any package manager prompts. Stop if the version is unavailable, upgrades exceed scope or the OS is unsupported. Do not replace system Python or change symlinks.
 4. On [Unix](scripts/unix.sh), choose **1 sudo** or **2 doas** for the package command only. An existing root session skips elevation. Choose **3 Change SSH account** to reconnect and repeat discovery as an authorized user. For local account changes sign in separately and rerun. Homebrew uses its regular owner.
 5. On [Windows](scripts/windows.ps1), choose **1 Current user** or **2 All users**. Machine scope requires an elevated session. Choose **3** over SSH to supply another username or follow the reconnect prompt. Locally use Run as administrator and enter the authorized account in Windows security if requested, then relaunch. If SSH lacks an elevated token or WinGet, use an authorized console. Do not disable UAC.

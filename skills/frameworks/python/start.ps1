@@ -48,7 +48,7 @@ while ($true) {
     Write-Host '  > [0] Exit'
     switch (Read-Host 'Choose') {
         '1' {
-            & "$PSScriptRoot/scripts/windows.ps1"
+            & "$PSScriptRoot/scripts/windows.ps1" -LocalSetup
             if ($LASTEXITCODE -eq 42) { Write-Host 'Reopen as an authorized administrator or choose SSH.' }
         }
         '2' { Start-RemoteSetup }

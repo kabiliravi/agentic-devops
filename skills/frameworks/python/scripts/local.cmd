@@ -1,13 +1,11 @@
 @echo off
 setlocal DisableDelayedExpansion
-echo [1/3] Windows host %COMPUTERNAME%
+set "machine="
+for /f "delims=" %%H in ('hostname.exe 2^>nul') do set "machine=%%H"
+if not defined machine set "machine=LOCAL"
+echo [1/3] Windows host %machine%
 ver
 whoami
-set "answer="
-set /p "answer=Confirm hostname or Enter to cancel: "
-setlocal EnableDelayedExpansion
-if /i not "!answer!"=="!COMPUTERNAME!" exit /b 1
-endlocal
 echo [2/3] Checking Python 3.11+ with TLS
 call "%~dp0probe.cmd"
 if not errorlevel 1 exit /b 0
@@ -31,11 +29,11 @@ if errorlevel 1 (
     echo WinGet unavailable. Use the signed python.org installer.
     exit /b 1
 )
-echo [3/3] %COMPUTERNAME% ^| winget install --id Python.Python.3.13 --exact --source winget --scope %scope%
+echo [3/3] %machine% ^| winget install --id Python.Python.3.13 --exact --source winget --scope %scope%
 echo Uses disk and network. PATH and associations may change. Confirm approval and backup.
 echo Uninstall may leave settings behind.
 set "answer="
-set /p "answer=Type INSTALL %COMPUTERNAME% to proceed: "
+set /p "answer=Type INSTALL %machine% to proceed: "
 setlocal EnableDelayedExpansion
 if not "!answer!"=="INSTALL !COMPUTERNAME!" exit /b 1
 endlocal

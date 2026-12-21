@@ -59,7 +59,7 @@ while :; do
             status=0
             case "$(uname -s)" in
                 MINGW*|MSYS*|CYGWIN*) ./scripts/local.cmd || status=$? ;;
-                *) sh scripts/unix.sh || status=$? ;;
+                *) sh scripts/unix.sh local || status=$? ;;
             esac
             if [ "$status" = 42 ]; then echo "Sign in locally as an administrator or choose SSH."; fi ;;
         2) status=0; remote || status=$? ;;

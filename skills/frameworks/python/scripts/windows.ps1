@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+param([switch]$LocalSetup)
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$machine = $env:COMPUTERNAME
+try { $machine = [Environment]::MachineName } catch { $machine = $null }
+if (!$machine) {
+    if (!$LocalSetup) { exit 1 }
+    $machine = 'LOCAL'
+}
 Write-Host "[1/3] $machine | Windows $([Environment]::OSVersion.Version) | $($identity.Name) | Administrator $admin"
-if ((Read-Host 'Confirm hostname or Enter to cancel') -ne $machine) { exit 1 }
+if (!$LocalSetup -and (Read-Host 'Confirm hostname or Enter to cancel') -ne $machine) { exit 1 }
 function Test-Runtime {
     $paths = @(Get-Command py.exe,python.exe,python3.exe -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty Source)

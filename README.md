@@ -28,6 +28,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [github-actions-pipelines](skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
 | [github-wiki-sync](skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
+| [python](skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [jenkins](skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
 | [local-dev-env](skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-operations](skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |

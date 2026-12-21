@@ -1,0 +1,3 @@
+interface:
+  display_name: "Python"
+  short_description: "Check and install Python locally or over trusted SSH"

@@ -1,4 +1,27 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-exec python3 -B scripts/workflow.py
+launch() {
+    for exe in python3 python3.15 python3.14 python3.13 python3.12 python3.11 python; do
+        command -v "$exe" >/dev/null || continue
+        if [ "$(uname -s)" = Darwin ] && [ "$(command -v "$exe")" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then
+            continue
+        fi
+        if "$exe" -I -B -c 'import sys,ssl;sys.exit(sys.version_info < (3,11))' 2>/dev/null; then
+            exec "$exe" -B scripts/workflow.py
+        fi
+    done
+}
+launch
+echo "Jenkins CLI requires Python 3.11+ with TLS."
+if [ -f ../../frameworks/python/start.sh ]; then
+    printf "Open the Python setup menu? [y/N] "
+    read -r choice
+    case "$choice" in
+        y|Y) sh ../../frameworks/python/start.sh
+             hash -r
+             launch ;;
+    esac
+fi
+echo "Install Python 3.11+ locally and retry from a fresh terminal."
+exit 1

@@ -88,6 +88,38 @@ class Diagnostics(unittest.TestCase):
         self.assertEqual([x.get("plugin") for x in nodes], ["credentials@0"])
         self.assertIn("INACTIVE workflow-cps", self.output.getvalue())
 
+    def test_partial_scan_shows_install_controls_and_checks_manual_id(self):
+        c = Mock(auth=True, url="https://ci.example.org", http_opt_in=False)
+        active = [{"shortName": name, "active": True} for name in ("workflow-cps", "workflow-job")]
+        c.read.side_effect = [{"plugins": active}, {"plugins": active},
+                              {"plugins": active + [{"shortName": "pipeline-utility-steps", "active": True}]}]
+        c.request.return_value = (302, {"Location": "/pluginManager/updates/"}, b"")
+        with patch("builtins.input", side_effect=["I", "P", "?", "readJSON,workflow-job",
+                                                "INSTALL pipeline-utility-steps", ":back"]):
+            check.review(c, "job/demo/", workflow.menu, xml=b"<flow-definition/>", standalone=True)
+        output = self.output.getvalue()
+        self.assertIn("Install all suggested missing plugins (0)", output)
+        self.assertIn("None detected in available evidence", output)
+        self.assertIn("Verified active: pipeline-utility-steps", output)
+        c.request.assert_called_once()
+        self.assertEqual([n.get("plugin") for n in ET.fromstring(c.request.call_args.kwargs["body"])],
+                         ["pipeline-utility-steps@0"])
+
+    def test_compiler_diagnostics(self):
+        report = check.Report()
+        check.console(report, 'WorkflowScript: 17: Invalid agent type "docker" specified. private-fixture')
+        self.assertIn("docker-workflow", report.plugins)
+        self.assertIn("Compilation error at Jenkinsfile line 17", report.notes)
+        self.assertNotIn("private-fixture", str(report.notes))
+
+    def test_no_install_without_inventory(self):
+        c = Mock()
+        c.read.side_effect = Problem("denied")
+        with patch("builtins.input", side_effect=["P", "I", ":back"]):
+            check.review(c, "", menus.menu, xml=b"<flow-definition/>", standalone=True)
+        self.assertIn("Installation blocked", self.output.getvalue())
+        c.request.assert_not_called()
+
     def test_cancel_and_bulk(self):
         c = Mock(auth=True, url="https://ci.example.org")
         c.request.return_value = (200, {}, b"")

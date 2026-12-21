@@ -194,6 +194,13 @@ def console(report, text):
         if re.search(pattern, text, re.I):
             report.notes.add(label)
             event("BUILD", label)
+    for line in sorted(set(re.findall(r"(?i)\bWorkflowScript:\s*(\d{1,7}):", text)))[:8]:
+        report.notes.add("Compilation error at Jenkinsfile line " + line)
+    for symbol in re.findall(r"""(?i)Invalid (?:option|agent|tool|trigger|parameter) type\s+['"]?([\w-]+)""", text):
+        plugin = {"dockerfile": "docker-workflow", "kubernetes": "kubernetes"}.get(symbol, BY_STEP.get(symbol))
+        if plugin:
+            report.plugins.add(plugin)
+            report.notes.add(f"Unrecognized {symbol} - verify {plugin}, syntax and version.")
     for step in re.findall(r"No such DSL method ['\"](\w+)['\"]", text):
         plugin = BY_STEP.get(step)
         if plugin:
@@ -342,16 +349,20 @@ def inventory(c, report):
     inactive = {name for name in required - missing if installed[name].get("active") is not True
                 or installed[name].get("enabled") is False}
     active = required - missing - inactive
+    if not missing:
+        print("MISSING | None detected" + (" in available evidence (partial scan)" if not report.source else ""))
     for state, items, color in (("MISSING", missing, "1;31"), ("INACTIVE", inactive, "1;33"),
                                 ("ACTIVE", active, "1;32")):
-        print(paint(state, color), ", ".join(sorted(items)) or "-")
+        if state == "MISSING" and not items:
+            continue
+        print(paint(state, color), ", ".join(sorted(items)) or "none")
         for name in sorted(items):
             event("PLUGIN", state + " " + name)
     if inactive:
         print("Inspect disabled plugins, dependency conflicts and pending restarts in Manage Jenkins.")
     if missing:
         print("Review candidates before installing. Historical errors and unused steps can be stale.")
-    return missing, inactive
+    return missing, inactive, installed
 
 
 def report_job(report):
@@ -367,6 +378,35 @@ def report_job(report):
     for note in sorted(report.notes)[:24]:
         print(paint("REVIEW", "33"), note)
     print("Static hints only. Verify plugin versions, dynamic libraries, agent labels and PATH.")
+
+
+def pick_plugins(installed, allowed, attempted):
+    available = KNOWN - installed.keys() - attempted
+    if allowed:
+        print("Suggested for this job:", ", ".join(sorted(allowed)))
+    print("Other catalog IDs are optional. Absence alone does not explain a failed build.")
+    while True:
+        raw = ask("Plugin IDs or Pipeline steps, comma-separated (? lists catalog, blank cancels): ").strip()
+        if not raw:
+            return set()
+        if raw == "?":
+            print("Absent catalog IDs (not all required):", ", ".join(sorted(available)) or "none")
+            continue
+        selected = {BY_STEP.get(word, word) if word not in KNOWN else word
+                    for word in raw.replace(",", " ").split()}
+        for name in sorted(selected & installed.keys()):
+            item = installed[name]
+            state = "active" if item.get("active") and item.get("enabled") is not False else "inactive"
+            print(name, "is already installed and", state)
+        if selected & attempted:
+            print("Already submitted. Inspect Manage Jenkins > Plugins before retrying.")
+        if selected - KNOWN - installed.keys():
+            print("Unrecognized ID. Use ? for supported plugins or Manage Jenkins > Plugins.")
+            continue
+        selected &= available
+        if selected - allowed:
+            print("Manual additions, not detected as requirements:", ", ".join(sorted(selected - allowed)))
+        return selected
 
 
 def install_plugins(c, selected):
@@ -405,25 +445,33 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         report = inspect(c, path, xml, local, None if xml is not None else build)
         report_job(report)
         try:
-            missing, inactive = inventory(c, report)
+            missing, inactive, installed = inventory(c, report)
         except Problem as exc:
             print("UNKNOWN |", exc)
             report.notes.add("Inventory unknown")
-            missing, inactive = set(), set()
+            missing, inactive, installed = set(), set(), None
             event("PLUGIN", "inventory unavailable")
         allowed = (missing & KNOWN) - attempted
+        if installed is not None:
+            for name in sorted(attempted):
+                entry = installed.get(name)
+                if entry and entry.get("active") and entry.get("enabled") is not False:
+                    print("Verified active:", name)
+                elif entry:
+                    print("Installed but inactive:", name)
+                else:
+                    print("Pending or failed:", name, "| Check Update Center.")
         if missing - KNOWN:
             print("Inspect missing transitive dependencies in Jenkins. Only catalog IDs can be submitted here.")
-        if attempted & missing:
-            print("Pending or failed:", ", ".join(sorted(attempted & missing)), "| Check Update Center.")
         if not standalone and not missing and not inactive and report.source and not report.notes and not report.tools:
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
         if xml is None:
             options["W"] = "Read Jenkins workspace Jenkinsfile and referenced scripts"
-        if allowed:
-            options.update({"I": "Install all suggested missing plugins", "P": "Pick plugin IDs to install"})
+        count = str(len(allowed)) if installed is not None else "unknown"
+        options["I"] = f"Install all suggested missing plugins ({count})"
+        options["P"] = "Pick plugins to install by ID or Pipeline step"
         if not standalone:
             options["C"] = "Continue to the original confirmation"
         options["0"] = "Back / cancel"
@@ -451,11 +499,17 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             from probe import run
             run(c, report.tools)
         elif key in ("I", "P"):
-            selected = allowed
-            if key == "P":
-                selected = set(ask("Plugin IDs separated by commas or spaces: ").replace(",", " ").split())
-                if not selected or not selected <= allowed:
-                    print("Select exact IDs from the missing list.")
-                    continue
-            if install_plugins(c, selected):
-                attempted.update(selected)
+            if installed is None:
+                print("Installation blocked until Jenkins returns the plugin inventory. Check permissions.")
+                continue
+            if key == "I" and not allowed:
+                print("No new suggestions to install. Scan with S or W, or choose P for a known plugin.")
+                continue
+            selected = allowed if key == "I" else pick_plugins(installed, allowed, attempted)
+            if selected:
+                try:
+                    if install_plugins(c, selected):
+                        attempted.update(selected)
+                except Problem as exc:
+                    print("Installation not verified |", exc)
+                    print("Inspect Update Center before submitting again.")

@@ -8,6 +8,28 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Interactive catalog
+
+From this trusted checkout, open Git Bash and run `sh .agents/skills/start.sh`.
+Windows users can run `.agents\skills\start.bat`. Use Python 3.11+ for Jenkins.
+Choose by letter or arrows and Enter. Page Up/Down changes pages. CLI opens a child
+process. Guide opens a read-only skill document. Exit the child or press Q in a
+guide to return to the selected row. X exits the catalog.
+
+In Jenkins, D on the home or prerequisites menu opens local Docker setup.
+Use O from the connected menu. For a remote build node, run the launcher on
+that node. Docker installation always requires separate confirmation.
+
+Z opens the latest managed event log in the catalog or current skill. F lists
+skill/file paths with local timestamps. N, C and M sort by name, creation and
+modification. A/D select ascending/descending. Enter opens a file. Arrows,
+Page Up/Down and Home/End scroll. Use / to search, Tab for next, U to refresh and
+Q or Esc to return. The viewer is read-only. It shows up to 512 KiB per file.
+Redirected output prints a short preview. Logs stay in private temporary folders.
+
+The shared runtime lives in `.agents/skills/common`. Keep the portable UI
+copies in sync when updating the shared module for standalone exports.
+
 ## Environments
 
 - **Public cloud:** AWS, Azure, and Google Cloud accounts and managed services.
@@ -23,6 +45,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 | [gcp-infra](.agents/skills/cloud/gcp-infra/SKILL.md) | cloud | Manage Google Cloud projects, IAM, networks, and spending. |
 | [terraform-opentofu](.agents/skills/iac/terraform-opentofu/SKILL.md) | iac | Plan and apply modular infrastructure with protected remote state. |
 | [ansible-config](.agents/skills/iac/ansible-config/SKILL.md) | iac | Configure hosts using scoped inventories and idempotent playbooks. |
+| [docker-setup](.agents/skills/containers/docker-setup/SKILL.md) | containers | Diagnose Docker CLI and socket access, install or start Docker on Debian and Ubuntu. |
 | [docker-build](.agents/skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
 | [kubernetes-ops](.agents/skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
 | [github-actions-pipelines](.agents/skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import os
 import shutil
 import sys
 import textwrap
@@ -36,7 +37,7 @@ def footer(level, back):
             rows.append(("Ctrl+O", "Back to Jenkins menu", "\U0001f5a5"))
         if level != "controller":
             rows.append(("Ctrl+U", "Back to main menu", "\U0001f3e0"))
-    rows.append(("X", "Exit CLI", "\U0001f6aa"))
+    rows.append(("X", "Back to skills" if os.getenv("SKILL_RETURN_TO") == "skills" else "Exit CLI", "\U0001f6aa"))
     return rows
 
 
@@ -59,7 +60,7 @@ def render_rows(rows, columns):
         prefix = f"  {icon}\033[{key_column+1}G" if icons else "  > "
         badge = f"[{key}]".ljust(key_width)
         lines = textwrap.wrap(label, available, break_on_hyphens=False) or [""]
-        print(prefix + ui.paint(badge, color) + "  " + lines[0])
+        print(prefix + ui.paint(badge, "30;106") + "  " + lines[0])
         for line in lines[1:]:
             print(" " * label_column + line)
 

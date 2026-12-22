@@ -1,0 +1,116 @@
+"""Interactive skill catalog. Only run trusted launchers from this checkout."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import skill_ui as ui
+
+ROOT = Path(__file__).resolve().parents[1]
+KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWY'
+
+
+def catalog(root=ROOT):
+    return sorted(p.parent for p in root.rglob('SKILL.md')
+                  if p.is_file() and p.resolve() == p and not any(part.startswith('.') for part in p.relative_to(root).parts)
+                  and re.fullmatch('[a-z0-9-]+', p.parent.name))
+
+
+def command(folder):
+    for script in ('scripts/cli.py', 'scripts/workflow.py', 'scripts/create.py'):
+        if (folder/script).is_file() and (folder/script).resolve() == folder/script:
+            return [sys.executable, '-B', script]
+    launcher = 'start.bat' if os.name == 'nt' else 'start.sh'
+    if (folder/launcher).is_file() and (folder/launcher).resolve() == folder/launcher:
+        return ['cmd.exe', '/d', '/c', 'start.bat'] if os.name == 'nt' else ['sh', 'start.sh']
+
+
+def open_skill(folder):
+    args = command(folder)
+    if args:
+        print('Opening', folder.name, '| Exit the child menu to return.', flush=True)
+        if folder.name == 'jenkins' and sys.version_info < (3, 11):
+            print('Jenkins requires Python 3.11+. Reopen the catalog with that interpreter.')
+            return
+        result = subprocess.run(args, cwd=folder, env=dict(os.environ, SKILL_RETURN_TO='skills'))
+        if result.returncode:
+            print('Child exited with status', result.returncode)
+        return
+    data = (folder/'SKILL.md').read_text('utf-8-sig')
+    lines = [re.sub('[^ -~]', '?', line.expandtabs(4)) for line in data.splitlines()]
+    if ui.VT:
+        with ui.screen():
+            ui.reader(folder.name + ' / SKILL.md', lines or ['(empty)'], ui.key)
+    else:
+        print('\n'.join(lines))
+
+
+def choose(items, cursor):
+    width, height = ui.size()
+    page = min(len(KEYS), height) if ui.VT else len(KEYS)
+    start = cursor//page*page
+    visible = items[start:start+page]
+    rows = []
+    for i, folder in enumerate(visible):
+        kind = 'CLI  ' if command(folder) else 'Guide'
+        label = f'{kind}  {folder.name:<27} {folder.relative_to(ROOT).parent}'
+        mark = '>' if start+i == cursor else ' '
+        rows.append(mark + ui.paint(f'[{KEYS[i]}]', '30;106') + ' ' +
+                    ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))
+    if ui.VT:
+        ui.frame(f'Skills / {len(items)}', rows, 'Up/Down  PgUp/PgDn  |  Select by letter or Enter',
+                 ['Enter Open','Z Logs','X Exit'], cursor, len(items))
+        answer = ui.key().upper()
+    else:
+        print(f'Skills / {len(items)}', *rows, '[Z] Logs  [X] Exit  PGUP/PGDN pages', sep='\n', flush=True)
+        # Leave following input for a launched child process.
+        raw = bytearray()
+        while True:
+            char = os.read(sys.stdin.fileno(), 1)
+            if not char:
+                raise EOFError
+            if char == b'\n':
+                break
+            raw.extend(char)
+        answer = raw.decode('ascii', 'ignore').strip().upper()
+    if answer in ('X','BACK'):
+        return cursor, 'exit'
+    if answer in ('Z','LOG'):
+        return cursor, 'logs'
+    if answer == 'ENTER':
+        return cursor, 'open'
+    if answer and answer in KEYS[:len(visible)] and len(answer) == 1:
+        return start + KEYS.index(answer), 'open'
+    return ui.move(answer, cursor, page, len(items)), None
+
+
+def main():
+    cursor = 0
+    while True:
+        items = catalog()
+        if not items:
+            print('No skills found.')
+            return
+        cursor = min(cursor, len(items)-1)
+        try:
+            with ui.screen():
+                action = None
+                while not action:
+                    cursor, action = choose(items, cursor)
+            if action == 'exit':
+                return
+            if action == 'logs':
+                ui.view_logs([p.name for p in items])
+            else:
+                open_skill(items[cursor])
+        except (ui.Jump, KeyboardInterrupt):
+            continue
+        except OSError as error:
+            print('Unable to open selection.', error.strerror)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except EOFError:
+        pass

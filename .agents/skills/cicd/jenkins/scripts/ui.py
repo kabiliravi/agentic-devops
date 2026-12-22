@@ -1,0 +1,477 @@
+"""Portable menu, navigation, non-secret defaults and event viewer."""
+import json
+from datetime import datetime, timezone
+import secrets
+from contextlib import contextmanager
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+TTY = sys.stdin.isatty() and sys.stdout.isatty()
+VT = TTY and (os.name == 'nt' or os.environ.get('TERM') != 'dumb')
+if VT and os.name == 'nt':
+    import ctypes
+    k = ctypes.windll.kernel32
+    mode = ctypes.c_ulong()
+    import msvcrt
+    h = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+    VT = bool(k.GetConsoleMode(h, ctypes.byref(mode)) and k.SetConsoleMode(h, mode.value | 4))
+COLOR = VT and 'NO_COLOR' not in os.environ
+
+
+def paint(text, code):
+    return f'\033[{code}m{text}\033[0m' if COLOR else text
+
+
+def key():
+    if not TTY:
+        return input('> ').strip().upper() or 'ENTER'
+    if os.name == 'nt':
+        import msvcrt
+        c = msvcrt.getwch()
+        if c in ('\0', '\xe0'):
+            return dict(H='UP', P='DOWN', K='LEFT', M='RIGHT', I='PGUP', Q='PGDN',
+                        G='HOME', O='END', S='DEL').get(msvcrt.getwch(), '')
+    else:
+        import termios
+        import tty
+        import select
+        fd = sys.stdin.fileno()
+        original = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd, termios.TCSANOW)
+            c = os.read(fd, 1).decode('latin1')
+            if c == '\033' and select.select([fd], [], [], .06)[0]:
+                seq = ''
+                while len(seq) < 8 and select.select([fd], [], [], .06)[0]:
+                    seq += os.read(fd, 1).decode('latin1')
+                    if len(seq) >= 2 and (seq[-1].isalpha() or seq[-1] == '~'):
+                        break
+                seq = seq.rstrip('~')
+                return {'[A':'UP', '[B':'DOWN', '[C':'RIGHT', '[D':'LEFT', '[5':'PGUP',
+                        '[6':'PGDN', '[H':'HOME', '[F':'END', '[3':'DEL'}.get(seq, '')
+            if ord(c) >= 192:
+                c = (c.encode('latin1') + os.read(fd, 1 if ord(c) < 224 else 2 if ord(c) < 240 else 3)).decode('utf8', 'replace')
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, original)
+    if c in ('\x03', '\x04'):
+        raise KeyboardInterrupt
+    return {'\r':'ENTER', '\n':'ENTER', '\t':'TAB', '\x1b':'BACK', '\x0b':'BACK',
+            '\x07':'LOG', '\x15':'MAIN', '\x0f':'SERVICE', '\x12':'API',
+            '\b':'BS', '\x7f':'BS'}.get(c, c)
+
+
+class Jump(Exception):
+    pass
+
+
+def clear():
+    print('\033[2J\033[H' if VT else '\n', end='')
+
+
+class UI:
+    def __init__(self, slug):
+        self.home = Path.home() / '.local' / 'state' / 'skill-cli' / slug
+        self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.state = self.home / 'defaults.json'
+        try:
+            self.data = json.loads(self.state.read_text('utf8'))
+            if not isinstance(self.data, dict):
+                self.data = {}
+        except (OSError, ValueError):
+            self.data = {}
+        self.slug = slug
+        self.folder = log_folder(slug)
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+        if not private(self.folder):
+            raise OSError('Unsafe log directory')
+        self.log = self.folder / (datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(6) + '.log')
+        self.log.touch(mode=0o600, exist_ok=False)
+        self.trace = False
+        self.api = None
+        self.event('start')
+
+    def remember(self, field, value):
+        self.data[field] = value
+        with tempfile.NamedTemporaryFile('w', dir=self.home, delete=False, encoding='utf8') as f:
+            json.dump(self.data, f)
+        os.replace(f.name, self.state)
+
+    def event(self, code):
+        from datetime import datetime
+        if not re.fullmatch('[a-z_-]{1,48}', code):
+            raise ValueError('Use fixed event codes')
+        line = datetime.now().isoformat(timespec='seconds') + ' ' + code
+        with self.log.open('a', encoding='utf8') as f:
+            print(line, file=f)
+        if self.trace:
+            print(line)
+
+    def nav(self, k):
+        if k in ('LOG', '/logs'):
+            self.viewer()
+        elif k in ('API', '/api') and self.api:
+            self.api()
+        elif k in ('BACK', 'MAIN', 'SERVICE', '/back', '/home', '/service', '/BACK', '/HOME', '/SERVICE'):
+            raise Jump(k)
+        else:
+            return False
+        return True
+
+    def ask(self, label, field=None, default='', secret=False):
+        if secret and (field or default or not TTY):
+            raise ValueError('Hidden input requires a terminal and no defaults')
+        old = str(self.data.get(field, default)) if field else default
+        prompt = paint(label + (f' [{old}]' if old else '') + ' > ', '1;36')
+        buf = ''
+        while True:
+            if not TTY:
+                buf = input(prompt)
+                if self.nav(buf):
+                    continue
+                break
+            print(prompt + ('' if secret else buf), end='', flush=True)
+            while True:
+                c = key()
+                if c == 'ENTER':
+                    print()
+                    break
+                if c in ('LOG', 'API', 'BACK', 'SERVICE', 'MAIN'):
+                    print()
+                    self.nav(c)
+                    break
+                if c == 'BS' and buf:
+                    buf = buf[:-1]
+                    if not secret:
+                        print('\b \b', end='', flush=True)
+                elif len(c) == 1 and c.isprintable():
+                    buf += c
+                    if not secret:
+                        print(c, end='', flush=True)
+            if c == 'ENTER':
+                break
+        value = buf if secret else buf.strip() or old
+        if field and value:
+            self.remember(field, value)
+        return value
+
+    def menu(self, title, actions, root=False, service=False):
+        rows = list(actions)
+        rows += [('V','🔎','Toggle concise trace')]
+        if self.api:
+            rows.append(('Ctrl+R','🧭','API explorer'))
+        rows.append(('Z','📜','Logs (Ctrl+G)'))
+        if not root:
+            rows.append(('Esc','↩','Back (Ctrl+K)'))
+            if service:
+                rows.append(('Ctrl+O','🖥','Connected service'))
+            rows.append(('Ctrl+U','🏠','Main menu'))
+        caller = os.environ.get('SKILL_RETURN_TO', '')
+        caption = 'Back to ' + caller if re.fullmatch('[a-z0-9-]+', caller) else 'Exit'
+        rows.append(('X','🚪',caption))
+        while True:
+            print(paint('\n' + title, '1;36'))
+            for shortcut, icon, label in rows:
+                prefix = '  ' + icon + '\033[7G' if VT and 'utf' in sys.stdout.encoding.lower() else '  *   '
+                print(prefix + paint(('[' + shortcut + ']').ljust(11), '30;106') + ' ' + label)
+            k = key().upper()
+            if k == 'X':
+                raise SystemExit
+            if k == 'V':
+                self.trace = not self.trace
+                print('Trace', self.trace)
+            elif k in ('Z','LOG','/LOGS'):
+                self.viewer()
+            elif not self.nav(k) and k in {r[0] for r in actions}:
+                return k
+
+    def viewer(self):
+        view_logs([self.slug], key if VT else None)
+
+
+def docker_setup(root, caller):
+    import platform
+    import subprocess
+
+    if root is None:
+        print("Open docker-setup on the intended host.")
+        return
+    script = root / "containers/docker-setup/scripts/cli.py"
+    if not script.exists():
+        script = root / "docker-setup/scripts/cli.py"
+    print("Docker setup runs on", platform.node(), "as your local account.")
+    print("For a remote agent, run sh containers/docker-setup/start.sh from its skills directory.")
+    print("Use D to discover, I to review installation, T to verify under the build identity. X returns.", flush=True)
+    if script.parent == caller or not script.is_file() or script.resolve() != script:
+        print("Local docker-setup sibling unavailable. Check the skills checkout.")
+        return
+    try:
+        result = subprocess.run([sys.executable, "-B", str(script)], cwd=script.parents[1],
+                                env=dict(os.environ, SKILL_RETURN_TO=caller.parent.name))
+        if result.returncode:
+            print("Docker setup exited with status", result.returncode)
+    except OSError:
+        print("Could not launch Docker setup. Check Python and local permissions.")
+
+
+def log_folder(slug):
+    if not re.fullmatch('[a-z0-9-]+', slug):
+        raise ValueError('Invalid skill name')
+    suffix = '' if os.name == 'nt' else '-' + str(os.getuid())
+    return Path(tempfile.gettempdir()).resolve() / (slug + '-cli-logs' + suffix)
+
+
+def private(folder):
+    return (folder.is_dir() and not folder.is_symlink() and folder.resolve() == folder.parent.resolve() / folder.name
+            and (os.name == 'nt' or (folder.stat().st_uid == os.getuid()
+                                     and not folder.stat().st_mode & 0o077)))
+
+
+def logs(slugs):
+    result = []
+    for slug in slugs:
+        folder = log_folder(slug)
+        if private(folder):
+            result.extend((slug, p) for p in folder.iterdir() if
+                          re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\.log', p.name)
+                          and not p.is_symlink() and p.is_file())
+    return result
+
+
+def created(path):
+    # Linux ctime is metadata change time. The filename records creation in UTC.
+    stat = path.stat()
+    return getattr(stat, 'st_birthtime', None) or datetime.strptime(
+        path.name[:15], '%Y%m%d-%H%M%S').replace(tzinfo=timezone.utc).timestamp()
+
+
+def ordered(entries, field='M', descending=True):
+    def value(entry):
+        slug, path = entry
+        if field == 'N':
+            return slug.casefold(), path.name.casefold()
+        return (created(path) if field == 'C' else path.stat().st_mtime_ns, slug, path.name)
+    return sorted(entries, key=value, reverse=descending)
+
+
+def read_log(path):
+    if path.is_symlink() or not path.is_file() or not private(path.parent):
+        raise OSError
+    with path.open('rb') as stream:
+        data = stream.read(524289)
+    lines = data[:524288].decode('ascii', 'replace').splitlines()
+    if len(data) > 524288:
+        lines.append('[Preview limited to 512 KiB]')
+    return [re.sub('[^ -~]', '?', line) for line in lines] or ['(empty)']
+
+
+@contextmanager
+def screen():
+    if VT:
+        print('\033[?1049h\033[?25l', end='', flush=True)
+    try:
+        yield
+    finally:
+        if VT:
+            print('\033[0m\033[?25h\033[?1049l', end='', flush=True)
+
+
+def buttons(labels, width):
+    parts = []
+    used = 0
+    for i, label in enumerate(labels):
+        reserve = len(labels[-1]) + 2 if i < len(labels)-1 else 0
+        if used + len(label) + 2 + reserve > width:
+            continue
+        shortcut, _, caption = label.partition(' ')
+        parts.append(paint(' ' + shortcut + ' ', '97;44') + paint(caption + ' ', '30;106'))
+        used += len(label) + 2
+    return ''.join(parts)
+
+
+def size():
+    cols, rows = shutil.get_terminal_size()
+    return max(12, cols-4), max(1, rows-6)
+
+
+def frame(title, body, status, labels, position, count):
+    width, height = size()
+    thumb = round((height-1)*position/max(1, count-1))
+    rows = ['+' + (' ' + title + ' ')[:width+1].ljust(width+1, '-') + '+']
+    for i in range(height):
+        rows.append('|' + (body[i] if i < len(body) else ' '*width)
+                    + ('#' if i == thumb else ':') + '|')
+    rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(labels, width+3)]
+    print(('\033[H\033[2J' if VT else '') + '\n'.join(rows), end='', flush=True)
+
+
+def move(k, cursor, height, count):
+    return max(0, min(count-1, cursor + {'UP':-1, 'DOWN':1, 'PGUP':-height,
+                     'PGDN':height, 'HOME':-count, 'END':count}.get(k, 0)))
+
+
+def picker(entries, selected, getkey):
+    field, desc, left = 'M', True, 0
+    while entries:
+        items = ordered(entries, field, desc)
+        index = items.index(selected)
+        w, h = size()
+        start = index//h*h
+        body = []
+        for slug, path in items[start:start+h]:
+            stamp = lambda t: datetime.fromtimestamp(t).strftime('%Y-%m-%d %H:%M:%S')
+            line = f'{stamp(created(path))}  {stamp(path.stat().st_mtime)}  {slug}/{path.name}'
+            active = (slug, path) == selected
+            line = ('>' if active else ' ') + line[left:left+w-1].ljust(w-1)
+            body.append(paint(line, '30;106') if active else line)
+        sort = {'N':'Name', 'C':'Created', 'M':'Modified'}[field]
+        frame(f'Logs / {sort} ' + ('DESC' if desc else 'ASC') + f'  {index+1}/{len(items)}', body,
+              'Created              Modified             Skill / File   | Left/Right scroll',
+              ['N Name','C Created','M Modified','A Asc','D Desc','Enter Open','Esc Back'], index, len(items))
+        k = getkey().upper()
+        if k in ('BACK','ESC','Q','/BACK','LOG','\x07'):
+            return None
+        if k == 'ENTER':
+            return selected
+        if k in ('N','C','M'):
+            desc = not desc if field == k else k != 'N'
+            field = k
+        if k in ('A','D'):
+            desc = k == 'D'
+        left = max(0, min(max(0, 45+max(len(s)+len(p.name) for s,p in items)-w),
+                          left + {'RIGHT':4,'LEFT':-4}.get(k,0)))
+        selected = items[move(k, index, h, len(items))]
+
+
+def matches(lines, term, case, regex):
+    if not term:
+        return {}
+    pattern = re.compile(term if regex else re.escape(term), 0 if case else re.I)
+    hits = {}
+    for idx, line in enumerate(lines):
+        spans = [m.span() for m in pattern.finditer(line) if m.end() > m.start()]
+        if spans:
+            hits[idx] = spans
+    return hits
+
+
+def search(lines, term, case, regex):
+    if not regex or not term:
+        return matches(lines, term, case, regex)
+    # Bound regex evaluation time even for patterns with catastrophic backtracking.
+    import subprocess
+    import json
+    try:
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve())],
+                                input=json.dumps([lines, term, case]), text=True,
+                                capture_output=True, timeout=2)
+        if result.returncode:
+            raise ValueError
+        return {int(k): v for k, v in json.loads(result.stdout).items()}
+    except (subprocess.TimeoutExpired, ValueError, RecursionError):
+        raise ValueError("Invalid or slow regex") from None
+
+
+def highlight(line, spans, left, width, selected):
+    visible = line[left:left+width].ljust(width)
+    bg = "30;46" if spans else "30;47" if selected else "0"
+    pos = 0
+    result = ""
+    for a, b in spans:
+        start, end = max(0, a-left), min(width, b-left)
+        if end <= start:
+            continue
+        result += paint(visible[pos:start], bg) + paint(visible[start:end], "1;30;43")
+        pos = end
+    return result + paint(visible[pos:], bg)
+
+
+def reader(title, lines, getkey, files=False):
+    cursor = top = left = 0
+    query = message = ''
+    case = regex = False
+    hits = {}
+    longest = max(map(len, lines), default=0)
+    while True:
+        w, h = size()
+        top = min(max(top, cursor-h+1), cursor, max(0, len(lines)-h))
+        left = min(max(0, left), max(0, longest-w))
+        body = [highlight(lines[i], hits.get(i, []), left, w, cursor == i)
+                for i in range(top, min(top+h, len(lines)))]
+        status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
+                             f'{len(hits)} hits  Case {case} Regex {regex}')
+        labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
+        frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines))
+        k = getkey().upper()
+        if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
+            return
+        if k in ('MAIN','SERVICE'):
+            raise Jump(k)
+        if files and k in ('F','U'):
+            return k
+        cursor = move(k, cursor, h, len(lines))
+        left += {'LEFT':-1,'RIGHT':1}.get(k, 0)
+        if k in ('TAB','N','P') and hits:
+            indexes = sorted(hits, reverse=k == 'P')
+            cursor = next((i for i in indexes if (i < cursor if k == 'P' else i > cursor)), indexes[0])
+            left = hits[cursor][0][0]-w//2
+        if k in ('/','C','R'):
+            if k == '/':
+                if VT:
+                    print('\033[?25h', end='')
+                try:
+                    query = input('\nFind > ')[:128]
+                finally:
+                    if VT:
+                        print('\033[?25l', end='')
+            elif k == 'C':
+                case = not case
+            else:
+                regex = not regex
+            try:
+                hits = search(lines, query, case, regex)
+                message = ''
+                if hits:
+                    cursor = min(hits)
+                    left = hits[cursor][0][0]-w//2
+            except ValueError:
+                hits, message = {}, 'Invalid regex or search timed out'
+
+
+def view_logs(slugs, getkey=None, source=None):
+    source = source or (lambda: logs(slugs))
+    try:
+        entries = ordered(source())
+        if not entries:
+            print('No local session logs available.')
+            return
+        selected = entries[0]
+        with screen():
+            while True:
+                slug, path = selected
+                lines = read_log(path)
+                title = f'{slug} / {path.name}'
+                if getkey is None and not VT:
+                    print(title, '| READ ONLY')
+                    print('\n'.join(lines[-15:]))
+                    return
+                command = reader(title, lines, getkey or key, True)
+                if not command:
+                    return
+                entries = ordered(source())
+                if not entries:
+                    return
+                if selected not in entries:
+                    selected = entries[0]
+                if command == 'F':
+                    selected = picker(entries, selected, getkey or key) or selected
+    except (OSError, ValueError, OverflowError):
+        print('Log unavailable. Reopen the viewer to refresh.')
+
+
+if __name__ == '__main__':
+    lines, term, case = json.load(sys.stdin)
+    print(json.dumps(matches(lines, term, case, True)))

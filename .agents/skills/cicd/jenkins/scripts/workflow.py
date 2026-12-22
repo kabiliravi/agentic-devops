@@ -16,7 +16,7 @@ from git_access import guide
 from session import session
 import terminal as ui
 import logbook
-from requirements_check import review
+from requirements_check import review, docker_setup
 from menus import ExitCLI, letters, menu
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
@@ -291,7 +291,7 @@ def number():
 
 
 def operate(c, pending=""):
-    choices = {"J": "Job prerequisites and plugin installation",
+    choices = {"O": "Open local Docker setup CLI", "J": "Job prerequisites and plugin installation",
                "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
@@ -332,6 +332,10 @@ def operate(c, pending=""):
         try:
             if key == "0":
                 return
+            if key == "O":
+                docker_setup()
+                compact = False
+                continue
             logbook.event("ACTION", choices[key])
             if key == "L":
                 session.begin(c.url, "connect", True)
@@ -433,7 +437,7 @@ def home():
         ui.reset()
         last = session.last
         choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
-                   "3": "No, install locally or restart a local WAR", "0": "Exit"}
+                   "3": "No, install locally or restart a local WAR", "D": "Open local Docker setup CLI", "0": "Exit"}
         if last:
             if last["stage"] == "submitted":
                 print("An operation may have been submitted. Inspect its outcome before retrying.")
@@ -445,6 +449,9 @@ def home():
         key = menu("JENKINS  /  Is Jenkins already installed?", choices, level="home")
         if key == "0":
             return
+        if key == "D":
+            docker_setup()
+            continue
         if key == "F":
             if input("Type FORGET to clear local history: ") == "FORGET":
                 session.clear()

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from setup_jdk import inventory, install
-from ui import Jump, UI
+from runtime import Jump, UI
 
 MARKERS = {
     "Maven": ("pom.xml",),

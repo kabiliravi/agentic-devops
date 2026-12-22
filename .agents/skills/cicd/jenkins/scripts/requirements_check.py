@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 from controller import Problem
 from logbook import event
+from runtime import docker_setup
 from terminal import ask, paint
 
 STEPS = {
@@ -225,6 +226,7 @@ def console(report, text):
             event("AGENT", "unavailable " + tool.lower())
     for tool, state in re.findall(r"(?m)^CLI_TOOL ([\w.-]+) (FOUND|MISSING)\s*$", text):
         if tool in TOOLS:
+            report.tools.add(tool)
             report.notes.add("Probe " + state + " | " + tool)
             event("PROBE", tool + " " + state)
 
@@ -482,6 +484,9 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
+        if "docker" in report.tools:
+            print("Check Docker on the build agent. Use D locally or run sh containers/docker-setup/start.sh on the agent.")
+            options["D"] = "Open local Docker CLI setup and installation"
         if xml is None:
             options["W"] = "Read Jenkins workspace Jenkinsfile and referenced scripts"
         count = str(len(allowed)) if installed is not None else "unknown"
@@ -495,6 +500,9 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return False
         if key == "C":
             return True
+        if key == "D":
+            docker_setup()
+            continue
         if key == "W":
             local = "workspace"
         elif key == "S":

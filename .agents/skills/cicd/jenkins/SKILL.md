@@ -46,7 +46,16 @@ Use the displayed letters in an interactive terminal. Git Bash users can run `sh
 | Ctrl+R | `:api` | REST explorer on the connected controller |
 | Ctrl+G | `:logs` | Local logs and back to the interrupted prompt |
 
-Open **Z** or Ctrl+G for the [read-only viewer](scripts/logbook.py). Use arrows, Page Up/Down, Home/End, Tab for the next file, U to refresh and Q to return. Search with / and Enter. C toggles case, R toggles regular expressions, N/P cycle matching lines. An empty search clears highlights. D followed by Y permanently deletes the displayed local file only. Export approved evidence separately before deletion. Color distinguishes the selected line, matching lines and matched words. The [keyboard helper](scripts/terminal.py) falls back to plain output when terminal support is unavailable.
+Open **Z** or Ctrl+G for the latest read-only Jenkins event log. F lists files.
+N/C/M sort by name, creation or modification. A/D choose ascending or descending.
+Enter opens a file. Use arrows, Page Up/Down, Home/End and U to refresh.
+Search with /, toggle case with C or regex with R, then use Tab or P for next or
+previous matches. Q or Esc returns to the interrupted prompt.
+
+For a missing Docker CLI, D on the opening or prerequisites menu launches local
+Docker setup. Use O on the connected menu. Confirm this is the intended build
+host. For a remote executor run the Docker skill there under the build identity.
+X returns from Docker to Jenkins. Recheck the agent before retrying a build.
 
 The launcher's private temporary directory is printed at startup. It is named `jenkins-cli-logs` on Windows or `jenkins-cli-logs-UID` on Unix under the system temp directory. Files rotate by session and at approximately 500 KiB. The viewer reads only generated filenames. Events include action names, HTTP methods and statuses, plugin states, recognized Pipeline steps, queue IDs and categorized errors. Raw console text, configuration XML, URLs, authentication data, payloads and arbitrary script output stay out of event files. Logs can be lost on temporary-directory cleanup. The state file and Jenkins build records are separate.
 

@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 
 import logbook
+from runtime import ui as viewer
 from controller import Controller, Problem
 import menus
 import probe
@@ -26,6 +27,22 @@ class Diagnostics(unittest.TestCase):
         logbook.start(self.folder)
         self.addCleanup(ui.reset)
         ui.reset()
+
+    def test_docker_missing_handoff(self):
+        report = check.Report()
+        check.console(report, "script.sh.copy: 1: docker: not found")
+        self.assertIn("docker", report.tools)
+        self.assertNotIn("docker-workflow", report.plugins)
+        menu = Mock(side_effect=["D", "0"])
+        with patch.object(check, "inspect", return_value=report), \
+                patch.object(check, "inventory", return_value=(set(), set(), {})), \
+                patch("platform.node", return_value="lab"), \
+                patch("subprocess.run", return_value=Mock(returncode=0)) as launch:
+            self.assertFalse(check.review(Mock(), "", menu, standalone=True))
+        self.assertIn("D", menu.call_args.args[1])
+        launch.assert_called_once()
+        self.assertEqual(Path(launch.call_args.args[0][-1]).parts[-3:],
+                         ("docker-setup", "scripts", "cli.py"))
 
     def test_scan(self):
         (self.folder / "Jenkinsfile").write_text("""
@@ -176,23 +193,22 @@ class Diagnostics(unittest.TestCase):
         self.assertIn("UNKNOWN", self.output.getvalue())
         c.request.assert_not_called()
 
-    def test_search_navigation_delete(self):
+    def test_search_navigation_read_only(self):
         lines = ["Check Plugin", "PLUGIN", "unrelated"]
-        self.assertEqual(len(logbook.search(lines, "plug", False, False)), 2)
-        self.assertFalse(logbook.search(lines, "plug", True, False))
-        self.assertEqual(len(logbook.search(lines, "^PL.G", True, True)), 1)
+        self.assertEqual(len(viewer.search(lines, "plug", False, False)), 2)
+        self.assertFalse(viewer.search(lines, "plug", True, False))
+        self.assertEqual(len(viewer.search(lines, "^PL.G", True, True)), 1)
         with self.assertRaises(ValueError):
-            logbook.search(lines, "[", True, True)
+            viewer.search(lines, "[", True, True)
         other = self.folder / "other.log"
         other.write_text("untouched")
-        with self.assertRaises(OSError):
-            logbook.remove(other)
+        self.assertNotIn(other, logbook.files())
         logbook.event("TEST", "sample")
         paths = logbook.files()
         with patch.object(ui, "key", side_effect=["down", "pgdn", "pgup", "right", "left", "tab",
-                                                 "d", "n", "d", "y"]):
-            logbook.browse(paths)
-        self.assertEqual(logbook.files(), [])
+                                                 "d", "n", "d", "y", "q"]), patch.object(ui, "LIVE", True):
+            logbook.view()
+        self.assertEqual(logbook.files(), paths)
         self.assertTrue(other.is_file())
         self.assertIn("READ ONLY", self.output.getvalue())
 
@@ -228,7 +244,8 @@ class Diagnostics(unittest.TestCase):
 
     def test_colors_and_cursor(self):
         with patch.object(ui, "COLOR", True):
-            line = logbook.highlight("hello", [(1, 3)], 0, 5, False)
+            with patch.object(viewer, "COLOR", True):
+                line = viewer.highlight("hello", [(1, 3)], 0, 5, False)
             self.assertIn("\033[1;30;43mel", line)
             self.assertIn("\033[30;46mh", line)
 

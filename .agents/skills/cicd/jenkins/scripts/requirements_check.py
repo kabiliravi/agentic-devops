@@ -126,6 +126,8 @@ def scan(report, text):
         report.notes.add("Confirm named tool installations under Manage Jenkins > Tools.")
     if re.search(r"\b(?:label|agent)\b", masked):
         report.notes.add("Verify online agents, label expressions and container images.")
+    if re.search(r"\bagent\s*\{\s*docker(?:file)?\b", masked):
+        report.plugins.add("docker-workflow")
     if "workflow-durable-task-step" in report.plugins:
         report.plugins.add("durable-task")
     if "docker-workflow" in report.plugins:
@@ -201,6 +203,12 @@ def console(report, text):
         if plugin:
             report.plugins.add(plugin)
             report.notes.add(f"Unrecognized {symbol} - verify {plugin}, syntax and version.")
+    if re.search(r"""Invalid agent type\s+['"]?docker(?:file)?\b""", text, re.I):
+        report.plugins.update(("pipeline-model-definition", "docker-workflow"))
+        report.tools.add("docker")
+        report.notes.add("Declarative compilation failed before agent allocation. "
+                         "Check Docker Pipeline (docker-workflow) on the controller first.")
+        report.notes.add("After compilation, verify Docker CLI and daemon access on the selected agent.")
     for step in re.findall(r"No such DSL method ['\"](\w+)['\"]", text):
         plugin = BY_STEP.get(step)
         if plugin:
@@ -362,6 +370,13 @@ def inventory(c, report):
         print("Inspect disabled plugins, dependency conflicts and pending restarts in Manage Jenkins.")
     if missing:
         print("Review candidates before installing. Historical errors and unused steps can be stale.")
+    if "docker-workflow" in missing:
+        print("Docker Pipeline is missing. Use P and enter docker-workflow after review, then R to verify activation.")
+    elif "docker-workflow" in inactive:
+        print("Docker Pipeline is installed but inactive. Check enablement and plugin load failures before retrying.")
+    elif "docker-workflow" in active:
+        print("Docker Pipeline is active. If the agent type is still rejected, check Declarative "
+              "(pipeline-model-definition) compatibility and validate the Jenkinsfile on this controller.")
     return missing, inactive, installed
 
 

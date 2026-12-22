@@ -112,6 +112,34 @@ class Diagnostics(unittest.TestCase):
         self.assertIn("Compilation error at Jenkinsfile line 17", report.notes)
         self.assertNotIn("private-fixture", str(report.notes))
 
+    def test_docker_agent_inventory_guidance(self):
+        for state, hint in [(None, "Use P and enter docker-workflow"),
+                            (False, "installed but inactive"), (True, "Declarative (pipeline-model-definition)")]:
+            with self.subTest(active=state):
+                report = check.Report()
+                check.console(report, 'Checking out Revision abc\nWorkflowScript: 3: Invalid agent type "docker" '
+                              'specified. Must be one of [any, label, none] @ line 3, column 9.')
+                self.assertIn("docker", report.tools)
+                self.assertIn("pipeline-model-definition", report.plugins)
+                c = Mock()
+                plugins = [{"shortName": "pipeline-model-definition", "active": True}]
+                if state is not None:
+                    plugins.append({"shortName": "docker-workflow", "active": state})
+                c.read.return_value = {"plugins": plugins}
+                start = self.output.tell()
+                missing, inactive, _ = check.inventory(c, report)
+                self.assertEqual("docker-workflow" in missing, state is None)
+                self.assertEqual("docker-workflow" in inactive, state is False)
+                self.assertIn(hint, self.output.getvalue()[start:])
+                c.request.assert_not_called()
+
+    def test_docker_agent_source(self):
+        for agent in ["docker { image 'example' }", "dockerfile true", "dockerfile { dir 'build' }"]:
+            report = check.Report()
+            check.scan(report, "pipeline { agent { " + agent + " } }")
+            self.assertIn("docker-workflow", report.plugins)
+            self.assertIn("docker", report.tools)
+
     def test_no_install_without_inventory(self):
         c = Mock()
         c.read.side_effect = Problem("denied")

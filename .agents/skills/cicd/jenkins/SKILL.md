@@ -60,6 +60,14 @@ Choose **J** at the connected controller. Enter the full Jenkins job path and ei
 - **T** runs a [dedicated agent probe](scripts/probe.py). Choose reviewed tool names, a trusted single agent label and a new test job such as `lab/cli-probe-tools`. Confirm creation and build separately. The probe requires Pipeline basic and durable task steps. It uses fixed command discovery on Unix or Windows. No commands from Jenkinsfiles or logs are executed. Inspect **Q**, then **J** for that probe's build. FOUND does not guarantee a working version, credentials or matching container. Missing tools belong in the actual agent image or environment. Verify after provisioning. Preserve evidence and separately authorize removal of the test job.
 - **C** in the check menu continues to the original confirmation. **Esc** cancels that action. Credentials created earlier persist. Custom REST calls do not receive job-specific preflight checks.
 
+### Invalid Docker agent after checkout
+
+If Jenkins reads the Jenkinsfile and reports `Invalid agent type "docker"` with only `any`, `label` and `none`, compilation stopped before agent allocation. Keep the Git credentials unchanged. Both `docker` and `dockerfile` agents require [Docker Pipeline](https://plugins.jenkins.io/docker-workflow/) on the controller.
+
+1. Choose **J** for the failed build. If console access is unavailable, use **S** with the matching revision. Check **K** or Manage Jenkins > Plugins for `docker-workflow` and Pipeline Model Definition (`pipeline-model-definition`).
+2. If Docker Pipeline is missing, follow the controller-wide approval and backup steps above. Choose **P** in the check menu and enter only `docker-workflow`. For an inactive plugin, investigate disabled dependencies, load failures and pending restarts with the administrator. Obtain separate approval for any restart.
+3. Use **R** to verify activation. If both plugins are active, check version compatibility and validate the same revision with the controller's Declarative linter. Historical errors remain in old builds. Verify the [Docker agent prerequisites](https://www.jenkins.io/doc/book/pipeline/docker/) including CLI and daemon access under the agent identity. After build approval, check a new build for successful compilation and container startup.
+
 ### Resume a session and reuse inputs
 
 The [local session helper](scripts/session.py) records the last workflow and selected defaults by controller URL (including its context path) and action. Start the CLI normally. After a saved session exists choose **R Resume** to reconnect to the displayed target. Verify the URL and any local SSH tunnel first. The CLI checks health and asks again for login and any HTTP risk acceptance. If the address changes, select the action again for that controller.

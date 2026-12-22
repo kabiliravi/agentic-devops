@@ -8,7 +8,7 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 ## When to use
 
 Choose the machine executing Docker commands locally or via SSH. A check on a workstation
-cannot diagnose a separate build node. This skill does not edit CI jobs or pull images.
+cannot diagnose a separate build node. This skill leaves CI jobs unchanged. The optional container test may pull hello-world.
 
 ## Prerequisites
 
@@ -34,18 +34,26 @@ or rootless context before choosing a system daemon.
 2. D discovers tools and service state. T tests the client and local Engine.
 3. Repair PATH first if needed. I previews Docker packages. S inside the Linux menu starts
    an inactive service. Only type APPLY after reviewing the plan and backup.
-4. R repeats diagnostics, F forgets the selection, Z shows events and X exits.
+4. On Linux choose A for guided socket and account troubleshooting. Confirm the
+   local build account, or enter - to skip it. CHECK authorizes read-only sudo
+   probes. GRANT approves one account at a time. IDLE approves a Jenkins restart
+   only after verifying no builds are running. RUN approves the hello-world test.
+   Enter skips any approval. Use only on a trusted host with a verified backup.
+5. R repeats diagnostics, F forgets the selection, Z shows events and X exits.
 
 ## Verification
 
 On Windows reopen SSH after PATH changes. DOCKER_CLI_OK confirms only the client.
 Run T under the build identity using the default Linux socket or Windows named pipe. Expect DOCKER_OK and compatible versions.
-This checks the server version API only. Image access and container execution
-require separate validation. See the [lab and recovery plan](references/plan.md).
+T checks the version API. A checks fresh account credentials and offers a
+container test. A running agent may have different groups, PATH or endpoints.
+Verify with the actual job before declaring the pipeline repaired. See the [lab and recovery plan](references/plan.md).
 
 ## Rollback
 
-Review package history and prior service state. Restore the verified snapshot if
+Docker group access is root-equivalent. Remove only newly granted memberships
+with an authorized administrator and refresh affected sessions and services.
+Revocation cannot undo actions already taken. Review package history and prior service state. Restore the verified snapshot if
 needed. Never remove shared volumes or purge existing software during recovery.
 
 ## Safety notes

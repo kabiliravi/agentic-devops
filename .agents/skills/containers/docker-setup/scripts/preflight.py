@@ -7,10 +7,10 @@ import subprocess
 from pathlib import Path
 
 
-def run(*args, write=False):
+def run(*args, write=False, timeout=20):
     print("$", *args)
     try:
-        result = subprocess.run(args, timeout=600 if write else 20,
+        result = subprocess.run(args, timeout=600 if write else timeout,
                                 env=dict(os.environ, LC_ALL="C"),
                                 stdout=None if write else subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -39,12 +39,20 @@ def service():
     return "unknown"
 
 
+def daemon_path():
+    return shutil.which("dockerd") or next((path for path in
+        ("/usr/sbin/dockerd", "/usr/bin/dockerd", "/usr/local/bin/dockerd")
+        if Path(path).is_file()), None)
+
+
 def discover():
     print("Target", platform.node(), platform.system(), platform.machine(), distro())
     print("Privileges", "root" if getattr(os, "geteuid", lambda: -1)() == 0 else "non-root or unknown")
     print("Docker service", service())
-    for tool in ("apt-get", "sudo", "dockerd", "podman"):
+    for tool in ("apt-get", "sudo"):
         print(tool, shutil.which(tool) or "absent from PATH")
+    if platform.system() == "Linux":
+        print("Docker daemon", daemon_path() or "binary not located")
     cli = shutil.which("docker")
     if cli:
         print("Docker CLI", cli)
@@ -84,7 +92,7 @@ def verify(cli, client_only=False):
         print("Local Engine", out.strip(), "DOCKER_OK")
         return True
     if "permission denied" in out.lower():
-        print("Socket access denied. Review account permissions or rootless Docker.")
+        print("Socket access denied. Choose A to check login and build accounts or review rootless Docker.")
     elif "too old" in out.lower() or "too new" in out.lower():
         print("Client and server API versions incompatible.")
     else:

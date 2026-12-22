@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from preflight import discover, distro, run, service, verify
+from preflight import daemon_path, discover, distro, run, service, verify
 from runtime import UI, Jump
 
 
@@ -35,7 +35,7 @@ def plan(action, cli):
             return ["systemctl", "start", "docker.service"]
         print("Start requires an installed CLI and inactive Docker service. Inspect failed units first.")
         return
-    if cli or state != "missing" or shutil.which("dockerd") or Path("/var/run/docker.sock").exists():
+    if cli or state != "missing" or daemon_path() or Path("/var/run/docker.sock").exists():
         print("Existing or uncertain installation. Repair PATH or inspect service before installing.")
         return
     packages = ["docker.io"]
@@ -76,13 +76,23 @@ def change(ui, action, cli):
     ui.event("pending")
     code, _ = run(*cmd, write=True)
     found = discover()
-    ok = verify(found, client_only=True) if cmd[0] == "winget" else verify(found)
+    if cmd[0] == "winget":
+        ok = verify(found, client_only=True)
+    else:
+        ok = verify(found)
+        if not code and not ok and service() == "active" and verify(found, client_only=True):
+            print("Docker CLI installed and service active. Login access remains unverified.")
+            ok = True
     if code or not ok:
         ui.event("unverified")
         print("Change unverified. Inspect package and service status before another attempt.")
         return
     ui.remember("pending", "")
-    ui.event("verified")
+    ui.event("change_verified")
+    if cmd[0] != "winget":
+        from access import guide
+        if ui.ask("A checks login and Jenkins access now, Enter returns").upper() == "A":
+            guide(ui)
 
 
 def main():
@@ -90,22 +100,36 @@ def main():
     while True:
         try:
             if ui.data.get("pending"):
-                print("Previous change unresolved. Review local status and package history first.")
+                print("Previous change unresolved. Review status before continuing.")
+                print({"group": "Check account membership.", "restart": "Check Jenkins PID and groups.",
+                       "smoke": "Check for an interrupted hello-world run."}.get(
+                           ui.data.get("pending"), "Check package and service status."))
                 verify(discover())
+                if platform.system() == "Linux":
+                    from access import report
+                    report()
+                    if ui.data["pending"] in ("I", "S"):
+                        code, issues = run("dpkg", "--audit")
+                        print("Package audit:", "needs review" if code or issues.strip() else "clean")
                 if ui.ask("Type REVIEWED after reconciliation or Enter to exit") != "REVIEWED":
                     return
                 ui.remember("pending", "")
             actions = [("D", "🔍", "Discover Docker and prerequisites"),
                        ("T", "🧪", "Test CLI and local Engine"),
-                       ("I", "📦", "Review or install Docker (Windows CLI only)"),
+                       ("I", "📦", "Review or install Docker on Linux or CLI on Windows"),
                        ("S", "▶", "Review or start inactive Linux Engine"),
                        ("P", "📋", "Read recovery plan")]
+            if platform.system() == "Linux":
+                actions.insert(2, ("A", ">", "Troubleshoot login and Jenkins access, repair and run hello-world"))
             if ui.data.get("action") in ("D", "T"):
                 actions.append(("R", "🔄", "Repeat " + ui.data["action"]))
             actions.append(("F", "🧹", "Forget diagnostic"))
             action = ui.menu("Docker setup on " + platform.node(), actions, root=True)
             if action == "F":
                 ui.remember("action", "")
+            elif action == "A":
+                from access import guide
+                guide(ui)
             elif action == "P":
                 print((Path(__file__).resolve().parents[1] / "references/plan.md").read_text("utf8"))
             elif action in ("I", "S"):
@@ -116,9 +140,14 @@ def main():
                 ui.remember("action", action)
                 cli = discover()
                 if action == "T":
-                    ui.event("verified" if verify(cli) else "unverified")
+                    ok = verify(cli)
+                    ui.event("verified" if ok else "unverified")
+                    if not ok and platform.system() == "Linux" and service() == "active" and cli:
+                        print("Choose A to troubleshoot both accounts without reinstalling.")
                 else:
                     ui.event("cli_missing" if not cli else "outside_path" if cli == "outside" else "cli_found")
+        except (OSError, KeyError) as error:
+            print("Host check failed.", type(error).__name__, "Review privileges and retry.")
         except Jump:
             continue
 

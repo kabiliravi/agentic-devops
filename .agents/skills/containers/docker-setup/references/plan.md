@@ -14,7 +14,18 @@ Illustrative Linux procedure. Live changes have not been tested.
    If inactive use S. Starting Docker can restart workloads and alter networking.
 4. Run T. A permission failure requires an access review. Docker group access is
    root-equivalent. Do not make the socket world writable. Check rootless options.
-5. After interruption check systemctl status docker, dpkg --audit and local APT
+5. On Debian or Ubuntu with systemd and /usr/bin/docker, choose A. Use the
+   account on this host that runs the build. A separate build node needs its
+   own session. A uses sudo, or runuser as root, and the local default socket.
+   Only approve GRANT for trusted accounts. To revoke a new grant, an admin
+   can use gpasswd -d ACCOUNT docker and refresh sessions. Never grant this
+   access to untrusted jobs. Confirm Jenkins is idle before IDLE. A restart
+   interrupts work and cannot restore a lost build. A fresh account check
+   does not change the original SSH session. Reconnect before repeating T.
+6. RUN tests the selected working account with the official hello-world image.
+   It can use registry quota and leave a cached image. Review interrupted
+   containers before cleanup. Do not delete shared images or volumes.
+7. After interruption check systemctl status docker, dpkg --audit and local APT
    history privately. Wait for running installers. Resolve partial changes before
    acknowledging REVIEWED. Never retry automatically. Restore the VM snapshot
    after the lab. On shared machines review workloads before stopping a service

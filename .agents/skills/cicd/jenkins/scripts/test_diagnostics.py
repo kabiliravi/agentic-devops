@@ -28,6 +28,26 @@ class Diagnostics(unittest.TestCase):
         self.addCleanup(ui.reset)
         ui.reset()
 
+    def test_home_reuses_hostname_without_port(self):
+        last = dict(url='http://jenkins.example:8080/path',action='B',stage='draft')
+        with patch.object(workflow,'session',Mock(last=last)), \
+                patch.object(workflow,'menu',side_effect=['D','J','Y','0']), \
+                patch.object(workflow,'open_setup') as launch:
+            workflow.home()
+        self.assertEqual([call.args for call in launch.call_args_list],
+                         [(name,'jenkins.example') for name in ('docker-setup','java','python')])
+
+    def test_return_to_plain_menu_after_child_failure(self):
+        import runtime
+        with patch.object(runtime.ui,'open_setup',side_effect=OSError), \
+                patch.object(ui,'detect',return_value=False), \
+                patch.object(ui,'LIVE',True), patch.object(ui,'COLOR',True), patch.object(ui,'ICONS',True):
+            with self.assertRaises(OSError):
+                runtime.open_setup('docker-setup')
+            with patch('builtins.input',return_value='X'), self.assertRaises(menus.ExitCLI):
+                menus.menu('JENKINS',{'D':'Docker setup'},level='home')
+            self.assertNotIn('\033',self.output.getvalue())
+
     def test_docker_missing_handoff(self):
         report = check.Report()
         check.console(report, "script.sh.copy: 1: docker: not found")

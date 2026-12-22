@@ -13,4 +13,8 @@ Jump, UI = ui.Jump, ui.UI
 
 
 def open_setup(name, host=None):
-    ui.open_setup(root, Path(__file__).resolve().parent, name, host)
+    import terminal
+    try:
+        ui.open_setup(root, Path(__file__).resolve().parent, name, host)
+    finally:
+        terminal.refresh()

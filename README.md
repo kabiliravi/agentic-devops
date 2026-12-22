@@ -76,7 +76,13 @@ suggests its URL hostname. Use the actual Jenkins VM when the build runs there.
 Override reverse proxies, tunnels and separate agent addresses. A containerized
 executor needs the CLI inside its image and access to an approved Engine.
 
-Use a trusted SSH client with a verified host key and an authorized login.
+Use OpenSSH with an authorized login. Jenkins home suggests the last controller
+hostname, excluding the HTTP port and path. Confirm the actual build machine.
+At first contact, compare the fingerprint with a trusted VM console before
+accepting the OpenSSH prompt. For Linux ED25519 run
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` at that console.
+Changed keys are refused. Stop and investigate a mismatch. Later probes,
+transfers and redirected runs require a known key.
 The VM requires Linux sshd or [Windows OpenSSH Server](https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse).
 If the service is missing, enable it from the VM console first. Supply the SSH port
 (default 22) and account separately. Check the reported OS and type the detected

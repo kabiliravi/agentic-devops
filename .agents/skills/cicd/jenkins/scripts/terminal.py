@@ -9,21 +9,27 @@ import warnings
 
 
 def detect():
-    if not (sys.stdin.isatty() and sys.stdout.isatty()) or (os.name != "nt" and os.getenv("TERM") == "dumb"):
+    if os.getenv("JENKINS_PLAIN") or not (sys.stdin.isatty() and sys.stdout.isatty()) or (os.name != "nt" and os.getenv("TERM") == "dumb"):
         return False
     if os.name == "nt":
         import ctypes
         kernel = ctypes.windll.kernel32
-        handle = kernel.GetStdHandle(-11)
+        import msvcrt
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
         mode = ctypes.c_ulong()
         return bool(kernel.GetConsoleMode(handle, ctypes.byref(mode)) and
                     kernel.SetConsoleMode(handle, mode.value | 4))
     return True
 
 
-LIVE = detect()
-COLOR = LIVE and not (os.getenv("JENKINS_PLAIN") or "NO_COLOR" in os.environ)
-ICONS = LIVE and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
+def refresh():
+    global LIVE, COLOR, ICONS
+    LIVE = detect()
+    COLOR = LIVE and "NO_COLOR" not in os.environ
+    ICONS = LIVE and (sys.stdout.encoding or "").lower() == "utf-8"
+
+
+refresh()
 SHORTCUTS = {"\x0b": "back", "\x15": "home", "\x0f": "jobs", "\x12": "api", "\x07": "logs"}
 HELP = "Ctrl+K Back | Ctrl+U Home | Ctrl+O Jenkins | Ctrl+R API | Ctrl+G Logs"
 pending = []

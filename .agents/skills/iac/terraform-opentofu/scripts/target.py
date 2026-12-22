@@ -27,10 +27,39 @@ def connection(host, port, user):
     return ['ssh', *OPTIONS, '-p', port, '-l', user, host]
 
 
+def console_modes():
+    """OpenSSH for Windows can change the shared console even on login failure."""
+    if os.name != 'nt':
+        return []
+    import ctypes
+    import msvcrt
+    kernel = ctypes.windll.kernel32
+    modes = []
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+            mode = ctypes.c_ulong()
+            if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+                modes.append((kernel.SetConsoleMode, handle, mode.value))
+        except (AttributeError, ValueError, OSError):
+            continue
+    return modes
+
+
+def run_ssh(*args, **kwargs):
+    modes = console_modes()
+    try:
+        return subprocess.run(*args, **kwargs)
+    finally:
+        for restore, handle, mode in modes:
+            restore(handle, mode)
+
+
 def probe(ssh, command, data=None):
-    result = subprocess.run([*ssh[:-1], '-T', ssh[-1], command], input=data,
-                            stdin=subprocess.DEVNULL if data is None else None,
-                            stdout=subprocess.PIPE, timeout=90)
+    prompt = 'StrictHostKeyChecking=ask' in ssh
+    result = run_ssh([*ssh[:-1], '-T', ssh[-1], command], input=data,
+                     stdin=None if prompt or data is not None else subprocess.DEVNULL,
+                     stdout=subprocess.PIPE, timeout=90)
     if result.returncode == 255:
         raise ConnectionError('SSH failed. Check host key, account, port and SSH service.')
     if result.returncode:
@@ -39,7 +68,15 @@ def probe(ssh, command, data=None):
 
 
 def identify(ssh):
-    system = probe(ssh, 'uname -s')
+    # Only the first read-only probe may ask the operator to enroll a new key.
+    initial = ssh.copy()
+    if 'StrictHostKeyChecking=yes' in initial and sys.stdin.isatty() and sys.stderr.isatty():
+        print('First connection? Compare the SHA256 fingerprint with the VM console before accepting.')
+        print('Linux: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub')
+        print(r'Windows: ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub')
+        print('Use the matching key type. Cancel on mismatch. Approval saves the key in known_hosts.', flush=True)
+        initial[initial.index('StrictHostKeyChecking=yes')] = 'StrictHostKeyChecking=ask'
+    system = probe(initial, 'uname -s')
     if system == 'Linux':
         name = probe(ssh, 'hostname')
     elif (not system or system.startswith(('MINGW', 'MSYS', 'CYGWIN'))) and 'Windows' in probe(ssh, 'cmd.exe /d /c ver'):
@@ -53,7 +90,7 @@ def identify(ssh):
 
 
 def interactive(ssh, command):
-    status = subprocess.run([*ssh[:-1], '-tt', ssh[-1], command]).returncode
+    status = run_ssh([*ssh[:-1], '-tt', ssh[-1], command]).returncode
     if status == 42:
         print('Reconnect with an authorized administrator account.')
     if status:
@@ -170,10 +207,8 @@ def remote(folder, hint):
     if not shutil.which('ssh'):
         print('Install the OpenSSH client on this machine first.')
         return
-    print('Requires a trusted host key and Linux sshd or Windows OpenSSH Server.')
-    print('If Windows has no SSH service, configure OpenSSH Server from its administrator console.')
-    print('https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse')
-    host = input(f'SSH host [{hint}] > ').strip() or hint
+    print('Use the SSH address of the Linux or Windows machine running the build.')
+    host = input(f'SSH host [{hint}] > ' if hint else 'SSH host > ').strip() or hint
     if not host:
         return
     port = input('Port [22] > ').strip() or '22'
@@ -181,7 +216,15 @@ def remote(folder, hint):
     if not user:
         return
     ssh = connection(host, port, user)
-    system, name = identify(ssh)
+    while True:
+        try:
+            system, name = identify(ssh)
+            break
+        except ConnectionError:
+            print('SSH connection failed. Check the host key, login, port and SSH service.')
+            print('For a changed key, stop and verify with the server administrator.')
+            if not sys.stdin.isatty() or input('R to retry the same host after verification, Enter to cancel > ').strip().upper() != 'R':
+                return
     print(f'{folder.name} on {name} ({system}) via {user}@{host} port {port}')
     print('Verify against inventory. This opens an interactive session and may stage temporary skill files.')
     if input('Type the detected hostname to continue (Enter cancels) > ').strip() != name:

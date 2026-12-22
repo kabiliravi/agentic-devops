@@ -29,6 +29,39 @@ class TargetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 target.connection(host, port, user)
 
+    def test_first_contact_requires_interactive_confirmation(self):
+        ssh = target.connection('lab', '2222', 'operator')
+        for tty in (True, False):
+            with patch('sys.stdin.isatty', return_value=tty), patch('sys.stderr.isatty', return_value=True), \
+                    patch('target.probe', side_effect=['Linux','vm']) as probe:
+                target.identify(ssh)
+            initial, next_call = probe.call_args_list
+            mode = 'ask' if tty else 'yes'
+            self.assertIn('StrictHostKeyChecking='+mode, initial.args[0])
+            self.assertIn('StrictHostKeyChecking=yes', next_call.args[0])
+            self.assertIn('StrictHostKeyChecking=yes', ssh)
+            self.assertNotIn('StrictHostKeyChecking=ask', ssh)
+
+    def test_key_rejection_stops_before_setup(self):
+        with patch('shutil.which', return_value='ssh'), patch('sys.stdin.isatty',return_value=True), \
+                patch('sys.stderr.isatty',return_value=True), \
+                patch('builtins.input',side_effect=['','','operator','']), \
+                patch('target.run_ssh',return_value=subprocess.CompletedProcess([],255)) as ssh, \
+                patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
+            target.remote(DOCKER,'lab')
+            ssh.assert_called_once()
+            self.assertIn('StrictHostKeyChecking=ask',ssh.call_args.args[0])
+            transfer.assert_not_called()
+            bootstrap.assert_not_called()
+
+    def test_ssh_restores_console_on_error(self):
+        restore = unittest.mock.Mock()
+        with patch('target.console_modes',return_value=[(restore,17,7)]), \
+                patch('subprocess.run',side_effect=subprocess.TimeoutExpired('ssh',1)), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            target.run_ssh(['ssh'])
+        restore.assert_called_once_with(17,7)
+
     def test_windows_and_linux(self):
         with patch('target.probe', side_effect=['', 'Microsoft Windows [Version]', 'LAB']):
             self.assertEqual(target.identify([]), ('Windows', 'LAB'))

@@ -453,7 +453,8 @@ def home():
         if key == "0":
             return
         if key in ("D", "J", "Y"):
-            open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key])
+            host = urlsplit(last["url"]).hostname if last else None
+            open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], host)
             continue
         if key == "F":
             if input("Type FORGET to clear local history: ") == "FORGET":

@@ -25,6 +25,7 @@ On Linux, macOS or BSD run `sh start.sh` from this folder using the [shell launc
 
 ## Catalog and Jenkins
 
+Use Z for read-only setup events and X to return to the catalog.
 The catalog uses scripts/cli.py when Python is already available on the caller.
 Choose S for SSH or L for this computer. A connected Jenkins controller suggests
 the URL hostname. Verify the actual target, port and account. The remote native

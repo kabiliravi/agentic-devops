@@ -6,10 +6,12 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 # Docker setup
 
 ## When to use
+
 Choose the machine executing Docker commands locally or via SSH. A check on a workstation
 cannot diagnose a separate build node. This skill does not edit CI jobs or pull images.
 
 ## Prerequisites
+
 Python 3.10+, trusted PATH, writable home and temporary storage. SSH requires a
 verified host key, Linux sshd or Windows OpenSSH Server. The companion Python
 skill can bootstrap a missing remote runtime. Linux Engine installation needs
@@ -18,11 +20,13 @@ Windows needs an administrator and WinGet for machine-wide Docker.DockerCLI.
 Supply an approved Engine separately. CLI installation alone cannot run builds.
 
 ## Inputs to gather
+
 Verify hostname, intended account, deployment type and required Engine version.
 Use the same PATH and identity as the failing process. Check for an existing remote
 or rootless context before choosing a system daemon.
 
 ## Steps
+
 1. From this folder run sh start.sh on Linux, .\start.bat or .\start.ps1 on Windows,
    or python -B scripts/cli.py. Choose S for SSH, L for this machine or X to return.
    Verify the host, port and account. Type the detected hostname to approve
@@ -33,16 +37,19 @@ or rootless context before choosing a system daemon.
 4. R repeats diagnostics, F forgets the selection, Z shows events and X exits.
 
 ## Verification
+
 On Windows reopen SSH after PATH changes. DOCKER_CLI_OK confirms only the client.
 Run T under the build identity using the default Linux socket or Windows named pipe. Expect DOCKER_OK and compatible versions.
 This checks the server version API only. Image access and container execution
 require separate validation. See the [lab and recovery plan](references/plan.md).
 
 ## Rollback
+
 Review package history and prior service state. Restore the verified snapshot if
 needed. Never remove shared volumes or purge existing software during recovery.
 
 ## Safety notes
+
 Verify the host before acting. Start read-only and simulate package changes.
 Require explicit confirmation for destructive or production changes and verify
 backups first. Keep credentials and private configuration out of logs. Use least

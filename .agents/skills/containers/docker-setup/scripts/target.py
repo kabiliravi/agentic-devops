@@ -90,6 +90,10 @@ def bundle(folder):
         plan = folder/'references/plan.md'
         if plan.is_file():
             sources.append(plan)
+        if (folder/'scripts/phase.py').is_file():
+            sources.append(folder/'SKILL.md')
+            if folder.name == 'apache-php-cgi-setup':
+                sources.extend([folder/'scripts/install-php-cgi.sh', folder/'templates/php-cgi.conf'])
         for path in sources:
             if path.resolve() != path or not path.is_file():
                 raise ValueError('Refusing linked skill files.')
@@ -145,6 +149,23 @@ with tempfile.TemporaryDirectory(prefix='skill-run-') as tmp:
         raise
 
 
+def setup_root(folder, name):
+    root = next((p for p in folder.parents if p.name == 'skills'), None)
+    if not root:
+        return None
+    category = 'containers' if name == 'docker-setup' else 'frameworks'
+    if (root/category/name/'scripts/cli.py').is_file() or (root/name/'scripts/cli.py').is_file():
+        return root
+    if root.parent.name != '.agents':
+        return None
+    sibling = root.parents[2]/'agentic-devops/.agents/skills'
+    if sibling.resolve() == sibling and (sibling/category/name/'scripts/cli.py').is_file():
+        print('Companion setup from', sibling)
+        if input('Type TRUST to use this checkout for setup > ') == 'TRUST':
+            return sibling
+    return None
+
+
 def remote(folder, hint):
     if not shutil.which('ssh'):
         print('Install the OpenSSH client on this machine first.')
@@ -171,7 +192,8 @@ def remote(folder, hint):
         return
     exe = interpreter(ssh, system)
     if not exe:
-        python = next((p/'frameworks/python' for p in folder.parents if p.name == 'skills'), None)
+        root = setup_root(folder, 'python')
+        python = root/'frameworks/python' if root else None
         if python and not python.exists():
             python = python.parents[1]/'python'
         if not python or not (python/'scripts/unix.sh').is_file():

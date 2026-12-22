@@ -21,6 +21,16 @@ Start a project's existing local stack, diagnose container networking or file-sh
 - Whether Kubernetes is needed; choose the project's existing kind or minikube path rather than running both.
 - Approved secret injection method, development data requirements, and whether any services contact production.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Inventory project manifests** and B for **Check Compose and cluster tools**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 Commands in this skill are illustrative and unverified against your environment. Review targets and installed-version support before use.

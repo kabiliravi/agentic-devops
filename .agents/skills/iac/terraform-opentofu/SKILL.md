@@ -23,6 +23,16 @@ Use for infrastructure modules, provider upgrades, remote-state setup, drift ana
 - Module/provider versions, secret-input mechanism, expected changes, budget, maintenance window, and state ownership.
 - Locking support, state versioning, encryption/access controls, resource dependencies, and data recovery objectives.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Review module and state markers** and B for **Check formatting without changing files**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 1. **Identify the cloud account and state target first; start read-only.** Inspect backend and provider configuration, then verify the effective provider principal with the appropriate cloud CLI identity command. Check workspace mappings and deployment-specific provider aliases; local CLI identity alone does not prove provider identity. Do not initialize against an ambiguous backend.

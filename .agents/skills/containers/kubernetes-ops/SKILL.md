@@ -23,6 +23,16 @@ Use for workload deployment, rollout debugging, service/network diagnosis, and H
 - Image digest, manifest/chart version, secret references, service/ingress paths, probes, resource requests/limits, and rollout strategy.
 - Storage claims, migration jobs/hooks, disruption budgets, expected replicas, and rollback compatibility.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Verify context, namespace and permissions** and B for **Summarize deployment readiness**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 1. **Identify the cluster and namespace target first; start read-only.** Set `CTX` and `NS` to reviewed values:

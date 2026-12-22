@@ -23,6 +23,16 @@ Use for AWS provisioning, IAM policy changes, network design, and troubleshootin
 - Required services, availability zones, CIDRs, allowed traffic, encryption keys, data retention, and estimated monthly cost.
 - Existing resources, service quotas, dependencies, and backup/recovery objectives.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Verify AWS account and region** and B for **Check CloudFormation stack status**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 1. **Identify the cloud account target first; start read-only.** Set reviewed values and confirm the account ID against the request:

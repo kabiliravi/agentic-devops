@@ -21,6 +21,16 @@ Investigate unhealthy services, network failures, disk pressure, or patching nee
 - Systemd unit name, network manager, filesystem/LVM/RAID layout, package repositories, and reboot constraints.
 - Known-good configuration, backup recovery point, redundancy/failover status, and rollback owner.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Check Linux disk and memory headroom** and B for **Check a systemd service**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 Commands in this skill are illustrative and unverified against your environment. Review targets and installed-version support before use.

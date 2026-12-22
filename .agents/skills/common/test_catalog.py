@@ -15,8 +15,9 @@ class Catalog(unittest.TestCase):
         leaves = catalog.catalog()
         self.assertEqual(set(leaves), {p.parent for p in catalog.ROOT.rglob("SKILL.md")})
         for folder in leaves:
-            if (folder/"start.sh").exists():
-                self.assertTrue(catalog.command(folder))
+            for ext in ('sh','bat','ps1'):
+                self.assertTrue((folder/('start.'+ext)).is_file())
+            self.assertTrue(catalog.command(folder))
             if (folder/"scripts/runtime.py").exists():
                 self.assertEqual((folder/"scripts/ui.py").read_text("utf8"),
                                  Path(ui.__file__).read_text("utf8"))
@@ -52,9 +53,13 @@ class Catalog(unittest.TestCase):
     def test_guide_returns_without_launch(self):
         with patch.object(ui, 'VT', True), patch.object(ui, 'screen', contextlib.nullcontext), \
                 patch.object(ui, 'reader') as reader, patch('subprocess.run') as launch:
-            catalog.open_skill(catalog.ROOT/'containers/docker-build')
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)/'example'
+                folder.mkdir()
+                (folder/'SKILL.md').write_text('Example guide')
+                catalog.open_skill(folder)
             launch.assert_not_called()
-            self.assertEqual(reader.call_args.args[0], 'docker-build / SKILL.md')
+            self.assertEqual(reader.call_args.args[0], 'example / SKILL.md')
 
     def test_scrolling(self):
         lines = [str(i).ljust(120, '-') for i in range(50)]

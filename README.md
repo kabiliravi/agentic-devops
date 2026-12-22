@@ -12,9 +12,56 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 
 From this trusted checkout, open Git Bash and run `sh .agents/skills/start.sh`.
 Windows users can run `.agents\skills\start.bat`. Use Python 3.11+ for Jenkins.
-Choose by letter or arrows and Enter. Page Up/Down changes pages. CLI opens a child
-process. Guide opens a read-only skill document. Exit the child or press Q in a
-guide to return to the selected row. X exits the catalog.
+All 21 skills have interactive entries. Choose by letter or arrows and Enter.
+Page Up/Down changes pages. X returns from a child or exits the catalog.
+The catalog rediscovers skills each time a child exits. New skills without
+a launcher open in a read-only guide until a CLI is provided.
+
+### Diagnostics and reports
+
+The following skills share the same controls. Select L for local work or S for
+Linux or Windows SSH. The target selector offers setup shortcuts for relevant
+Docker, Java and Python prerequisites. On that host choose A or B for a task,
+D for discovery, C for installed versions, P for the guide and Z for events.
+R asks for fresh inputs before repeating a check. F forgets the action and
+summary. G and SAVE export the last summary to a new JSON file in the selected
+directory. The report excludes raw command output and account identifiers.
+
+| Skill | A | B |
+| --- | --- | --- |
+| github-actions-pipelines | Review workflow permissions and triggers | Preview a local repository scaffold |
+| github-wiki-sync | Check wiki source and page inventory | Check generated indexes without writing |
+| gitlab-ci-pipelines | Review pipeline triggers and templates | Check deployment safeguards |
+| aws-infra | Verify AWS account and region | Check CloudFormation stack status |
+| azure-infra | Verify Azure subscription and tenant | Check resource group state |
+| gcp-infra | Verify Google Cloud project | Count enabled project services |
+| docker-build | Review Dockerfile and ignore rules | Inspect local image runtime settings |
+| kubernetes-ops | Verify context, namespace and permissions | Summarize deployment readiness |
+| ansible-config | Count static INI inventory groups and hosts | Review playbook task and rollout markers |
+| terraform-opentofu | Review module and state markers | Check formatting without changing files |
+| local-dev-env | Inventory project manifests | Check Compose and cluster tools |
+| monitoring-logging | Evaluate request error budget | Check Prometheus rule files with promtool |
+| linux-server-admin | Check Linux disk and memory headroom | Check a systemd service |
+| onprem-provisioning | Estimate VM capacity with a reserved margin | Review host CPU and storage capacity |
+| infra-security-scanning | Summarize an existing Trivy JSON report | Summarize Checkov JSON gate counts |
+| secrets-management | Check Vault KV v2 rotation metadata | Review SOPS encryption markers |
+
+Run checks with trusted executables and configuration in the intended
+account. Use absolute paths on the selected machine. The SSH session runs on
+that host with its own tools, files and authorized login. The CLI does not
+forward workstation credentials. Review permissions and expected targets
+before connecting. CLI checks require the relevant provider or project tools.
+
+Static reviews flag text patterns for human review. They cannot establish
+deployment safety or replace provider validation. The GitHub scaffold action
+offers CREATE after a local preview. No remote repository, infrastructure
+change, publication or deployment is submitted by these diagnostic actions.
+See each skill guide for broader operations and recovery procedures.
+
+Jenkins, Docker setup, Java, Python and VirtualBox retain their specialized
+menus. VirtualBox accepts 0 or X and retains its H job history. Use Z at the
+role menu for read-only session events. Python's native bootstrap launchers
+also work on machines that do not yet have Python.
 
 ### Jenkins host and remote setup
 

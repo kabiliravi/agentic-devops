@@ -424,6 +424,8 @@ def main():
     prompt.enable_editing()
     setup_tools.refresh()
     print("VirtualBox Operations |", platform.system(), platform.machine(), "| Python", platform.python_version())
+    from runtime import UI, Jump
+    events = UI('virtualbox-operations')
     last_role = args.role
     if args.health or args.all:
         last_role = "client"
@@ -443,10 +445,20 @@ def main():
         print("H Job history, search and resume", icon="\U0001f4da")
         print("T Check software and install missing tools on this machine")
         print("G Git clone, status, update or publish")
-        print("0 Exit")
+        print("Z Read-only session logs")
+        print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
         key = input("Choose your role or setup: ").strip().lower()
-        if key == "0":
+        if key in ("0", "x"):
             return
+        if key in ("z", "\x07"):
+            try:
+                events.viewer()
+            except Jump:
+                pass
+            continue
+        if key in ("1","2","3","4","5","r","h","t","g"):
+            events.event({"1":"host","2":"guest","3":"client","4":"remote_host","5":"remote_guest",
+                          "r":"resume","h":"history","t":"setup","g":"git"}[key])
         if key == "h":
             try:
                 row = job_history.panel(job_history.History(), LABELS)

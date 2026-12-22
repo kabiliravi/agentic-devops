@@ -22,6 +22,16 @@ Prepare physical servers, create approved VMs, or automate OS installation and p
 - Disk serials, RAID/HBA mode, datastore/pool, redundancy, backup/restore objectives, and remote-console recovery path.
 - VM ID/name, template version, access roles, configuration source, and acceptance checks.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Estimate VM capacity with a reserved margin** and B for **Review host CPU and storage capacity**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 Commands in this skill are illustrative and unverified against your environment. Review targets and installed-version support before use.

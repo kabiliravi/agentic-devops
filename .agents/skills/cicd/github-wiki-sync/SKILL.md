@@ -29,6 +29,16 @@ Do not use this for GitHub Pages sites or for docs that should stay only in the 
 - What the wiki documents, and how code paths map to pages. For an algorithms repository: `algorithms/{category}/{topic}/**` maps to `algorithms/{category}/{Topic}.md`. See [assets/wiki-sync.example.json](assets/wiki-sync.example.json).
 - For updates: the code range to document (default: since `reviewed_through` in `.wiki-sync.json`).
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Check wiki source and page inventory** and B for **Check generated indexes without writing**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 Scripts are in [scripts/](scripts/). After setup, the same scripts are vendored into the target repository at `.github/wiki-sync/`.

@@ -53,7 +53,11 @@ def choose(items, cursor):
     rows = []
     for i, folder in enumerate(visible):
         kind = 'CLI  ' if command(folder) else 'Guide'
-        label = f'{kind}  {folder.name:<27} {folder.relative_to(ROOT).parent}'
+        group = folder.relative_to(ROOT).parts
+        phase = group[0] if len(group) > 1 else ''
+        if phase == '06-deployment-and-infrastructure':
+            phase = '06-deployment'
+        label = f'{kind}  {folder.name:<32} {phase}'
         mark = '>' if start+i == cursor else ' '
         rows.append(mark + ui.paint(f'[{KEYS[i]}]', '30;106') + ' ' +
                     ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))

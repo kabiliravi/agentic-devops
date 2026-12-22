@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tempfile
 import textwrap
@@ -10,6 +11,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+BASH = shutil.which("bash") or "bash"
 import wiki_index
 import wiki_sync
 import wikilib
@@ -65,7 +67,7 @@ class WikiTests(unittest.TestCase):
 
     def publish(self, *flags, expected=0):
         result = subprocess.run(
-            ["bash", str(SCRIPTS / "publish_wiki.sh"), "--owner", "test", "--repo", "demo",
+            [BASH, str(SCRIPTS / "publish_wiki.sh"), "--owner", "test", "--repo", "demo",
              "--wiki-url", str(self.remote), *flags], cwd=self.root, capture_output=True,
             text=True, env=dict(os.environ, GIT_ALLOW_PROTOCOL="file"))
         self.assertEqual(result.returncode, expected, result.stderr)
@@ -85,7 +87,12 @@ class WikiTests(unittest.TestCase):
     def test_symlinked_source_parent(self):
         docs = self.root / "docs"
         docs.rename(self.root / "original")
-        docs.symlink_to(self.root / "original", target_is_directory=True)
+        if os.name == "nt":
+            # Directory junctions work on Windows without the symlink privilege.
+            subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(docs),
+                            str(self.root / "original")], check=True, capture_output=True)
+        else:
+            docs.symlink_to(self.root / "original", target_is_directory=True)
         with self.assertRaisesRegex(wikilib.WikiError, "symlinks"):
             self.renderer()
 
@@ -127,7 +134,7 @@ class WikiTests(unittest.TestCase):
         # Exercise only the guard, without invoking gh or publishing.
         guard = publish.split("run: |", 1)[1].split("gh auth setup-git", 1)[0]
         for token, expected in [("", 1), ("github_pat_example", 1), ("ghp_example", 0)]:
-            result = subprocess.run(["bash", "-ec", textwrap.dedent(guard)],
+            result = subprocess.run([BASH, "-ec", textwrap.dedent(guard)],
                                     env={"GH_TOKEN": token}, capture_output=True, text=True)
             self.assertEqual(result.returncode, expected)
             if expected:

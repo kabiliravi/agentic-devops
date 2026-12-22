@@ -2,6 +2,8 @@
 """Shared helpers for the github-wiki-sync scripts (standard library only)."""
 
 import fnmatch
+import os
+import stat
 import json
 import posixpath
 import re
@@ -64,6 +66,13 @@ def page_title(path):
     return Path(path).stem.replace("-", " ")
 
 
+def linked(path):
+    if path.is_symlink():
+        return True
+    return os.name == "nt" and path.exists() and bool(
+        path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def collect(repo_dir, config):
     """Map the source folder into wiki pages and assets.
 
@@ -75,13 +84,13 @@ def collect(repo_dir, config):
     current = Path(repo_dir)
     for part in Path(config["source"]).parts:
         current = current / part
-        if current.is_symlink():
+        if linked(current):
             raise WikiError(f"{current}: symlinks cannot be published")
     if not source.is_dir():
         raise WikiError(f"wiki source folder '{config['source']}' does not exist")
     pages, assets, names, errors = {}, {}, {}, []
     for path in sorted(source.rglob("*")):
-        if path.is_symlink():
+        if linked(path):
             raise WikiError(f"{path.relative_to(source).as_posix()}: symlinks cannot be published")
         if not path.is_file():
             continue

@@ -21,6 +21,16 @@ Build or repair `.gitlab-ci.yml`, runner execution, artifact flow, or deployment
 - Existing job images, lockfiles, included templates, cache policy, artifact retention, and target architecture.
 - Cloud OIDC issuer/audience requirements, minimum deployment role, health checks, and rollback artifact.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Review pipeline triggers and templates** and B for **Check deployment safeguards**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 Commands in this skill are illustrative and unverified against your environment. Review targets and installed-version support before use.

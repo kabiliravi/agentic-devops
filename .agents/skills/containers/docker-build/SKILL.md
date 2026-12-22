@@ -23,6 +23,16 @@ Use for Dockerfile creation, image-size reduction, build troubleshooting, runtim
 - Runtime command, ports, writable paths, UID/GID, health endpoint, dependencies, and resource needs.
 - Base-image digests, secret sources, scan policy, rollback digest, and persistent-volume requirements.
 
+## Interactive CLI
+
+Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
+Choose L for this host, S for verified SSH or X to return. Use A for
+**Review Dockerfile and ignore rules** and B for **Inspect local image runtime settings**.
+D checks prerequisites. C checks tool versions. G saves a reviewed summary
+to a new file only after SAVE. P opens this guide. Z shows read-only events.
+Confirm the exact target and use an authorized session. Review results
+against the verification steps below before any changes.
+
 ## Steps
 
 1. **Identify the host/daemon and deployment target first; begin read-only.**

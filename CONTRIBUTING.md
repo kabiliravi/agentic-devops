@@ -3,8 +3,8 @@
 ## Add a skill
 
 1. Open a new skill request to discuss scope and overlap.
-2. Choose a category for the README table only. Keep the skill tree flat.
-3. Copy `templates/SKILL.template.md` to `.agents/skills/<name>/SKILL.md`.
+2. Choose a matching category folder and use the same category in the README table.
+3. Copy `templates/SKILL.template.md` to `.agents/skills/<category>/<name>/SKILL.md`.
 4. Replace the frontmatter and every placeholder. Use a unique lowercase,
    hyphenated name matching the leaf folder, such as `network-diagnostics`.
    Names may contain digits, must be at most 64 characters, and cannot start/end
@@ -33,7 +33,7 @@ and sanitized outcome in the PR; do not include secret output.
 
 ## Validation
 
-CI checks the flat skill layout, Markdown, and shell scripts.
+CI checks the category layout, Markdown, and shell scripts.
 Use Python 3.12, Node.js 22, and ShellCheck, matching the workflow:
 
 ```sh

@@ -15,7 +15,7 @@ Use an answer already given. For a wrong address, explain the check that failed 
 
 ## Prerequisites
 
-If a compatible local runtime is missing, the launchers offer [Python setup](../python/SKILL.md) when the sibling skill is present. Choose the machine running this CLI and exit setup with **0** to recheck. Use Python 3.11+ with the standard library and a trusted terminal. Run from this directory with [start.bat](start.bat) or [start.ps1](start.ps1) on Windows, or `sh start.sh` using [start.sh](start.sh) on Unix. Alternatively use `python -B scripts/workflow.py`. Set `JENKINS_PLAIN=1` for ASCII output.
+If a compatible local runtime is missing, the launchers offer [Python setup](../../frameworks/python/SKILL.md) when Python is in the frameworks category or installed alongside Jenkins. Choose the machine running this CLI and exit setup with **0** to recheck. Use Python 3.11+ with the standard library and a trusted terminal. Run from this directory with [start.bat](start.bat) or [start.ps1](start.ps1) on Windows, or `sh start.sh` using [start.sh](start.sh) on Unix. Alternatively use `python -B scripts/workflow.py`. Set `JENKINS_PLAIN=1` for ASCII output.
 
 Use modern Jenkins LTS with a trusted CA, direct API access and a personal API token belonging to a least-privilege account. Grant Overall/Read and Job/Read, adding Job/Create, Configure or Build only as needed. Plugin visibility varies. Pipeline creation needs Pipeline Job and Pipeline Groovy plugins. See the [Remote Access API](https://www.jenkins.io/doc/book/using/remote-access-api/) and each resource's own api/ page for version-specific fields.
 

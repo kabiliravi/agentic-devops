@@ -1,0 +1,52 @@
+---
+name: java
+description: Discover and install a local Java JDK, identify Maven or Gradle project markers and verify compilation. Use for JDK troubleshooting and project onboarding.
+---
+
+# Java development checks
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+## When to use
+
+Check a workstation before building Java code. Install a missing JDK on a development host. No project scripts are executed.
+
+## Prerequisites
+
+Use Python 3.10+ and a writable temporary directory on Windows, macOS or Linux.
+For compiler checks use a trusted JDK with java and javac on PATH.
+
+## Inputs to gather
+
+Confirm the local host, expected JDK release and project root. Use an absolute path without quotes.
+
+## Steps
+
+1. From this directory run `python -B scripts/cli.py`, `.\start.bat`, `.\start.ps1` or `sh start.sh`.
+2. Verify the host. Choose D for installed runtimes, compiler locations, package managers and build tools.
+3. Choose P to inspect one project directory. Compare its declared toolchain manually with H.
+4. Choose I to review installation of JDK 17, 21 or 25. Check availability with WinGet on Windows,
+   Homebrew on macOS, or APT or DNF on Linux. Review the command and type INSTALL only if approved.
+   Admin privileges may be required. If interrupted, check package status and running installers before retrying.
+5. Choose H to compare PATH with JAVA_HOME. Choose T to compile and run a fixed temporary program. See the [test plan](references/plan.md).
+6. R repeats a diagnostic action, F forgets it, Z shows events and X exits.
+
+## Verification
+
+Expect matching major versions and JAVA_OK. Resolve PATH warnings before relying on build tools.
+Project markers alone cannot verify a build or dependency compatibility.
+
+## Rollback
+
+Record the original JAVA_HOME, PATH and platform Java selection before installation.
+Restore those settings and verify the previous compiler first. After checking dependent applications
+and obtaining approval, remove only the newly added package with the same package manager.
+Dependencies and configuration changes may remain. F does not uninstall software.
+
+Temporary probe files are removed on exit. After a forced stop inspect the java-check- temporary
+directory and confirm ownership before cleanup. F clears saved action history.
+
+## Safety notes
+
+Start with read-only checks. Use trusted executables and never enter credentials.
+Obtain explicit confirmation before any destructive or production-affecting action.

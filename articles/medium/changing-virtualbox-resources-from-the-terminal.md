@@ -12,7 +12,7 @@ Then I was back at the main menu. I’d found the right machine. Why did I have 
 
 That extra selection worried me because two Linux accounts on this host had registered the same VM. During [an earlier performance investigation](why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md), one account had shown a powered-off machine while the guest was still answering SSH. I wanted the next screen to remember the UUID and check it against the account that owned the settings file.
 
-That’s how the `CHANGE` prompt made its way into [VirtualBox Operations](../../.agents/skills/virtualbox-operations/README.md). Here’s how I’d use it for the next CPU trial.
+That’s how the `CHANGE` prompt made its way into [VirtualBox Operations](../../.agents/skills/onprem/virtualbox-operations/README.md). Here’s how I’d use it for the next CPU trial.
 
 ## What changes when Windows owns the VM?
 
@@ -21,7 +21,7 @@ The first decision is where to run the launcher. A Debian login prompt tells me 
 On Windows, I would open PowerShell as the VM owner and run these commands from the repository root.
 
 ```powershell
-Set-Location .\.agents\skills\virtualbox-operations
+Set-Location .\.agents\skills\onprem\virtualbox-operations
 .\start.bat
 ```
 
@@ -31,7 +31,7 @@ For the same two-to-four CPU trial, I would choose **1 Physical host**, then **2
 
 Then I would choose **9 Offline CPU, RAM or adapter 1 cable change**, select the same UUID and enter `4` for the total CPU count. The preview shows the old and new values. After approval the launcher reads the setting back and leaves the machine off. Starting it with **4 Start headless** is a separate decision. If the benchmark gets worse, I can repeat the approved offline change with `2`. That restores the CPU allocation. Recovering lost guest data would still require the backup.
 
-The [host guide](../../.agents/skills/virtualbox-operations/references/hosts.md) covers macOS, RHEL, Fedora, CentOS and compatible FreeBSD installations too. On NetBSD I would use remote management unless I had verified a local port. With the Debian extensions, the portable editor is **19**. The rest of this walkthrough uses the Debian host wizard for owner checks, backups and resource trials.
+The [host guide](../../.agents/skills/onprem/virtualbox-operations/references/hosts.md) covers macOS, RHEL, Fedora, CentOS and compatible FreeBSD installations too. On NetBSD I would use remote management unless I had verified a local port. With the Debian extensions, the portable editor is **19**. The rest of this walkthrough uses the Debian host wizard for owner checks, backups and resource trials.
 
 I can find a paused trial in **H Job history** by searching for the VM name or UUID when recorded. At a prompt such as `STOP <vm-uuid>`, I can type `STOP`, press Tab and compare the completed UUID with my inventory. Enter is still the decision to proceed. A history entry alone cannot tell me whether the guest has stopped.
 
@@ -40,7 +40,7 @@ I can find a paused trial in **H Job history** by searching for the VM name or U
 I use an administrator shell on the physical Debian host. From the repository root I run the launcher.
 
 ```bash
-cd .agents/skills/virtualbox-operations
+cd .agents/skills/onprem/virtualbox-operations
 ./start.sh
 ```
 
@@ -100,7 +100,7 @@ The handoff ends there. I’d test SSH and the application before reopening the 
 
 ## How I’d stop a guest that still holds its disk
 
-A process ID in a terminal transcript goes stale. I don’t want to paste it into a shutdown command an hour later. The [guarded power menu](../../.agents/skills/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) opens through **Physical host → 18**. It finds the process again, checks the VirtualBox executable and startup UUID, and verifies that its open files match the guest’s actual virtual disks.
+A process ID in a terminal transcript goes stale. I don’t want to paste it into a shutdown command an hour later. The [guarded power menu](../../.agents/skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) opens through **Physical host → 18**. It finds the process again, checks the VirtualBox executable and startup UUID, and verifies that its open files match the guest’s actual virtual disks.
 
 When I’m already at the CPU prompt, I can press **B** to return to the resource list for that guest or **M** to choose another role. The launcher shows the current menu path. **R** at role selection takes me back to my last role in this session. Reopening a paused workflow asks for fresh details and approvals.
 
@@ -152,7 +152,7 @@ Once the checks pass, the wizard asks a question that used to live in a separate
 Create a full VM backup before this change? [yes/no, Enter cancels]
 ```
 
-**Yes** means I’m budgeting time to copy the VM directory and verify the archive. After I approve the proposed change with the displayed `APPLY <UUID>` phrase, the [guided backup](../../.agents/skills/virtualbox-operations/README.md#run-the-guided-inspection-and-backup) asks me to choose a separate eligible ext4 partition. Mounting, allowing writes and stopping the selected VM have their own confirmations.
+**Yes** means I’m budgeting time to copy the VM directory and verify the archive. After I approve the proposed change with the displayed `APPLY <UUID>` phrase, the [guided backup](../../.agents/skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup) asks me to choose a separate eligible ext4 partition. Mounting, allowing writes and stopping the selected VM have their own confirmations.
 
 For this CPU change, the guest can stay off from the start of the copy until the new settings are verified. The helper compares the archive with the offline source and rechecks SHA-256. A cancellation or failed verification stops the change. A failure after shutdown can leave the VM off, so I check its state before retrying.
 
@@ -176,7 +176,7 @@ During a backup I watch the label beside the spinner. It changes from writing th
 
 Halfway through reading the file tells me nothing yet about whether the checksum matches. I wait for **✅ SHA-256 verified**. I still need a restore rehearsal to establish that I can use the backup.
 
-Package setup shows its current stage and lets the installer handle its own questions. If I’m recording a terminal session, I use `VBOX_PLAIN=1 ./start.sh`. If I just want a stationary display, I use `VBOX_NO_SPINNER=1 ./start.sh`. The [terminal options](../../.agents/skills/virtualbox-operations/README.md#terminal-display-and-progress) also cover fonts that can’t display the icons.
+Package setup shows its current stage and lets the installer handle its own questions. If I’m recording a terminal session, I use `VBOX_PLAIN=1 ./start.sh`. If I just want a stationary display, I use `VBOX_NO_SPINNER=1 ./start.sh`. The [terminal options](../../.agents/skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) also cover fonts that can’t display the icons.
 
 ## What happens while the guest is off
 
@@ -193,7 +193,7 @@ I’d leave all three alone during the CPU trial. If I changed them together, I�
 - **5 Add data disk** prepares a new ext4 image, converts it to a dynamic VDI and expands the SATA controller if necessary. After restart the guest helper mounts the disk under `/mnt/<name>` and records its filesystem UUID in `/etc/fstab`.
 - **6 Unmount and detach** removes a managed mount and retains the disk as a `.vdi.offline` file. It still occupies host storage. **7** reattaches that disk, and **8** repairs the persistent mount on an attached disk.
 
-Storage automation needs a running Linux guest, a trusted SSH connection, existing noninteractive sudo access for Python and a readable guest hardware UUID. The helper checks that identity before touching the mount. It formats only a newly created image on the host. The [storage prerequisites](../../.agents/skills/virtualbox-operations/README.md#available-resource-operations) also cover the SATA layout and guest tools. I’d stop application writes before removal. A busy mount blocks detachment.
+Storage automation needs a running Linux guest, a trusted SSH connection, existing noninteractive sudo access for Python and a readable guest hardware UUID. The helper checks that identity before touching the mount. It formats only a newly created image on the host. The [storage prerequisites](../../.agents/skills/onprem/virtualbox-operations/README.md#available-resource-operations) also cover the SATA layout and guest tools. I’d stop application writes before removal. A busy mount blocks detachment.
 
 There’s a scheduling wrinkle with removal. If I request a fresh backup, the guest has to start again after the copy so the helper can unmount the filesystem inside Linux. Detaching the disk then takes another shutdown.
 

@@ -102,12 +102,12 @@ First, other local users could write to the virtual disk. After checking ownersh
 
 Second, I wanted the VM to come up without a desktop login. I enabled a per-VM systemd service to start it headless under the selected owner and request a graceful ACPI shutdown when the host stops. I verified the installed unit and boot link. The real test would come when I rebooted the physical server.
 
-I turned the workflow into [VirtualBox Operations](../../.agents/skills/virtualbox-operations/README.md). It compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../.agents/skills/virtualbox-operations/SKILL.md) explain where to stop for approval.
+I turned the workflow into [VirtualBox Operations](../../.agents/skills/onprem/virtualbox-operations/README.md). It compares the bridge and loopback paths, checks ownership, and guides reversible CPU and NIC trials. Its [agent instructions](../../.agents/skills/onprem/virtualbox-operations/SKILL.md) explain where to stop for approval.
 
 From the repository root, I start with the read-only checks.
 
 ```bash
-cd .agents/skills/virtualbox-operations
+cd .agents/skills/onprem/virtualbox-operations
 ./start.sh
 ```
 
@@ -169,7 +169,7 @@ I left hardware virtualization enabled in the BIOS. On this kernel, [KVM can acq
 
 One line in my maintenance checklist stopped me. Could I restore the guest if the next change went wrong?
 
-I had saved copies of the VM settings. Those files could tell me how many CPUs I’d assigned. They couldn’t bring back a database on the virtual disk. I added a [guided offline backup](../../.agents/skills/virtualbox-operations/README.md#back-up-a-vm-to-another-disk) before going any further.
+I had saved copies of the VM settings. Those files could tell me how many CPUs I’d assigned. They couldn’t bring back a database on the virtual disk. I added a [guided offline backup](../../.agents/skills/onprem/virtualbox-operations/README.md#back-up-a-vm-to-another-disk) before going any further.
 
 The host confirmed that the third partition was unmounted. Its label said `ext3`, but its filesystem type was ext4. I used the filesystem UUID to identify it. Writing to an empty mount directory could have filled the system disk.
 
@@ -185,7 +185,7 @@ That 22 GiB directory changed my plan. I didn’t know what was in it or whether
 
 ## Turning the disk inspection into one guided command
 
-I put those manual steps into the [backup guide](../../.agents/skills/virtualbox-operations/README.md#run-the-guided-inspection-and-backup). From an administrator shell on the host, I run `./start.sh` and choose **Physical host → Debian guided disk inspection and backup**.
+I put those manual steps into the [backup guide](../../.agents/skills/onprem/virtualbox-operations/README.md#run-the-guided-inspection-and-backup). From an administrator shell on the host, I run `./start.sh` and choose **Physical host → Debian guided disk inspection and backup**.
 
 The guide offers to run tests, checks the selected VM and shows the disk choices. It recognizes an existing inspection mount. For an unmounted partition it asks before creating the mount point and mounting read-only. It then lists the top-level entries, including hidden ones, and measures the directories on both disks.
 
@@ -227,7 +227,7 @@ The [follow-up on guarded shutdown](changing-virtualbox-resources-from-the-termi
 
 ## What did the restart actually prove?
 
-After the backup I had two pieces of evidence. VirtualBox listed the guest as running, and the archive’s checksum matched. A customer could still be looking at an error page. I added a [client-side health check](../../.agents/skills/virtualbox-operations/README.md#check-application-health-after-a-restart) to answer a different question. What could I reach from the machine I normally use?
+After the backup I had two pieces of evidence. VirtualBox listed the guest as running, and the archive’s checksum matched. A customer could still be looking at an error page. I added a [client-side health check](../../.agents/skills/onprem/virtualbox-operations/README.md#check-application-health-after-a-restart) to answer a different question. What could I reach from the machine I normally use?
 
 ```bash
 ./start.sh
@@ -239,7 +239,7 @@ For PostgreSQL or MySQL I select an existing client profile and the tool runs `S
 
 ## A rehearsal that leaves the running guest alone
 
-I also added a [recovery menu](../../.agents/skills/virtualbox-operations/README.md#rehearse-a-restore-without-starting-a-vm). It starts with the backup disk detached, just as I left it after the first successful run.
+I also added a [recovery menu](../../.agents/skills/onprem/virtualbox-operations/README.md#rehearse-a-restore-without-starting-a-vm). It starts with the backup disk detached, just as I left it after the first successful run.
 
 From the physical host menu I choose **Debian restore rehearsal menu**.
 
@@ -255,7 +255,7 @@ The final menu steps prepare a private checklist and disk hashes for a separate 
 
 The hardest part of the runbook was remembering which terminal I was in. From my Mac, an SSH test measured the path a user takes. Inside the guest, a loopback test removed most of that path. On the physical host, the account I chose determined which VMs I could see.
 
-I renamed the skill [VirtualBox Operations](../../.agents/skills/virtualbox-operations/README.md). I wanted one command I could remember on my Mac. From the extracted skill directory, I run it without arguments.
+I renamed the skill [VirtualBox Operations](../../.agents/skills/onprem/virtualbox-operations/README.md). I wanted one command I could remember on my Mac. From the extracted skill directory, I run it without arguments.
 
 ```sh
 ./start.sh
@@ -285,11 +285,11 @@ Choosing **Find versions online** reads the [Debian release index](https://cdima
 
 For a small test guest, the suggested settings are two vCPUs, 2,048 MiB of RAM and a 32 GiB dynamic disk. I would allow outbound NAT for the network installer, review `debian-vm.localdomain` and `vmuser`, and enter distinct temporary user and root passwords at the hidden prompts. The installer can retain credentials, so I would protect the files and rotate both passwords after setup.
 
-If I accidentally enter the same password twice for different accounts, the wizard asks me to replace just the administrator password. If I close the terminal, **H Job history** lets me search for the unfinished VM and reopen its settings. I still have to confirm the target and enter both passwords again. The [saved draft](../../.agents/skills/virtualbox-operations/README.md#job-history-and-saved-drafts) lives under my home directory and includes the ISO path and checksum. Once registration has been attempted, I would inspect the UUID before doing anything else.
+If I accidentally enter the same password twice for different accounts, the wizard asks me to replace just the administrator password. If I close the terminal, **H Job history** lets me search for the unfinished VM and reopen its settings. I still have to confirm the target and enter both passwords again. The [saved draft](../../.agents/skills/onprem/virtualbox-operations/README.md#job-history-and-saved-drafts) lives under my home directory and includes the ISO path and checksum. Once registration has been attempted, I would inspect the UUID before doing anything else.
 
 The three prompts mark different decisions. `DOWNLOAD` saves the image. `CREATE debian-vm` registers the guest and creates its disk. VirtualBox then previews the unattended setup. Only `INSTALL` starts the installer headlessly. If I stop at the preview, I have a powered-off VM to inspect. After a start, I still need to check that Debian boots from disk and that the services I care about respond.
 
-The [installation guide](../../.agents/skills/virtualbox-operations/README.md#find-and-verify-a-guest-iso) lists other distributions, including Ubuntu with LTS first, and explains when to bring licensed or prepared media. Release lookup and profile selection were checked on Windows. This example describes a planned installation.
+The [installation guide](../../.agents/skills/onprem/virtualbox-operations/README.md#find-and-verify-a-guest-iso) lists other distributions, including Ubuntu with LTS first, and explains when to bring licensed or prepared media. Release lookup and profile selection were checked on Windows. This example describes a planned installation.
 
 ### Which host can run the guest?
 

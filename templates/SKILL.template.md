@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 ## When to use
 
 Describe the supported environments and use cases, and when not to use this skill.
-Copy this file to `.agents/skills/example-skill/SKILL.md` and replace placeholders.
+Copy this file to `.agents/skills/<category>/example-skill/SKILL.md` and replace placeholders.
 
 ## Prerequisites
 

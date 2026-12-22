@@ -72,12 +72,19 @@ def validate(path):
 
 def main():
     directory = ROOT / ".agents" / "skills"
-    paths = sorted(directory.glob("*/SKILL.md"))
+    paths = sorted(directory.glob("*/*/SKILL.md"))
+    for path in paths:
+        if (
+            not NAME.fullmatch(path.parent.parent.name)
+            or (path.parent.parent / "SKILL.md").exists()
+        ):
+            print(f"Invalid category: {path.parent.parent.name}", file=sys.stderr)
+            return 1
     misplaced = set(directory.rglob("SKILL.md")).difference(paths)
     misplaced.update((ROOT / "skills").rglob("SKILL.md"))
     if misplaced:
         for path in sorted(misplaced):
-            print(f"{path.relative_to(ROOT)}: expected .agents/skills/<name>/SKILL.md", file=sys.stderr)
+            print(f"{path.relative_to(ROOT)}: expected .agents/skills/<category>/<name>/SKILL.md", file=sys.stderr)
         return 1
     if not paths:
         print("No skills found.", file=sys.stderr)

@@ -2,11 +2,11 @@ name: VirtualBox portable checks
 on:
   push:
     paths:
-      - '.agents/skills/virtualbox-operations/**'
+      - '.agents/skills/onprem/virtualbox-operations/**'
       - '.github/workflows/virtualbox-portable.yml'
   pull_request:
     paths:
-      - '.agents/skills/virtualbox-operations/**'
+      - '.agents/skills/onprem/virtualbox-operations/**'
       - '.github/workflows/virtualbox-portable.yml'
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: .agents/skills/virtualbox-operations/scripts
+        working-directory: .agents/skills/onprem/virtualbox-operations/scripts
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

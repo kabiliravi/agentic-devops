@@ -11,3 +11,11 @@ runs Probe with only the temporary directory on the class path. Expect JAVA_OK e
 Each child process has a 20 second timeout. No project dependencies are downloaded.
 
 From this skill directory run `python -B -m unittest discover -s scripts`.
+
+## Installer coverage
+
+D searches PATH, JAVA_HOME and common vendor directories. Missing commands may still be installed
+elsewhere. I checks the selected major before calling the package manager. Availability depends
+on the OS release and configured repositories. If a package is unavailable, use a vendor-supported
+installer and reopen the terminal. Confirm D detects the target and H and T use it.
+Package transactions are mocked in tests. No package installation is required for a probe.

@@ -10,7 +10,7 @@ from console_ui import say as print, ask as input
 
 HTTPS = "https://github.com/kabiliravi/agentic-devops.git"
 SSH = "git@github.com:kabiliravi/agentic-devops.git"
-SKILL = Path(".agents/skills/virtualbox-operations")
+SKILL = Path(".agents/skills/onprem/virtualbox-operations")
 
 
 def git(root, *args, output=False):
@@ -20,7 +20,7 @@ def git(root, *args, output=False):
 
 
 def discover():
-    root = Path(__file__).resolve().parents[4]
+    root = Path(__file__).resolve().parents[len(SKILL.parts) + 1]
     return root if (root / ".git").exists() and (root / SKILL).is_dir() else None
 
 

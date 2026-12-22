@@ -75,7 +75,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SKILL_DIR: .agents/skills/github-actions-pipelines
+  SKILL_DIR: .agents/skills/cicd/github-actions-pipelines
   IN_OWNER: ${{ inputs.owner }}
   IN_NAME: ${{ inputs.name }}
   IN_PURPOSE: ${{ inputs.purpose }}
@@ -84,7 +84,7 @@ env:
   IN_LICENSE: ${{ inputs.license }}
   IN_TOPICS: ${{ inputs.topics }}
   IN_WIKI: ${{ inputs.wiki }}
-  WIKI_SKILL_DIR: .agents/skills/github-wiki-sync
+  WIKI_SKILL_DIR: .agents/skills/cicd/github-wiki-sync
 
 jobs:
   preview:

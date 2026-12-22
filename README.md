@@ -18,53 +18,53 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 
 | Name | Category | Purpose |
 | --- | --- | --- |
-| [aws-infra](.agents/skills/aws-infra/SKILL.md) | cloud | Provision AWS with least-privilege IAM, safe networking, and cost controls. |
-| [azure-infra](.agents/skills/azure-infra/SKILL.md) | cloud | Manage Azure resources, RBAC, networks, and budgets. |
-| [gcp-infra](.agents/skills/gcp-infra/SKILL.md) | cloud | Manage Google Cloud projects, IAM, networks, and spending. |
-| [terraform-opentofu](.agents/skills/terraform-opentofu/SKILL.md) | iac | Plan and apply modular infrastructure with protected remote state. |
-| [ansible-config](.agents/skills/ansible-config/SKILL.md) | iac | Configure hosts using scoped inventories and idempotent playbooks. |
-| [docker-build](.agents/skills/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
-| [kubernetes-ops](.agents/skills/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
-| [github-actions-pipelines](.agents/skills/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
-| [github-wiki-sync](.agents/skills/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
-| [gitlab-ci-pipelines](.agents/skills/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
-| [java](.agents/skills/java/SKILL.md) | frameworks | Check the local JDK, detect Maven and Gradle projects and run a disposable Java probe. |
-| [python](.agents/skills/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
-| [jenkins](.agents/skills/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
-| [local-dev-env](.agents/skills/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
-| [virtualbox-operations](.agents/skills/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |
-| [onprem-provisioning](.agents/skills/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
-| [linux-server-admin](.agents/skills/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
-| [monitoring-logging](.agents/skills/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |
-| [secrets-management](.agents/skills/secrets-management/SKILL.md) | security | Manage Vault, SOPS, and cloud secret stores without exposing values. |
-| [infra-security-scanning](.agents/skills/infra-security-scanning/SKILL.md) | security | Triage infrastructure and image findings with Trivy, Checkov, and tfsec. |
+| [aws-infra](.agents/skills/cloud/aws-infra/SKILL.md) | cloud | Provision AWS with least-privilege IAM, safe networking, and cost controls. |
+| [azure-infra](.agents/skills/cloud/azure-infra/SKILL.md) | cloud | Manage Azure resources, RBAC, networks, and budgets. |
+| [gcp-infra](.agents/skills/cloud/gcp-infra/SKILL.md) | cloud | Manage Google Cloud projects, IAM, networks, and spending. |
+| [terraform-opentofu](.agents/skills/iac/terraform-opentofu/SKILL.md) | iac | Plan and apply modular infrastructure with protected remote state. |
+| [ansible-config](.agents/skills/iac/ansible-config/SKILL.md) | iac | Configure hosts using scoped inventories and idempotent playbooks. |
+| [docker-build](.agents/skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
+| [kubernetes-ops](.agents/skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
+| [github-actions-pipelines](.agents/skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
+| [github-wiki-sync](.agents/skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
+| [gitlab-ci-pipelines](.agents/skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
+| [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover installed JDKs and build tools, install a selected JDK and verify compilation. |
+| [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
+| [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
+| [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
+| [virtualbox-operations](.agents/skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |
+| [onprem-provisioning](.agents/skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |
+| [linux-server-admin](.agents/skills/onprem/linux-server-admin/SKILL.md) | onprem | Maintain Linux services, networking, storage, and patches. |
+| [monitoring-logging](.agents/skills/observability/monitoring-logging/SKILL.md) | observability | Operate Prometheus, Grafana, Loki, and OpenTelemetry. |
+| [secrets-management](.agents/skills/security/secrets-management/SKILL.md) | security | Manage Vault, SOPS, and cloud secret stores without exposing values. |
+| [infra-security-scanning](.agents/skills/security/infra-security-scanning/SKILL.md) | security | Triage infrastructure and image findings with Trivy, Checkov, and tfsec. |
 
 ## Start VirtualBox Operations
 
-Open [the skill directory](.agents/skills/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.bat` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
+Open [the skill directory](.agents/skills/onprem/virtualbox-operations/) and run `./start.sh` on macOS, Linux or BSD, `.\start.bat` in Windows PowerShell, or `start.bat` in Command Prompt. The launcher checks Python first. Choose **1** for the physical host, **2** inside a guest or **3** on a trusted client. Use **T** for dependency setup and **G** for Git operations.
 
 On Windows, run `.\start.bat` even when PowerShell blocks scripts. With Python 3.8+ and TLS installed, it opens the menu directly without changing execution policy. Restart an open launcher after an update.
 
-- **New VM**. Choose **1 Physical host** then **3 Create a headless VM**. [Find an ISO](.agents/skills/virtualbox-operations/README.md#find-and-verify-a-guest-iso) online or use local media. For Debian, Enter selects the current netinst release. Ubuntu prioritizes LTS. Choose a download folder and verify the checksum. You can stop after downloading or [configure an unattended install](.agents/skills/virtualbox-operations/README.md#configure-and-install) on a compatible x86 host. Download, creation and installation each require approval.
-- **Existing VM**. Inspect with **1 then 2**. For one powered-off CPU, RAM or adapter 1 cable change, choose **1 then 9** or **1 then 19** when Debian extensions are available. See the [host guide](.agents/skills/virtualbox-operations/references/hosts.md) for Windows, macOS, Debian, RHEL, Fedora, CentOS and BSD prerequisites and recovery. Native NetBSD hosting remains unverified.
+- **New VM**. Choose **1 Physical host** then **3 Create a headless VM**. [Find an ISO](.agents/skills/onprem/virtualbox-operations/README.md#find-and-verify-a-guest-iso) online or use local media. For Debian, Enter selects the current netinst release. Ubuntu prioritizes LTS. Choose a download folder and verify the checksum. You can stop after downloading or [configure an unattended install](.agents/skills/onprem/virtualbox-operations/README.md#configure-and-install) on a compatible x86 host. Download, creation and installation each require approval.
+- **Existing VM**. Inspect with **1 then 2**. For one powered-off CPU, RAM or adapter 1 cable change, choose **1 then 9** or **1 then 19** when Debian extensions are available. See the [host guide](.agents/skills/onprem/virtualbox-operations/references/hosts.md) for Windows, macOS, Debian, RHEL, Fedora, CentOS and BSD prerequisites and recovery. Native NetBSD hosting remains unverified.
 
-Choose **H Job history** to [resume an unfinished setup, search results or clear history](.agents/skills/virtualbox-operations/README.md#job-history-and-saved-drafts). The launcher keeps private JSON records under `~/.virtualbox-operations/`. At a UUID confirmation, type the complete action, press Tab to fill in the UUID, verify the target and press Enter.
+Choose **H Job history** to [resume an unfinished setup, search results or clear history](.agents/skills/onprem/virtualbox-operations/README.md#job-history-and-saved-drafts). The launcher keeps private JSON records under `~/.virtualbox-operations/`. At a UUID confirmation, type the complete action, press Tab to fill in the UUID, verify the target and press Enter.
 
-VirtualBox Operations [suggests editable target details](.agents/skills/virtualbox-operations/README.md#editable-defaults) across steps in one session. From a workstation choose **4 Remote physical host** to [run the host menu over SSH or transfer scripts and reports with SCP](.agents/skills/virtualbox-operations/README.md#remote-physical-host-over-ssh-and-scp).
+VirtualBox Operations [suggests editable target details](.agents/skills/onprem/virtualbox-operations/README.md#editable-defaults) across steps in one session. From a workstation choose **4 Remote physical host** to [run the host menu over SSH or transfer scripts and reports with SCP](.agents/skills/onprem/virtualbox-operations/README.md#remote-physical-host-over-ssh-and-scp).
 
-For [remote Linux health checks](.agents/skills/virtualbox-operations/README.md#remote-linux-health-checks), choose **5** for a guest or **4 → select server → 6** for a physical host. Stream the sampler over SSH or copy it to the login user's home with SCP and run a verified copy. The dashboard stays on the workstation.
+For [remote Linux health checks](.agents/skills/onprem/virtualbox-operations/README.md#remote-linux-health-checks), choose **5** for a guest or **4 → select server → 6** for a physical host. Stream the sampler over SSH or copy it to the login user's home with SCP and run a verified copy. The dashboard stays on the workstation.
 
-For a [VM performance dashboard](.agents/skills/virtualbox-operations/README.md#vm-health-dashboard) on a Debian host choose **1 → 11 → select VM → 3**. Run all checks or select network, latency, disk I/O, CPU or memory. The launcher prints trends and saves a private HTML report.
+For a [VM performance dashboard](.agents/skills/onprem/virtualbox-operations/README.md#vm-health-dashboard) on a Debian host choose **1 → 11 → select VM → 3**. Run all checks or select network, latency, disk I/O, CPU or memory. The launcher prints trends and saves a private HTML report.
 
-For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](.agents/skills/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.
+For a complete client diagnostic run choose **3 → 2**. For application checks alone choose **3 → 3**. See the [operator guide](.agents/skills/onprem/virtualbox-operations/README.md#open-the-menu) for prerequisites, checkpoints and recovery limits.
 
-Follow the [current menu path](.agents/skills/virtualbox-operations/README.md#menu-navigation). Where offered, **B** goes back one menu, **M** returns to role selection and **R** reopens the last role or paused workflow.
+Follow the [current menu path](.agents/skills/onprem/virtualbox-operations/README.md#menu-navigation). Where offered, **B** goes back one menu, **M** returns to role selection and **R** reopens the last role or paused workflow.
 
-Interactive terminals show **bold menu keys**, color-coded results and progress during long operations. See [terminal display and progress](.agents/skills/virtualbox-operations/README.md#terminal-display-and-progress) for plain text, ASCII and reduced motion.
+Interactive terminals show **bold menu keys**, color-coded results and progress during long operations. See [terminal display and progress](.agents/skills/onprem/virtualbox-operations/README.md#terminal-display-and-progress) for plain text, ASCII and reduced motion.
 
-Role selection, host, guest and client tools, installation and nested menus show an icon beside each choice in supported terminals. Select by number or letter. The guarded power menu uses a distinct icon for each choice, including **1 🛑 Stop**, **4 🟢 Start** and **0 🔙 Cancel**. The [complete action table](.agents/skills/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) lists all eight choices.
+Role selection, host, guest and client tools, installation and nested menus show an icon beside each choice in supported terminals. Select by number or letter. The guarded power menu uses a distinct icon for each choice, including **1 🛑 Stop**, **4 🟢 Start** and **0 🔙 Cancel**. The [complete action table](.agents/skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change) lists all eight choices.
 
-For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an unreadable root-owned settings file after shutdown](.agents/skills/virtualbox-operations/README.md#repair-a-root-owned-settings-file-after-shutdown). Use **1 → 18** for [guarded power operations and CPU changes](.agents/skills/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change). From a trusted workstation choose **3 → 4** to check SSH, Webmin and applications.
+For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an unreadable root-owned settings file after shutdown](.agents/skills/onprem/virtualbox-operations/README.md#repair-a-root-owned-settings-file-after-shutdown). Use **1 → 18** for [guarded power operations and CPU changes](.agents/skills/onprem/virtualbox-operations/README.md#guarded-shutdown-restart-and-cpu-change). From a trusted workstation choose **3 → 4** to check SSH, Webmin and applications.
 
 ## Medium articles
 
@@ -73,8 +73,8 @@ For Debian recovery, choose **1 → 17** to diagnose ownership and [repair an un
 
 ## Use with coding agents
 
-Each skill lives directly under `.agents/skills/<name>/`. Categories in the inventory
-are for browsing. Copy the entire skill directory, including its scripts and
+Skills live in `.agents/skills/<category>/<name>/`.
+For clients requiring flat discovery, copy the entire skill directory, including its scripts and
 supporting files, to the target project's discovery location.
 
 | Agent | Project-local installation |
@@ -96,7 +96,7 @@ Example from a local checkout (set these paths for your machine):
 LIBRARY=/absolute/path/to/infra-agent-skills
 PROJECT=/absolute/path/to/your-project
 mkdir -p "$PROJECT/.claude/skills"
-cp -R "$LIBRARY/.agents/skills/terraform-opentofu" "$PROJECT/.claude/skills/"
+cp -R "$LIBRARY/.agents/skills/iac/terraform-opentofu" "$PROJECT/.claude/skills/"
 ```
 
 Then ask: “Use terraform-opentofu to inspect this staging workspace and propose a
@@ -105,7 +105,7 @@ plan. Do not apply anything until I approve the exact plan and target.”
 ## Repository layout
 
 ```text
-.agents/skills/<name>/SKILL.md
+.agents/skills/<category>/<name>/SKILL.md
   scripts/       # optional reviewed helpers
   references/    # optional longer documentation
   assets/        # optional templates

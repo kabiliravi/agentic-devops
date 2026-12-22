@@ -16,9 +16,32 @@ Choose by letter or arrows and Enter. Page Up/Down changes pages. CLI opens a ch
 process. Guide opens a read-only skill document. Exit the child or press Q in a
 guide to return to the selected row. X exits the catalog.
 
-In Jenkins, D on the home or prerequisites menu opens local Docker setup.
-Use O from the connected menu. For a remote build node, run the launcher on
-that node. Docker installation always requires separate confirmation.
+### Jenkins host and remote setup
+
+| Setup | Jenkins home or relevant prerequisites | Connected controller |
+| --- | --- | --- |
+| Docker | D | O |
+| Java | J | M |
+| Python | Y | S |
+
+Choose S for SSH, L for this computer or X to return. The connected controller
+suggests its URL hostname. Use the actual Jenkins VM when the build runs there.
+Override reverse proxies, tunnels and separate agent addresses. A containerized
+executor needs the CLI inside its image and access to an approved Engine.
+
+Use a trusted SSH client with a verified host key and an authorized login.
+The VM requires Linux sshd or [Windows OpenSSH Server](https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse).
+If the service is missing, enable it from the VM console first. Supply the SSH port
+(default 22) and account separately. Check the reported OS and type the detected
+hostname. SSH handles authentication. Installation approval is separate.
+
+Docker and Java use Python 3.10+ on the destination. If missing, the catalog offers
+the Python setup helper on that same host. The SSH transport temporarily stages a
+verified archive of skill scripts and the plan in the login home, then runs the
+menu from temporary storage. It removes the archive before launch and cleans up
+the working directory on normal exit. After an interruption inspect the named
+archive, temporary folder and package status before retrying. Event logs and
+resume state stay on the target. Verify tools under the Jenkins service account.
 
 Z opens the latest managed event log in the catalog or current skill. F lists
 skill/file paths with local timestamps. N, C and M sort by name, creation and
@@ -45,13 +68,13 @@ copies in sync when updating the shared module for standalone exports.
 | [gcp-infra](.agents/skills/cloud/gcp-infra/SKILL.md) | cloud | Manage Google Cloud projects, IAM, networks, and spending. |
 | [terraform-opentofu](.agents/skills/iac/terraform-opentofu/SKILL.md) | iac | Plan and apply modular infrastructure with protected remote state. |
 | [ansible-config](.agents/skills/iac/ansible-config/SKILL.md) | iac | Configure hosts using scoped inventories and idempotent playbooks. |
-| [docker-setup](.agents/skills/containers/docker-setup/SKILL.md) | containers | Diagnose Docker CLI and socket access, install or start Docker on Debian and Ubuntu. |
+| [docker-setup](.agents/skills/containers/docker-setup/SKILL.md) | containers | Check Docker locally or over SSH, install Linux Engine or the Windows CLI. |
 | [docker-build](.agents/skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
 | [kubernetes-ops](.agents/skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
 | [github-actions-pipelines](.agents/skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
 | [github-wiki-sync](.agents/skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
 | [gitlab-ci-pipelines](.agents/skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
-| [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover installed JDKs and build tools, install a selected JDK and verify compilation. |
+| [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover, install and test a JDK locally or over SSH. |
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
 | [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |

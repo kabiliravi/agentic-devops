@@ -12,5 +12,5 @@ else:
 Jump, UI = ui.Jump, ui.UI
 
 
-def docker_setup():
-    ui.docker_setup(root, Path(__file__).resolve().parent)
+def open_setup(name, host=None):
+    ui.open_setup(root, Path(__file__).resolve().parent, name, host)

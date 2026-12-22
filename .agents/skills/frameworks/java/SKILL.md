@@ -1,6 +1,6 @@
 ---
 name: java
-description: Discover and install a local Java JDK, identify Maven or Gradle project markers and verify compilation. Use for JDK troubleshooting and project onboarding.
+description: Discover and install a Java JDK locally or over SSH, identify Maven or Gradle project markers and verify compilation. Use for JDK troubleshooting and project onboarding.
 ---
 
 # Java development checks
@@ -18,11 +18,16 @@ For compiler checks use a trusted JDK with java and javac on PATH.
 
 ## Inputs to gather
 
-Confirm the local host, expected JDK release and project root. Use an absolute path without quotes.
+Confirm the intended host, expected JDK release and project root. Use an absolute path without quotes.
 
 ## Steps
 
 1. From this directory run `python -B scripts/cli.py`, `.\start.bat`, `.\start.ps1` or `sh start.sh`.
+   Choose S for SSH to Linux or Windows, L for this machine or X to return.
+   SSH requires an authorized account, an independently verified host key and
+   a running SSH server. Verify the hostname before temporary staging. If needed,
+   run the offered Python bootstrap on the same host. Check package status and
+   the displayed temporary archive after interruptions.
 2. Verify the host. Choose D for installed runtimes, compiler locations, package managers and build tools.
 3. Choose P to inspect one project directory. Compare its declared toolchain manually with H.
 4. Choose I to review installation of JDK 17, 21 or 25. Check availability with WinGet on Windows,

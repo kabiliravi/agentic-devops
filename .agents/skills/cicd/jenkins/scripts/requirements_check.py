@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 from controller import Problem
 from logbook import event
-from runtime import docker_setup
+from runtime import open_setup
 from terminal import ask, paint
 
 STEPS = {
@@ -485,8 +485,12 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
         if "docker" in report.tools:
-            print("Check Docker on the build agent. Use D locally or run sh containers/docker-setup/start.sh on the agent.")
-            options["D"] = "Open local Docker CLI setup and installation"
+            print("Use D to install Docker on the Jenkins machine via SSH. Verify the executor first.")
+            options["D"] = "Docker CLI setup on Jenkins host / agent"
+        if report.tools & {"java", "javac"}:
+            options["J"] = "Java setup on Jenkins host / agent"
+        if report.tools & {"python", "python3", "pip", "pip3"}:
+            options["Y"] = "Python setup on Jenkins host / agent"
         if xml is None:
             options["W"] = "Read Jenkins workspace Jenkinsfile and referenced scripts"
         count = str(len(allowed)) if installed is not None else "unknown"
@@ -500,8 +504,8 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return False
         if key == "C":
             return True
-        if key == "D":
-            docker_setup()
+        if key in ("D", "J", "Y"):
+            open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], c.parts.hostname)
             continue
         if key == "W":
             local = "workspace"

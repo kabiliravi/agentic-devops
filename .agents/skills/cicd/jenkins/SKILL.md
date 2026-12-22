@@ -52,10 +52,14 @@ Enter opens a file. Use arrows, Page Up/Down, Home/End and U to refresh.
 Search with /, toggle case with C or regex with R, then use Tab or P for next or
 previous matches. Q or Esc returns to the interrupted prompt.
 
-For a missing Docker CLI, D on the opening or prerequisites menu launches local
-Docker setup. Use O on the connected menu. Confirm this is the intended build
-host. For a remote executor run the Docker skill there under the build identity.
-X returns from Docker to Jenkins. Recheck the agent before retrying a build.
+Use D for Docker, J for Java or Y for Python on the opening menu or when
+the corresponding prerequisite is detected. The connected menu uses O, M
+and S respectively. Select S inside setup for Linux or Windows SSH.
+The controller URL supplies a suggested hostname only. Confirm the actual
+Jenkins machine, accounting for tunnels, proxies and separate build agents.
+Use a verified host key and confirm the detected hostname before setup.
+Choose L only if this machine is the intended target. Verify again under
+the build identity before retrying a job. Exit setup to return to Jenkins.
 
 The launcher's private temporary directory is printed at startup. It is named `jenkins-cli-logs` on Windows or `jenkins-cli-logs-UID` on Unix under the system temp directory. Files rotate by session and at approximately 500 KiB. The viewer reads only generated filenames. Events include action names, HTTP methods and statuses, plugin states, recognized Pipeline steps, queue IDs and categorized errors. Raw console text, configuration XML, URLs, authentication data, payloads and arbitrary script output stay out of event files. Logs can be lost on temporary-directory cleanup. The state file and Jenkins build records are separate.
 

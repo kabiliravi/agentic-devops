@@ -38,7 +38,8 @@ class Diagnostics(unittest.TestCase):
                 patch.object(check, "inventory", return_value=(set(), set(), {})), \
                 patch("platform.node", return_value="lab"), \
                 patch("subprocess.run", return_value=Mock(returncode=0)) as launch:
-            self.assertFalse(check.review(Mock(), "", menu, standalone=True))
+            self.assertFalse(check.review(Mock(parts=Mock(hostname="lab")), "", menu, standalone=True))
+        self.assertEqual(launch.call_args.kwargs["env"]["SKILL_JENKINS_HOST"], "lab")
         self.assertIn("D", menu.call_args.args[1])
         launch.assert_called_once()
         self.assertEqual(Path(launch.call_args.args[0][-1]).parts[-3:],

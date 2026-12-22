@@ -192,29 +192,30 @@ class UI:
         view_logs([self.slug], key if VT else None)
 
 
-def docker_setup(root, caller):
-    import platform
+def open_setup(root, caller, name, host=None):
     import subprocess
 
-    if root is None:
-        print("Open docker-setup on the intended host.")
+    paths = {'docker-setup': 'containers', 'java': 'frameworks', 'python': 'frameworks'}
+    if root is None or name not in paths:
+        print("Open the setup skill from the skills checkout.")
         return
-    script = root / "containers/docker-setup/scripts/cli.py"
+    script = root / paths[name] / name / "scripts/cli.py"
     if not script.exists():
-        script = root / "docker-setup/scripts/cli.py"
-    print("Docker setup runs on", platform.node(), "as your local account.")
-    print("For a remote agent, run sh containers/docker-setup/start.sh from its skills directory.")
-    print("Use D to discover, I to review installation, T to verify under the build identity. X returns.", flush=True)
+        script = root / name / "scripts/cli.py"
     if script.parent == caller or not script.is_file() or script.resolve() != script:
-        print("Local docker-setup sibling unavailable. Check the skills checkout.")
+        print(name + " sibling unavailable. Check the skills checkout.")
         return
+    if caller.parent.name == "jenkins":
+        print("Set up", name, "on the Jenkins host or actual build agent. Choose S for SSH.", flush=True)
+    env = dict(os.environ, SKILL_RETURN_TO=caller.parent.name)
+    if host:
+        env["SKILL_JENKINS_HOST"] = host
     try:
-        result = subprocess.run([sys.executable, "-B", str(script)], cwd=script.parents[1],
-                                env=dict(os.environ, SKILL_RETURN_TO=caller.parent.name))
+        result = subprocess.run([sys.executable, "-B", str(script)], cwd=script.parents[1], env=env)
         if result.returncode:
-            print("Docker setup exited with status", result.returncode)
+            print("Setup exited with status", result.returncode)
     except OSError:
-        print("Could not launch Docker setup. Check Python and local permissions.")
+        print("Could not launch setup. Check Python and local permissions.")
 
 
 def log_folder(slug):

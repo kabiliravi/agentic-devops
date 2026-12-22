@@ -126,6 +126,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        from target import select_target
+        select_target(__file__, main)
     except (KeyboardInterrupt, EOFError):
         print("\nStopped.")

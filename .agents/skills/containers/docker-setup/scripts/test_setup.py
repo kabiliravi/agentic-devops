@@ -5,6 +5,16 @@ import preflight as pf
 
 
 class Setup(unittest.TestCase):
+    @patch("platform.system", return_value="Windows")
+    @patch("cli.shutil.which", return_value="winget")
+    @patch("cli.run", return_value=(0, ""))
+    def test_windows_cli(self, run, which, system):
+        plan = cli.plan("I", None)
+        self.assertIn("Docker.DockerCLI", plan)
+        self.assertEqual(plan[-2:], ["--scope", "machine"])
+        self.assertIsNone(cli.plan("S", "docker"))
+        self.assertIsNone(cli.plan("I", "docker"))
+
     def test_missing(self):
         self.assertFalse(pf.verify(None))
         self.assertFalse(pf.verify("outside"))
@@ -19,14 +29,15 @@ class Setup(unittest.TestCase):
             self.assertEqual(pf.verify("docker"), expected)
 
     def test_unsupported(self):
-        with patch("cli.distro", return_value="other"):
+        with patch("platform.system", return_value="Other"), patch("cli.distro", return_value="other"):
             self.assertIsNone(cli.plan("I", None))
 
+    @patch("platform.system", return_value="Linux")
     @patch.dict("os.environ", {}, clear=True)
     @patch("cli.distro", return_value="debian")
     @patch("cli.service", return_value="inactive")
     @patch("cli.Path")
-    def test_plans(self, path, service, distro):
+    def test_plans(self, path, service, distro, system):
         path.return_value.exists.return_value = False
         self.assertEqual(cli.plan("S", "docker")[1], "start")
         self.assertIsNone(cli.plan("I", "docker"))

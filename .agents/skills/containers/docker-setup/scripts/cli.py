@@ -10,6 +10,20 @@ from runtime import UI, Jump
 
 
 def plan(action, cli):
+    if platform.system() == "Windows":
+        if action != "I" or cli:
+            print("Windows supports CLI installation only. Check the Windows container service separately.")
+            return
+        if not shutil.which("winget"):
+            print("WinGet unavailable. Use an authorized Windows console with App Installer.")
+            return
+        package = ["--id", "Docker.DockerCLI", "--exact", "--source", "winget"]
+        code, _ = run("winget", "show", *package, "--disable-interactivity")
+        if code:
+            print("WinGet cannot verify Docker.DockerCLI. Review package source access.")
+            return
+        print("Windows machine scope requires an administrator. Docker Engine is separate.")
+        return ["winget", "install", *package, "--scope", "machine"]
     if (distro() not in ("ubuntu", "debian") or not Path("/run/systemd/system").is_dir()
             or any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
             or os.getenv("DOCKER_HOST") or os.getenv("DOCKER_CONTEXT")):
@@ -46,10 +60,13 @@ def change(ui, action, cli):
     cmd = plan(action, cli)
     if not cmd:
         return
-    if os.geteuid():
+    if cmd[0] != "winget" and os.geteuid():
         cmd = ["sudo", *cmd]
     print("Target", platform.node(), " ".join(cmd))
-    print("Host-wide. May download packages, use disk/network, change firewall rules and start containers.")
+    if cmd[0] == "winget":
+        print("Downloads the CLI, uses disk and may change machine PATH. Reconnect after installation.")
+    else:
+        print("Host-wide. May download packages, use disk/network, change firewall rules and start containers.")
     print("Confirm a restorable host backup. Stopping Docker or removing packages may leave data and rules.")
     if not sys.stdin.isatty() or ui.ask("Type APPLY to proceed, Enter cancels") != "APPLY":
         ui.event("cancelled")
@@ -58,7 +75,8 @@ def change(ui, action, cli):
     ui.remember("pending", action)
     ui.event("pending")
     code, _ = run(*cmd, write=True)
-    ok = verify(discover())
+    found = discover()
+    ok = verify(found, client_only=True) if cmd[0] == "winget" else verify(found)
     if code or not ok:
         ui.event("unverified")
         print("Change unverified. Inspect package and service status before another attempt.")
@@ -78,9 +96,9 @@ def main():
                     return
                 ui.remember("pending", "")
             actions = [("D", "🔍", "Discover Docker and prerequisites"),
-                       ("T", "🧪", "Test CLI and local Linux socket"),
-                       ("I", "📦", "Review or install Docker Engine"),
-                       ("S", "▶", "Review or start inactive Engine"),
+                       ("T", "🧪", "Test CLI and local Engine"),
+                       ("I", "📦", "Review or install Docker (Windows CLI only)"),
+                       ("S", "▶", "Review or start inactive Linux Engine"),
                        ("P", "📋", "Read recovery plan")]
             if ui.data.get("action") in ("D", "T"):
                 actions.append(("R", "🔄", "Repeat " + ui.data["action"]))
@@ -107,6 +125,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        from target import select_target
+        select_target(__file__, main)
     except (KeyboardInterrupt, EOFError):
         print("Stopped. Review any pending changes before retrying.")

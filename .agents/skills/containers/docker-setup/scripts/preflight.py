@@ -58,7 +58,7 @@ def discover():
     return None
 
 
-def verify(cli):
+def verify(cli, client_only=False):
     if not cli or cli == "outside":
         return False
     code, out = run(cli, "--version")
@@ -67,14 +67,18 @@ def verify(cli):
         print("Unrecognized or unusable Docker CLI. Check executable and permissions.")
         return False
     print("Client", match[1])
-    if platform.system() != "Linux" or any(os.getenv(k) for k in ("DOCKER_HOST", "DOCKER_CONTEXT")):
-        print("Skipping daemon probe. Requires Linux and no endpoint overrides.")
+    if client_only:
+        print("DOCKER_CLI_OK. Use T under the Jenkins service identity to verify Engine access.")
+        return True
+    if platform.system() not in ("Linux", "Windows") or any(os.getenv(k) for k in ("DOCKER_HOST", "DOCKER_CONTEXT")):
+        print("Skipping daemon probe. Requires a supported local endpoint without overrides.")
         return False
     code, context = run(cli, "context", "show")
     if code or context.strip() != "default":
         print("Unknown or custom context. Verify the selected endpoint separately.")
         return False
-    code, out = run(cli, "--host", "unix:///var/run/docker.sock", "version",
+    endpoint = "npipe:////./pipe/docker_engine" if platform.system() == "Windows" else "unix:///var/run/docker.sock"
+    code, out = run(cli, "--host", endpoint, "version",
                     "--format", "{{.Server.Version}}")
     if not code and re.fullmatch(r"[0-9][A-Za-z0-9.+~-]*", out.strip()):
         print("Local Engine", out.strip(), "DOCKER_OK")

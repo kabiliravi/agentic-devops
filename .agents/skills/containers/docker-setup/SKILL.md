@@ -1,18 +1,21 @@
 ---
 name: docker-setup
-description: Diagnose docker command not found, exit 127 and local Engine access. Use to install or start Docker on a Debian or Ubuntu development host.
+description: Diagnose docker command not found, exit 127 and local Engine access. Use locally or over SSH for Debian or Ubuntu Engine setup and Windows Docker CLI installation.
 ---
 
 # Docker setup
 
 ## When to use
-Run directly on the machine executing Docker commands. A check on a workstation
+Choose the machine executing Docker commands locally or via SSH. A check on a workstation
 cannot diagnose a separate build node. This skill does not edit CI jobs or pull images.
 
 ## Prerequisites
-Python 3.10+, trusted PATH, writable home and temporary storage. Linux daemon tests
-target the default local socket. Changes require Debian or Ubuntu with systemd,
-trusted distribution packages and root or sudo. Other platforms support CLI checks.
+Python 3.10+, trusted PATH, writable home and temporary storage. SSH requires a
+verified host key, Linux sshd or Windows OpenSSH Server. The companion Python
+skill can bootstrap a missing remote runtime. Linux Engine installation needs
+Debian or Ubuntu with systemd, trusted distribution packages and root or sudo.
+Windows needs an administrator and WinGet for machine-wide Docker.DockerCLI.
+Supply an approved Engine separately. CLI installation alone cannot run builds.
 
 ## Inputs to gather
 Verify hostname, intended account, deployment type and required Engine version.
@@ -21,14 +24,17 @@ or rootless context before choosing a system daemon.
 
 ## Steps
 1. From this folder run sh start.sh on Linux, .\start.bat or .\start.ps1 on Windows,
-   or python -B scripts/cli.py. Verify the displayed target.
+   or python -B scripts/cli.py. Choose S for SSH, L for this machine or X to return.
+   Verify the host, port and account. Type the detected hostname to approve
+   staging temporary skill files. Package installation needs separate approval.
 2. D discovers tools and service state. T tests the client and local Engine.
-3. Repair PATH first if needed. I previews distribution Docker packages. S starts
+3. Repair PATH first if needed. I previews Docker packages. S inside the Linux menu starts
    an inactive service. Only type APPLY after reviewing the plan and backup.
 4. R repeats diagnostics, F forgets the selection, Z shows events and X exits.
 
 ## Verification
-Run T under the build identity. Expect DOCKER_OK and compatible versions.
+On Windows reopen SSH after PATH changes. DOCKER_CLI_OK confirms only the client.
+Run T under the build identity using the default Linux socket or Windows named pipe. Expect DOCKER_OK and compatible versions.
 This checks the server version API only. Image access and container execution
 require separate validation. See the [lab and recovery plan](references/plan.md).
 

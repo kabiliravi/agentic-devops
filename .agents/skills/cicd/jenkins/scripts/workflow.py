@@ -16,7 +16,8 @@ from git_access import guide
 from session import session
 import terminal as ui
 import logbook
-from requirements_check import review, docker_setup
+from requirements_check import review
+from runtime import open_setup
 from menus import ExitCLI, letters, menu
 
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
@@ -291,7 +292,8 @@ def number():
 
 
 def operate(c, pending=""):
-    choices = {"O": "Open local Docker setup CLI", "J": "Job prerequisites and plugin installation",
+    choices = {"O": "Docker setup on Jenkins host / agent",
+               "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Job prerequisites and plugin installation",
                "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
@@ -332,8 +334,8 @@ def operate(c, pending=""):
         try:
             if key == "0":
                 return
-            if key == "O":
-                docker_setup()
+            if key in ("O", "M", "S"):
+                open_setup({"O": "docker-setup", "M": "java", "S": "python"}[key], c.parts.hostname)
                 compact = False
                 continue
             logbook.event("ACTION", choices[key])
@@ -437,7 +439,8 @@ def home():
         ui.reset()
         last = session.last
         choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
-                   "3": "No, install locally or restart a local WAR", "D": "Open local Docker setup CLI", "0": "Exit"}
+                   "3": "No, install locally or restart a local WAR", "D": "Docker setup via SSH or locally",
+                   "J": "Java setup via SSH or locally", "Y": "Python setup via SSH or locally", "0": "Exit"}
         if last:
             if last["stage"] == "submitted":
                 print("An operation may have been submitted. Inspect its outcome before retrying.")
@@ -449,8 +452,8 @@ def home():
         key = menu("JENKINS  /  Is Jenkins already installed?", choices, level="home")
         if key == "0":
             return
-        if key == "D":
-            docker_setup()
+        if key in ("D", "J", "Y"):
+            open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key])
             continue
         if key == "F":
             if input("Type FORGET to clear local history: ") == "FORGET":

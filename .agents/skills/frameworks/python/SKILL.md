@@ -23,6 +23,15 @@ On Linux, macOS or BSD run `sh start.sh` from this folder using the [shell launc
 - Approved vendor repository and package version, maintenance window, bandwidth and storage limits, dependency impact, recovery access and tested backup.
 - Ask whether to use the current account, an authorized administrator login, or sudo or doas on Unix. Never ask for passwords in chat.
 
+## Catalog and Jenkins
+
+The catalog uses scripts/cli.py when Python is already available on the caller.
+Choose S for SSH or L for this computer. A connected Jenkins controller suggests
+the URL hostname. Verify the actual target, port and account. The remote native
+helpers run without requiring an existing Python installation. Return and
+reconnect to change accounts. Keep using the native launchers below when the
+calling computer lacks Python.
+
 ## Steps
 
 1. Choose **1 This machine** or **2 Remote host over SSH**. For SSH enter host, port (default 22) and username separately. Use simple usernames and configure keys or a jump host in trusted SSH configuration. The read-only OS probe runs first. Windows detection can show a failed uname command before the Windows version check. Separate SSH sessions can each request authentication.

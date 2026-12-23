@@ -70,7 +70,7 @@ def command(major, system):
 
 def install(ui, verify):
     before = inventory()
-    major = ui.ask("JDK major required by project (17, 21 or 25)")
+    major = ui.ask("JDK major required by project (17, 21 or 25)", field="jdk_major")
     args = command(major, platform.system())
     if any(full and version.split(".")[0] == major for _, version, full in before):
         print("JDK already detected. Select its JAVA_HOME and bin on PATH, then use T.")

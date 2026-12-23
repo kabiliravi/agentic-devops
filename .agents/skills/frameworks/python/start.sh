@@ -51,6 +51,13 @@ remote() {
     done
 }
 if [ "${1:-}" = remote ]; then remote; exit 0; fi
+if [ -t 0 ]; then
+    for interpreter in python python3; do
+        if "$interpreter" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+            exec "$interpreter" -B scripts/cli.py
+        fi
+    done
+fi
 while :; do
     printf "\nPYTHON  /  Runtime setup\n  > [1] This machine\n  > [2] Remote host over SSH\n  > [0] Exit\n"
     ask "Choose > "

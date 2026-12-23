@@ -84,19 +84,7 @@ def main():
                ("T", "\U0001f9ea", "Compile and run temporary Java probe")]
     while True:
         try:
-            last = ui.data.get("action")
-            extra = [("R", "\u21bb", "Resume " + last)] if last in ("H", "P", "T") else []
-            action = ui.menu("Java", actions + extra + [("F", "\u232b", "Forget last action")], root=True)
-            if action == "F":
-                if ui.data.get("pending"):
-                    print("Use I to reconcile pending installation first.")
-                    continue
-                ui.data.clear()
-                ui.state.unlink(missing_ok=True)
-                continue
-            if action == "R":
-                action = last
-            ui.remember("action", action)
+            action = ui.workflow("Java", actions)
             if action == "D":
                 inventory()
             elif action == "I":
@@ -108,7 +96,7 @@ def main():
                     continue
                 install(ui, verify)
             elif action == "P":
-                folder = ui.ask("Project directory").strip()
+                folder = ui.ask("Project directory", field="project").strip()
                 if not folder:
                     raise ValueError("Provide a project directory.")
                 print(", ".join(inspect_project(Path(folder).expanduser())) or "No known markers at this level.")

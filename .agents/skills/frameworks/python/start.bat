@@ -1,5 +1,10 @@
 @echo off
 setlocal DisableDelayedExpansion
+python -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1
+if not errorlevel 1 (
+    python -B "%~dp0scripts\cli.py"
+    goto :eof
+)
 powershell.exe -NoProfile -Command "if ((Get-ExecutionPolicy) -in 'Restricted','AllSigned') { exit 1 } else { exit 0 }" >nul 2>&1
 if not errorlevel 1 (
     powershell.exe -NoLogo -NoProfile -File "%~dp0start.ps1"

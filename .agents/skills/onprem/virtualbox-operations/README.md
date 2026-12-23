@@ -86,7 +86,7 @@ The launcher shares [prompt defaults](scripts/prompt_defaults.py) across helpers
 - The launcher suggests a VirtualBox owner from registered settings files or the owning directory when a root session saved the file. Review the actual account. Repeated VM selections follow the UUID even when the list order changes.
 - The guest address comes from an earlier selection, VirtualBox Guest Additions or a unique matching MAC in the Linux neighbor cache. No subnet scan runs. With multiple interfaces, verify which address is reachable from the current machine.
 - A guest login can come from the current session, one reported logged-in user or the non-root settings owner. These are suggestions. The guest hostname can differ from the VM name. Confirm SSH trust and identity before making changes.
-- Defaults are private temporary files scoped to the launcher, physical hostname and relevant VM or endpoint. Normal exit removes them. An abrupt process termination may leave a temporary directory. Long-lived checkpoints remain separate. Passwords, private keys, backup decisions, power actions and approvals are never prompt defaults.
+- Defaults persist in the user?s private skill state directory, scoped to the physical hostname and relevant VM or endpoint. Press F in the main role menu to clear saved role and input hints. Long-lived checkpoints remain separate. Passwords, private keys, backup decisions, power actions and approvals are never prompt defaults.
 
 ### Remote physical host over SSH and SCP
 

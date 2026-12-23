@@ -1,5 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 $ErrorActionPreference = 'Stop'
+if (Get-Command python.exe -ErrorAction SilentlyContinue) {
+    python.exe -c 'import sys; sys.exit(sys.version_info < (3, 10))'
+    if ($LASTEXITCODE -eq 0) {
+        python.exe -B "$PSScriptRoot/scripts/cli.py"
+        return
+    }
+}
 function Start-RemoteSetup {
     if (!(Get-Command ssh.exe -ErrorAction SilentlyContinue)) {
         Write-Host 'Install the OpenSSH client first.'

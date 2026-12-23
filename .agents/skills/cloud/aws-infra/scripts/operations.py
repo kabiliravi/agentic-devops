@@ -25,21 +25,27 @@ def require(condition, message):
 
 
 def field(ui, label, pattern=r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', default=''):
-    value = ui.ask(label, default=default)
+    key = 'input:' + str(ui.data.get('action')) + ':' + label
+    saved = ui.data.get(key, default)
+    value = ui.ask(label, default=saved if isinstance(saved, str) else default)
     if not value:
         raise Jump('BACK')
     require(re.fullmatch(pattern, value), 'Unexpected input. Check the format, then retry.')
+    if label not in ('Short public purpose', 'Metadata path only (never enter secret values)'):
+        ui.remember(key, value)
     return value
 
 
 def location(ui, label='Project directory', file=False):
-    value = ui.ask(label)
+    key = 'path:' + str(ui.data.get('action')) + ':' + label
+    value = ui.ask(label, default=ui.data.get(key, ''))
     if not value:
         raise Jump('BACK')
     p = Path(value.strip('"')).expanduser()
     require(p.is_absolute(), 'Enter an absolute path on this host.')
     p = p.resolve(strict=True)
     require(p.is_file() if file else p.is_dir(), 'Check the selected path.')
+    ui.remember(key, str(p))
     return p
 
 
@@ -142,11 +148,8 @@ def launch(entry, actions):
                             ('P','>', 'Read workflow, verification and rollback')]
                 if report:
                     options.append(('G','+', 'Save displayed summary to a new file'))
-                last = ui.data.get('action')
-                if isinstance(last,str) and last in actions:
-                    options.append(('R','>', 'Repeat ' + last + ' with fresh inputs'))
                 options.append(('F','-', 'Forget last action and summary'))
-                key = ui.menu(folder.name + ' / ' + platform.node(),options,root=True)
+                key = ui.workflow(folder.name + ' / ' + platform.node(), options, transient=('G',))
                 if key == 'P':
                     report = None
                     guide(folder)
@@ -163,13 +166,10 @@ def launch(entry, actions):
                 if key == 'G':
                     export(ui,report)
                     continue
-                if key == 'R':
-                    key = last
                 report = None
                 if key == 'C':
                     label, lines = 'Tool versions', versions()
                 else:
-                    ui.remember('action',key)
                     label, fn = actions[key]
                     print(label, '| Target host',platform.node())
                     lines = fn(ui)

@@ -92,6 +92,7 @@ def change(ui, action, cli):
     if cmd[0] != "winget":
         from access import guide
         if ui.ask("A checks login and Jenkins access now, Enter returns").upper() == "A":
+            ui.remember("action", "A")
             guide(ui)
 
 
@@ -121,13 +122,8 @@ def main():
                        ("P", "📋", "Read recovery plan")]
             if platform.system() == "Linux":
                 actions.insert(2, ("A", ">", "Troubleshoot login and Jenkins access, repair and run hello-world"))
-            if ui.data.get("action") in ("D", "T"):
-                actions.append(("R", "🔄", "Repeat " + ui.data["action"]))
-            actions.append(("F", "🧹", "Forget diagnostic"))
-            action = ui.menu("Docker setup on " + platform.node(), actions, root=True)
-            if action == "F":
-                ui.remember("action", "")
-            elif action == "A":
+            action = ui.workflow("Docker setup on " + platform.node(), actions)
+            if action == "A":
                 from access import guide
                 guide(ui)
             elif action == "P":
@@ -135,9 +131,6 @@ def main():
             elif action in ("I", "S"):
                 change(ui, action, discover())
             else:
-                if action == "R":
-                    action = ui.data["action"]
-                ui.remember("action", action)
                 cli = discover()
                 if action == "T":
                     ok = verify(cli)

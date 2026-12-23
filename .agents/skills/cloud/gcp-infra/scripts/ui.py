@@ -72,7 +72,7 @@ def clear():
     print('\033[2J\033[H' if VT else '\n', end='')
 
 
-class UI:
+class Defaults:
     def __init__(self, slug):
         self.home = Path.home() / '.local' / 'state' / 'skill-cli' / slug
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -84,6 +84,17 @@ class UI:
         except (OSError, ValueError):
             self.data = {}
         self.slug = slug
+
+    def remember(self, field, value):
+        self.data[field] = value
+        with tempfile.NamedTemporaryFile('w', dir=self.home, delete=False, encoding='utf8') as f:
+            json.dump(self.data, f)
+        os.replace(f.name, self.state)
+
+
+class UI(Defaults):
+    def __init__(self, slug):
+        super().__init__(slug)
         self.folder = log_folder(slug)
         self.folder.mkdir(mode=0o700, exist_ok=True)
         if not private(self.folder):
@@ -93,12 +104,6 @@ class UI:
         self.trace = False
         self.api = None
         self.event('start')
-
-    def remember(self, field, value):
-        self.data[field] = value
-        with tempfile.NamedTemporaryFile('w', dir=self.home, delete=False, encoding='utf8') as f:
-            json.dump(self.data, f)
-        os.replace(f.name, self.state)
 
     def event(self, code):
         from datetime import datetime
@@ -125,6 +130,8 @@ class UI:
         if secret and (field or default or not TTY):
             raise ValueError('Hidden input requires a terminal and no defaults')
         old = str(self.data.get(field, default)) if field else default
+        if not old.isprintable():
+            old = ''
         prompt = paint(label + (f' [{old}]' if old else '') + ' > ', '1;36')
         buf = ''
         while True:
@@ -157,6 +164,30 @@ class UI:
         if field and value:
             self.remember(field, value)
         return value
+
+    def workflow(self, title, actions, *, transient=()):
+        """Checkpoint a menu choice before dispatch. Resume always re-enters its review."""
+        labels = {key: label for key, _, label in actions if key not in ('R', 'F', *transient)}
+        last = self.data.get('action')
+        rows = [row for row in actions if row[0] not in ('R', 'F')]
+        if isinstance(last, str) and last in labels:
+            rows.append(('R', '>', 'Resume ' + last + ' / ' + labels[last]))
+        rows.append(('F', '-', 'Forget action and saved inputs'))
+        choice = self.menu(title, rows, root=True)
+        if choice == 'F':
+            if self.data.get('pending'):
+                print('Resolve the pending change before clearing defaults.')
+                raise Jump('BACK')
+            self.data.clear()
+            self.state.unlink(missing_ok=True)
+            if not any(key == 'F' for key, _, _ in actions):
+                raise Jump('BACK')
+            return choice
+        if choice == 'R':
+            choice = last
+        if choice in labels:
+            self.remember('action', choice)
+        return choice
 
     def menu(self, title, actions, root=False, service=False):
         rows = list(actions)

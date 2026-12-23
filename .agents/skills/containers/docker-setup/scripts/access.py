@@ -219,7 +219,7 @@ def guide(ui):
         print("Check custom or rootless context first.")
         return
     verify(DOCKER)
-    choice = ui.ask("Build account on this host, - skips", default=owner or "jenkins")
+    choice = ui.ask("Build account on this host, - skips", field="build_account", default=owner or "jenkins")
     build = account(choice) if choice and choice != "-" else None
     print("Login:", login, "| Selected build account:", build or "skipped")
     if not approve(ui, "CHECK", "Test local Engine as administrator and fresh accounts with sudo. Read only."):

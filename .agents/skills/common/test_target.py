@@ -19,6 +19,13 @@ PYTHON = ROOT/'frameworks/python'
 
 
 class TargetTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = patch("pathlib.Path.home", return_value=Path(tmp.name))
+        home.start()
+        self.addCleanup(home.stop)
+
     def test_validated_ssh(self):
         args = target.connection('lab.example', '2222', 'operator')
         self.assertIn('StrictHostKeyChecking=yes', args)

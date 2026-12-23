@@ -35,6 +35,10 @@ calling computer lacks Python.
 
 ## Steps
 
+With Python 3.10+ installed on the caller, the interactive launchers use S
+for SSH, L for local, R to review saved defaults and F to forget the target.
+The Python-free bootstrap uses the numeric choices below and has no saved defaults.
+
 1. Choose **1 This machine** or **2 Remote host over SSH**. For SSH enter host, port (default 22) and username separately. Use simple usernames and configure keys or a jump host in trusted SSH configuration. The read-only OS probe runs first. Windows detection can show a failed uname command before the Windows version check. Separate SSH sessions can each request authentication.
 2. Compare the detected hostname, operating system and login with inventory. For **1 This machine**, the CLI displays the hostname when available and checks Python immediately. No hostname or IP input is needed. If detection fails, the local installation label is LOCAL. For SSH, type the displayed hostname to confirm or press Enter to cancel. The helper checks Python 3.11+ and imports ssl. A compatible runtime ends setup without installing anything.
 3. If missing, inspect the selected package and dependencies. On APT review the simulated transaction. On other platforms review the plan and any package manager prompts. Stop if the version is unavailable, upgrades exceed scope or the OS is unsupported. Do not replace system Python or change symlinks.

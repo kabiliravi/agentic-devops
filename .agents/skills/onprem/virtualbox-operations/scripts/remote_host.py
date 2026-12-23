@@ -228,11 +228,11 @@ def panel(role="host"):
         if not value:
             return
         target = ssh_target(value)
+        hints.remember("client", **{field: target})
         info = ssh(target, 'hostname && id -un && (hostname -I 2>/dev/null || true)')
         lines = info.splitlines()
         if len(lines) < 2:
             raise ValueError("Remote hostname or account unavailable")
-        hints.remember("client", **{field: target})
         say(label, ascii(lines[0]), "| SSH login", ascii(lines[1]))
         if len(lines) > 2:
             say("Remote IP addresses", ascii(lines[2].strip()))

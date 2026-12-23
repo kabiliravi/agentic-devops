@@ -35,8 +35,13 @@ class Checks(unittest.TestCase):
         cli.verify(True)
         self.assertFalse(Path(run.call_args.args[2]).exists())
 
-    @patch("cli.UI")
-    def test_cancel(self, ui):
+    def test_cancel(self):
+        workflow = cli.UI.workflow
+        with patch("cli.UI") as ui:
+            ui.return_value.workflow.side_effect = lambda *a: workflow(ui.return_value, *a)
+            self.check_cancel(ui)
+
+    def check_cancel(self, ui):
         ui.return_value.menu.side_effect = ["P", EOFError()]
         ui.return_value.ask.side_effect = cli.Jump("BACK")
         with self.assertRaises(EOFError):

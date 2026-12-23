@@ -2,6 +2,8 @@
 import base64
 import hashlib
 import io
+import json
+import tempfile
 import os
 from pathlib import Path
 import platform
@@ -203,19 +205,73 @@ def setup_root(folder, name):
     return None
 
 
+def target_file(folder, hint):
+    home = Path.home()/'.local/state/skill-cli'/folder.name
+    suffix = '-' + hashlib.sha256(hint.encode()).hexdigest()[:16] if hint else ''
+    return home/('target' + suffix + '.json')
+
+
+def saved_target(folder, hint):
+    path = target_file(folder, hint)
+    try:
+        if path.is_symlink() or path.stat().st_size > 2048:
+            return {}
+        data = json.loads(path.read_text('utf8'))
+        if not isinstance(data, dict) or data.get('mode') not in ('S', 'L'):
+            return {}
+        host, port, user = (data.get(k, '') for k in ('host', 'port', 'user'))
+        if not all(isinstance(x, str) for x in (host, port, user)):
+            return {}
+        if host:
+            connection(host, port or '22', user or 'placeholder')
+            return dict(mode=data['mode'], host=host, port=port or '22', user=user)
+        return {'mode': 'L'} if data['mode'] == 'L' else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def checkpoint(folder, hint, mode, host='', port='22', user=''):
+    path = target_file(folder, hint)
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if path.parent.is_symlink() or (os.name != 'nt' and (
+                path.parent.stat().st_uid != os.getuid() or path.parent.stat().st_mode & 0o077)):
+            raise OSError
+        with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False, encoding='utf8') as stream:
+            json.dump(dict(mode=mode, host=host, port=port, user=user), stream)
+        os.replace(stream.name, path)
+    except OSError:
+        print('Cannot save target. Check private state directory permissions.')
+
+
 def remote(folder, hint):
     if not shutil.which('ssh'):
         print('Install the OpenSSH client on this machine first.')
         return
     print('Use the SSH address of the Linux or Windows machine running the build.')
-    host = input(f'SSH host [{hint}] > ' if hint else 'SSH host > ').strip() or hint
-    if not host:
+    last = saved_target(folder, hint)
+    print('Host, port and login are saved for this skill. F at target selection forgets them.')
+    default = last.get('host', hint)
+    host = input(f'SSH host [{default}] > ' if default else 'SSH host > ').strip() or default
+    if not host or host == '-':
         return
-    port = input('Port [22] > ').strip() or '22'
-    user = input('SSH account (blank cancels) > ').strip()
-    if not user:
+    if host != last.get('host'):
+        last = {}
+    port, user = last.get('port', '22'), last.get('user', '')
+    connection(host, port, user or 'placeholder')
+    checkpoint(folder, hint, 'S', host, port, user)
+    selected = input(f'Port [{port}] > ').strip() or port
+    if selected != port:
+        user = ''
+    port = selected
+    connection(host, port, user or 'placeholder')
+    checkpoint(folder, hint, 'S', host, port, user)
+    user = input(f'SSH account [{user}] (- cancels) > ' if user else
+                 'SSH account (blank cancels) > ').strip() or user
+    if not user or user == '-':
         return
     ssh = connection(host, port, user)
+    checkpoint(folder, hint, 'S', host, port, user)
     while True:
         try:
             system, name = identify(ssh)
@@ -263,18 +319,25 @@ def select_target(entry, local, dependencies=None, launch=None):
     if not HOST.fullmatch(hint):
         hint = ''
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
-    if terminal:
-        try:
-            import skill_ui as console
-        except ImportError:
-            console = None
-            if (folder/'scripts/ui.py').is_file():
-                import ui as console
+    try:
+        import skill_ui as console
+    except ImportError:
+        console = None
+        if (folder/'scripts/ui.py').is_file():
+            import ui as console
     while True:
         if hint:
             print('Jenkins URL host:', hint, '| Verify the actual executor. Override proxies or tunnel aliases.')
         rows = [('S', 'SSH Linux / Windows'), ('L', 'This machine ' + platform.node())]
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
+        last = saved_target(folder, hint)
+        if last:
+            description = 'local ' + platform.node() if last['mode'] == 'L' else (
+                'SSH ' + last['host'] + ':' + last['port'])
+            rows += [('R', 'Resume ' + description + ' (review defaults)'),
+                     ('F', 'Forget saved target and SSH account')]
+        if console:
+            rows.append(('Z', 'Local logs'))
         rows.append(('X', 'Back'))
         print(folder.name + ' / Select target')
         for key, label in rows:
@@ -291,9 +354,18 @@ def select_target(entry, local, dependencies=None, launch=None):
             continue
         if choice in ('', 'X', 'BACK', 'MAIN'):
             return
+        if choice in ('Z', 'LOG') and console:
+            console.view_logs([folder.name])
+            continue
+        if choice == 'F' and last:
+            target_file(folder, hint).unlink(missing_ok=True)
+            continue
+        if choice == 'R' and last:
+            choice = last['mode']
         if choice == 'L':
             if hint and input('Confirm this machine is the Jenkins target. Type LOCAL > ') != 'LOCAL':
                 continue
+            checkpoint(folder, hint, 'L', last.get('host', ''), last.get('port', '22'), last.get('user', ''))
             return local()
         if choice == 'S':
             try:

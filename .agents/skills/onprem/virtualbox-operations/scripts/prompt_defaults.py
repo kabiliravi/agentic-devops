@@ -1,5 +1,5 @@
-"""Per-launch hints shared with local helpers. No credentials or approval tokens."""
-from contextlib import contextmanager
+"""Private, host-scoped hints shared with local helpers. No credentials or approval tokens."""
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 from ipaddress import IPv4Address
 import json
@@ -17,11 +17,25 @@ ENV = "VBOX_MENU_SESSION"
 FIELDS = {"owner", "vm", "address", "user", "hostname", "loopback", "endpoint", "remote", "path", "client", "cidr", "interface", "disk", "health_path"}
 
 
+def persisted():
+    return Path.home()/".local/state/skill-cli/virtualbox-operations/vbox-menu-defaults"
+
+
+def forget():
+    if os.environ.get(ENV) == str(persisted()):
+        location("host", "owner")  # Validate the private directory before clearing hints.
+        for file in persisted().iterdir():
+            if re.fullmatch("[0-9a-f]{64}", file.name) and file.is_file() and not file.is_symlink():
+                file.unlink()
+
+
 @contextmanager
-def session():
+def session(persistent=False):
     previous = os.environ.get(ENV)
-    with tempfile.TemporaryDirectory(prefix="vbox-menu-") as folder:
-        os.environ[ENV] = folder
+    if persistent:
+        persisted().mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (nullcontext(persisted()) if persistent else tempfile.TemporaryDirectory(prefix="vbox-menu-")) as folder:
+        os.environ[ENV] = str(folder)
         try:
             yield
         finally:

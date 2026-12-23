@@ -89,12 +89,15 @@ def choose(items, cursor):
 
 
 def main():
-    cursor = 0
+    state = ui.Defaults('devops-catalog')
+    cursor = None
     while True:
         items = catalog()
         if not items:
             print('No skills found.')
             return
+        if cursor is None:
+            cursor = next((i for i, p in enumerate(items) if p.name == state.data.get('skill')), 0)
         cursor = min(cursor, len(items)-1)
         try:
             with ui.screen():
@@ -106,6 +109,7 @@ def main():
             if action == 'logs':
                 ui.view_logs([p.name for p in items])
             else:
+                state.remember('skill', items[cursor].name)
                 open_skill(items[cursor])
         except (ui.Jump, KeyboardInterrupt):
             continue

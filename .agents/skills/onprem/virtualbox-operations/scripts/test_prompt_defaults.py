@@ -36,6 +36,16 @@ class Defaults(unittest.TestCase):
                 self.assertFalse(hints.get("guest1", "endpoint"))
         self.assertFalse(path.exists())
 
+    def test_persistent_launch_and_forget(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, patch("pathlib.Path.home", return_value=Path(tmp)):
+            with hints.session(persistent=True):
+                hints.connected("vm1", "alice@192.0.2.4")
+            with hints.session(persistent=True):
+                self.assertEqual(hints.destination("vm1", {}), "alice@192.0.2.4")
+                hints.forget()
+                self.assertEqual(hints.get("vm1", "endpoint"), "")
+
     def test_default_follows_uuid_not_menu_position(self):
         with hints.session():
             hints.selected("a", "operator")

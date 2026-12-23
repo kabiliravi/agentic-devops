@@ -8,6 +8,20 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Resume an interrupted CLI
+
+The catalog highlights the last skill or phase. Select R in the target menu
+to review the previous connection. S also offers the saved SSH host, port
+and login. Press Enter to accept a default or type a replacement. F clears
+the current target. Jenkins host suggestions have separate saved targets.
+
+After connecting, R reopens the last action for review. F in the action
+menu clears saved inputs on that machine. Settings live under
+~/.local/state/skill-cli in the operating system account's home directory.
+Remote actions are saved on the remote machine. Authentication, host
+confirmation and change approvals are requested again. Interrupted writes
+require reconciliation and temporary drafts must be previewed again.
+
 ## Interactive catalog
 
 From this trusted checkout, open Git Bash and run `sh .agents/skills/start.sh`.

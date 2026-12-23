@@ -426,7 +426,9 @@ def main():
     print("VirtualBox Operations |", platform.system(), platform.machine(), "| Python", platform.python_version())
     from runtime import UI, Jump
     events = UI('virtualbox-operations')
-    last_role = args.role
+    previous = events.data.get("role")
+    last_role = args.role or (previous if isinstance(previous, str) and previous in ROLES else None)
+    remote_role = events.data.get("remote_role")
     if args.health or args.all:
         last_role = "client"
         vm.need(args.role in (None, "client") and not (args.health and args.all), "Choose a single client flow.")
@@ -440,16 +442,26 @@ def main():
             print(number, ROLES[role], icon=ROLE_ICONS[role])
         print("4 Remote physical host over SSH / SCP", icon="🌐")
         print("5 Remote guest VM health over SSH / SCP", icon="🩺")
-        if last_role:
+        if remote_role in ("4", "5"):
+            print("R Return to remote", "guest" if remote_role == "5" else "physical host")
+        elif last_role:
             print("R Return to", ROLES[last_role], icon="🔄")
         print("H Job history, search and resume", icon="\U0001f4da")
         print("T Check software and install missing tools on this machine")
         print("G Git clone, status, update or publish")
+        print("F Forget saved role and input defaults")
         print("Z Read-only session logs")
         print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
         key = input("Choose your role or setup: ").strip().lower()
         if key in ("0", "x"):
             return
+        if key == "f":
+            hints.forget()
+            remote_role = ""
+            events.remember("remote_role", "")
+            events.remember("role", "")
+            last_role = None
+            continue
         if key in ("z", "\x07"):
             try:
                 events.viewer()
@@ -471,7 +483,11 @@ def main():
             except ERRORS as exc:
                 print("History unavailable.", ascii(str(exc)))
             continue
+        if key == "r" and remote_role in ("4", "5"):
+            key = remote_role
         if key in ("4", "5"):
+            remote_role = key
+            events.remember("remote_role", key)
             import remote_host
             try:
                 remote_host.panel("guest" if key == "5" else "host")
@@ -488,13 +504,16 @@ def main():
         elif key in ("1", "2", "3") or (key == "r" and last_role):
             if key != "r":
                 last_role = list(ROLES)[int(key)-1]
+            remote_role = ""
+            events.remember("remote_role", "")
+            events.remember("role", last_role)
             if not run(last_role, home_menu=True):
                 return
 
 
 if __name__ == "__main__":
     try:
-        with hints.session():
+        with hints.session(persistent=True):
             main()
     except (EOFError, KeyboardInterrupt):
         print("Stopped. Open H Job history to review unfinished steps. No action will automatically repeat.", file=sys.stderr, kind="error")

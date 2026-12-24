@@ -9,7 +9,7 @@ import tempfile
 import terminal as ui
 
 root = current = None
-NAME = re.compile(r"\d{8}-\d{6}-[0-9a-f]{12}\.log")
+NAME = re.compile(r"\d{8}-\d{6}-(?:build-[0-9]{1,20}-)?[0-9a-f]{12}\.log")
 
 
 def start(directory=None):
@@ -54,8 +54,38 @@ def files():
                    and p.is_file()), key=lambda p: p.stat().st_mtime_ns, reverse=True)
 
 
+def capture(job, number, result, lines):
+    """Save only the structured console projection. No raw shell, headers or environment."""
+    if not root:
+        print("Console summary unavailable on disk. Check private log directory permissions.")
+        return
+    if not re.fullmatch(r"[0-9]{1,20}", str(number)):
+        return
+    now = datetime.now(timezone.utc)
+    target = root / (now.strftime("%Y%m%d-%H%M%S-") + f"build-{number}-" + secrets.token_hex(6) + ".log")
+    data = [f"Jenkins | {job} | build #{number} | {result}", f"{now:%Y-%m-%d %H:%M:%S} UTC",
+            "Filtered console. Commands, credentials and arbitrary output omitted.", *lines]
+    try:
+        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                       "w", encoding="ascii", errors="replace") as stream:
+            stream.write("\n".join(data) + "\n")
+        print("Build log saved:", target, "| Z opens the viewer, F lists logs.")
+        return target
+    except OSError:
+        print("Unable to save build log. Check disk space and permissions.")
+
+
 def view():
     from runtime import ui as viewer
     viewer.COLOR = ui.COLOR
-    viewer.view_logs(['jenkins'], ui.key if ui.LIVE else None,
-                     lambda: [('jenkins', path) for path in files()])
+    def source():
+        nonlocal first
+        rows = [('jenkins-build' if '-build-' in p.name else 'jenkins', p) for p in files()]
+        if first:
+            first = False
+            latest = next((row for row in rows if row[0] == 'jenkins-build'), None)
+            if latest:
+                return [latest]
+        return rows
+    first = True
+    viewer.view_logs(['jenkins'], ui.key if ui.LIVE else None, source)

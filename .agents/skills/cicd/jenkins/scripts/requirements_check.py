@@ -336,11 +336,8 @@ def inspect(c, path, xml=None, local=None, build="lastBuild"):
                 raise Problem("Unknown build state")
             report.status = f"Build #{number} {state}"
             event("BUILD", report.status)
-            code, _, data = c.request(path + str(number) + "/consoleText")
-            if code == 200:
-                console(report, data.decode("utf-8", "replace"))
-            else:
-                report.notes.add("No console access. Verify build permissions.")
+            from build_monitor import capture
+            capture(c, path, number, state, report)
         except Problem:
             report.notes.add("Build evidence unavailable, too large or no build yet.")
     return report
@@ -487,7 +484,7 @@ def install_plugins(c, selected):
     return True
 
 
-def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None):
+def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None, first_scan=False):
     attempted = set()
     while True:
         report = inspect(c, path, xml, local, None if xml is not None else build)
@@ -517,7 +514,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
         if plan:
-            options["A"] = "Create reviewed local checkout fix (.review copy)"
+            options["A"] = "Review checkout fix and create draft or apply locally"
         if "docker" in report.tools and not report.checkout.docker:
             print("Use D to install Docker on the Jenkins machine via SSH. Verify the executor first.")
             options["D"] = "Docker CLI setup on Jenkins host / agent"
@@ -533,7 +530,8 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if not standalone:
             options["C"] = "Continue to the original confirmation"
         options["0"] = "Back / cancel"
-        key = menu("Prerequisites", options)
+        key = "S" if first_scan else menu("Prerequisites", options)
+        first_scan = False
         if key == "0":
             return False
         if key == "C":

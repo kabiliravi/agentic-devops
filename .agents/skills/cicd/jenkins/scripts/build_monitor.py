@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Follow one Jenkins queue item. All operations after submission are GETs."""
+import re
+import time
+import sys
+from urllib.parse import quote, unquote
+from controller import ApiError, Problem
+import logbook
+from session import session
+
+RESULTS = {"SUCCESS", "FAILURE", "ABORTED", "UNSTABLE", "NOT_BUILT"}
+BUILD_FIELDS = "number,queueId,building,result"
+ROUTE = re.compile(r"(?:job/[A-Za-z0-9_][A-Za-z0-9_.%~-]*/)+")
+GUIDANCE = {
+    "docker: not found": "Docker CLI missing on the executor. Use O on the actual build host.",
+    "permission denied while trying to connect to the docker": "Docker socket denied. Use O then A to test the build account.",
+    "no space left on device": "Storage exhausted. Review agent and Docker disk usage before cleanup.",
+    "host key verification failed": "Git SSH host verification failed. Verify the fingerprint with the host owner.",
+    "authentication failed": "Git authentication failed. Compare the checkout credentials and repository permissions.",
+    "couldn't find any revision": "Git revision unavailable. Check branch, refspec and repository.",
+    "jenkins-30600": "Launcher warning. Git may run outside the selected container.",
+    "maximum checkout retry attempts reached": "Checkout retries exhausted. Fix SCM access before retrying.",
+    "skipped due to earlier failure": "Stage skipped due to an earlier failure.",
+    "still waiting to schedule": "Waiting for an executor. Check labels, online agents and queue capacity.",
+    "no such dsl method": "Unknown Pipeline step. Check shared libraries and installed plugins.",
+    "invalid agent type": "Invalid agent type. Review Declarative Pipeline and agent plugins.",
+    "failed to compile": "Compilation failed. Review compiler diagnostics in Jenkins.",
+}
+
+
+def route_for(name):
+    if not isinstance(name, str) or not name or len(name) > 1024:
+        raise Problem("Queue task identity unavailable. Use J with the job and build number.")
+    parts = name.split("/")
+    if any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) or p.endswith((" ", ".")) for p in parts):
+        raise Problem("Unsupported job name. Review the build in Jenkins.")
+    return "".join("job/" + quote(p, safe="") + "/" for p in parts)
+
+
+def job_name(path):
+    if not ROUTE.fullmatch(path):
+        raise Problem("Unsupported job path for automatic tracking.")
+    name = "/".join(unquote(p) for p in path.split("/")[1::2])
+    if route_for(name) != path:
+        raise Problem("Job path could not be verified.")
+    return name
+
+
+def filtered(text, report):
+    from requirements_check import BY_STEP, FAILURES
+    lines = []
+    evidence = report.checkout
+    if evidence.failures:
+        lines.append("Diagnosis | HTTPS checkout failed." + (" Credential ID unavailable to the job." if evidence.missing else ""))
+        if evidence.replacement():
+            lines.append("Fix | Same repository checked out earlier. Use J then S to review the credential change.")
+        if evidence.docker:
+            lines.append("Docker reached container startup. Focus on Git authentication.")
+    lines.extend("Review | " + note for note in FAILURES if note in report.notes)
+    for raw in text.splitlines():
+        line = raw.strip()
+        lower = line.lower()
+        stage = re.fullmatch(r"\[Pipeline\] \{ \(([\w .()/:-]{1,90})\)", line)
+        step = re.fullmatch(r"\[Pipeline\] (\w+)", line)
+        exit_code = re.search(r"script returned exit code ([0-9]{1,5})\b", line)
+        if stage:
+            lines.append("Stage | " + stage[1])
+        elif step and step[1] in BY_STEP:
+            lines.append("Step | " + step[1])
+        elif exit_code:
+            lines.append("Exit code | " + exit_code[1])
+        elif line.startswith("using credential "):
+            lines.append("SCM | Jenkins credential selected")
+        elif line.startswith("Warning: CredentialId ") and "could not be found" in line:
+            lines.append("SCM | Credential unavailable")
+        else:
+            for pattern, message in GUIDANCE.items():
+                if pattern in lower:
+                    lines.append(message)
+                    break
+    if len(lines) > 3500:
+        lines = lines[:100] + ["... middle omitted ..."] + lines[-3400:]
+    return lines
+
+
+def capture(c, path, number, state, report=None):
+    from requirements_check import Report, console
+    from checkout_review import preview
+    job = job_name(path)
+    try:
+        code, headers, data = c.request(path + str(number) + "/consoleText")
+        if code != 200 or "text/html" in headers.get("Content-Type", "").lower():
+            raise Problem(f"HTTP {code}. Check build read permissions and sign-in redirects.")
+    except Problem as exc:
+        print("Console unavailable |", exc, "Use J to retry reading this build without resubmitting.")
+        if report is not None:
+            report.notes.add("Console unavailable. Check permissions and response size.")
+        return
+    text = data.decode("utf-8", "replace")
+    findings = report if report is not None else Report()
+    console(findings, text)
+    lines = filtered(text, findings)
+    logbook.capture(job, number, state, lines + ["Result | " + state])
+    if report is None and state not in ("SUCCESS", "RUNNING"):
+        preview(findings)
+        for hint in dict.fromkeys(lines):
+            if hint.startswith(("Review |", "Exit code |")) or hint in GUIDANCE.values():
+                print(hint)
+        print("Use J for", job, "build", number, "then W for workspace or S for local source.")
+        if findings.checkout.failures and sys.stdin.isatty() and sys.stdout.isatty():
+            from terminal import ask
+            from menus import menu
+            from requirements_check import review
+            choice = ask("W scans this job workspace, S selects local source, Enter returns > ").strip().upper()
+            if choice in ("W", "S"):
+                session.begin(c.url, "J", bool(c.auth))
+                session.remember("job", job)
+                session.remember("diagnostic_build", str(number))
+                review(c, path, menu, standalone=True, build=str(number),
+                       local="workspace" if choice == "W" else None, first_scan=choice == "S")
+
+
+def recent(c, path, queue):
+    rows = c.read(path, "builds[number,queueId]{0,50}").get("builds", [])
+    matches = [row.get("number") for row in rows if isinstance(row, dict) and row.get("queueId") == queue]
+    if len(matches) != 1:
+        raise Problem("Queue item expired. No unique match in the last 50 builds. Inspect recent builds.")
+    return matches[0]
+
+
+def follow(c, queue, path=None, *, timeout=300, interval=3):
+    deadline = time.monotonic() + timeout
+    number = None
+    phase = ""
+    delays = 0
+    try:
+        if path:
+            job_name(path)
+        while True:
+            if number is None:
+                try:
+                    item = c.read(f"queue/item/{queue}/", "id,cancelled,blocked,stuck,task[fullName],executable[number]")
+                except ApiError as error:
+                    if error.status != 404 or not path:
+                        raise
+                    number = recent(c, path, queue)
+                    if number is None:
+                        raise Problem("Build number unavailable.")
+                else:
+                    if item.get("id") != queue:
+                        raise Problem("Queue ID mismatch or unavailable.")
+                    if item.get("cancelled") is True:
+                        print("Queue item cancelled. No successful build verified.")
+                        logbook.event("QUEUE", "cancelled")
+                        return "CANCELLED"
+                    name = (item.get("task") or {}).get("fullName")
+                    if name:
+                        actual = route_for(name)
+                        if path and path != actual:
+                            raise Problem("Queue job mismatch.")
+                        path = actual
+                    number = (item.get("executable") or {}).get("number")
+                    status = "Blocked or stuck. Check labels and agents." if item.get("blocked") or item.get("stuck") else "Queued"
+                    if number is None and phase != status:
+                        print(status, "| queue ID", queue, flush=True)
+                        phase = status
+            if number is not None:
+                if not path or type(number) is not int or number < 1:
+                    raise Problem("Build job or number unavailable. Use J to inspect the build.")
+                try:
+                    build = c.read(path + str(number) + "/", BUILD_FIELDS)
+                except ApiError as exc:
+                    if exc.status != 404 or delays >= 3 or time.monotonic() >= deadline:
+                        raise
+                    delays += 1
+                    time.sleep(interval)
+                    continue
+                if build.get("number") != number or build.get("queueId") != queue:
+                    raise Problem("Build identity mismatch. Automatic tracking stopped.")
+                state = build.get("result")
+                if build.get("building") is False and state in RESULTS:
+                    print("Final result |", job_name(path), f"#{number}", state)
+                    logbook.event("BUILD", f"#{number} {state}")
+                    try:
+                        capture(c, path, number, state)
+                    except (Problem, KeyboardInterrupt, OSError, EOFError):
+                        print("Additional diagnostics incomplete. Verified result remains", state)
+                    return state
+                if build.get("building") is not True and state is not None:
+                    raise Problem("Unknown build status.")
+                if phase != "Running":
+                    print("Running |", job_name(path), f"#{number}", flush=True)
+                    phase = "Running"
+            if time.monotonic() >= deadline:
+                if number is not None:
+                    capture(c, path, number, "RUNNING")
+                raise Problem("Tracking timeout. The Jenkins job may still be active.")
+            time.sleep(min(interval, max(0, deadline - time.monotonic())))
+    except (Problem, KeyboardInterrupt) as error:
+        print("Final result unverified |", str(error) or "Tracking interrupted.", "| Q tracks queue ID", queue,
+              "without a new build. Do not resubmit blindly.")
+        return "UNKNOWN"
+
+
+def submitted(c, path, code, headers):
+    match = re.search(r"(?:^|/)queue/item/([0-9]{1,20})/?$", headers.get("Location", ""))
+    if code in (401, 403):
+        raise Problem(f"HTTP {code}. Check API token, Job/Build permission and controller security policy.")
+    if code == 400:
+        raise Problem("HTTP 400. Review required job parameters and use P for a parameterized build.")
+    if code not in (201, 202) or not match:
+        raise Problem(f"HTTP {code}. No verified queue receipt. Check queue and recent builds before retrying.")
+    queue = int(match[1])
+    print("Accepted | queue ID", queue, "| Tracking without resubmitting.", flush=True)
+    logbook.event("QUEUE", f"accepted ID {queue}")
+    name = job_name(path)
+    if isinstance(c.url, str) and session.scope is not None:
+        session.begin(c.url, "Q", bool(c.auth))
+        session.remember("job", name)
+        session.remember("number", str(queue))
+    return follow(c, queue, path)

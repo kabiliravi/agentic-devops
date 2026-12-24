@@ -84,12 +84,24 @@ class Checkout(unittest.TestCase):
             self.path.write_text(source)
             self.assertIsNone(self.plan())
 
+    def test_local_apply(self):
+        before = self.path.read_bytes()
+        with patch("checkout_review.ask", return_value="APPLY"), patch("tempfile.tempdir", str(self.path.parent)):
+            fix.draft(self.plan())
+        backup = next(self.path.parent.glob("jenkins-source-backup-*"))/self.path.name
+        self.assertEqual(backup.read_bytes(), before)
+        self.assertEqual(self.path.read_bytes(), before.replace(b"old_key", b"working-key").replace(b"hidden@", b""))
+        self.assertIn("Local fix verified", self.output.getvalue())
+
     def test_cancel_and_stale(self):
         plan = self.plan()
         with patch('checkout_review.ask', return_value=''):
             fix.draft(plan)
         self.assertFalse(self.copy.exists())
         self.path.write_text("changed")
+        with patch("checkout_review.ask", return_value="APPLY"):
+            fix.draft(plan)
+        self.assertEqual(self.path.read_text(), "changed")
         with patch('checkout_review.ask', return_value='DRAFT'):
             fix.draft(plan)
         self.assertFalse(self.copy.exists())

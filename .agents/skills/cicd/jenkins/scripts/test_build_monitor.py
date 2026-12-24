@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Offline queue, build verification and console tests."""
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from controller import ApiError, Problem
+from test_checkout_review import LOG
+import build_monitor as monitor
+import requirements_check
+import logbook
+import workflow
+from session import session
+
+PATH = "job/team/job/demo/"
+QUEUE = {"id": 9, "task": {"fullName": "team/demo"}, "executable": {"number": 42}}
+DONE = {"queueId": 9, "number": 42, "building": False, "result": "FAILURE"}
+RECEIPT = (201, {"Location": "https://ci.example/ci/queue/item/9/"}, b"")
+
+
+class Tracking(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = self.enterContext(redirect_stdout(io.StringIO()))
+        self.enterContext(patch.object(logbook, "root", None))
+        self.enterContext(patch.object(logbook, "current", None))
+        self.enterContext(patch("time.sleep"))
+        self.enterContext(patch("sys.stdin.isatty", return_value=False))
+        self.enterContext(patch.dict(session.__dict__, {}, clear=False))
+        session.start(self.tmp / "defaults")
+        logbook.start(self.tmp)
+        self.c = Mock(url="https://ci.example/ci", auth=True)
+        self.c.health.return_value = {}
+        self.c.request.return_value = (200, {}, (LOG + "\nsecret-fixture\n+ echo token=private").encode())
+
+    def test_http_round_trip(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        import json
+        from controller import Controller
+        requests = []
+
+        class Endpoint(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                requests.append(("POST", self.path))
+                self.send_response(201)
+                self.send_header("Location", "/ci/queue/item/9/")
+                self.end_headers()
+
+            def do_GET(self):
+                route = self.path.split("?")[0]
+                requests.append(("GET", route))
+                rows = {"/ci/job/team/job/demo/api/json": {"name":"demo", "buildable":True},
+                        "/ci/queue/item/9/api/json": QUEUE,
+                        "/ci/job/team/job/demo/42/api/json": DONE}
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(LOG.encode() if route.endswith("consoleText") else json.dumps(rows[route]).encode())
+
+        server = self.enterContext(HTTPServer(("127.0.0.1", 0), Endpoint))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        client = Controller("http://127.0.0.1:%d/ci" % server.server_port)
+        client.auth = "fixture"
+        session.begin(client.url, "B", True)
+        with patch.object(client, "health", return_value={}), patch("builtins.input", return_value="BUILD team/demo"):
+            self.assertEqual(workflow.change(client, "Build", "team/demo", PATH), "FAILURE")
+        self.assertEqual(requests, [("GET","/ci/job/team/job/demo/api/json"),
+                                    ("POST","/ci/job/team/job/demo/build"),
+                                    ("GET","/ci/queue/item/9/api/json"),
+                                    ("GET","/ci/job/team/job/demo/42/api/json"),
+                                    ("GET","/ci/job/team/job/demo/42/consoleText")])
+        self.assertIn("working-key", self.out.getvalue())
+
+    def test_submit_once_and_follow(self):
+        session.begin(self.c.url, "B", True)
+        self.c.read.side_effect = [
+            dict(name="demo", buildable=True), {"id": 9, "blocked": True}, QUEUE,
+            ApiError(404, "Starting"), dict(DONE, building=True, result=None), DONE]
+        self.c.request.side_effect = [RECEIPT, self.c.request.return_value]
+        with patch("builtins.input", return_value="BUILD team/demo"):
+            result = workflow.change(self.c, "Build", "team/demo", PATH)
+        self.assertEqual(result, "FAILURE")
+        self.assertEqual([call.args[0] for call in self.c.request.call_args_list],
+                         [PATH+"build", PATH+"42/consoleText"])
+        self.assertEqual(session.last["action"], "Q")
+        self.assertEqual(session.last["fields"]["number"], "9")
+        self.assertIn("working-key", self.out.getvalue())
+        self.assertIn("Prepare", self.out.getvalue())
+        files = [p for p in logbook.files() if "-build-42-" in p.name]
+        self.assertEqual(len(files), 1)
+        text = files[0].read_text()
+        for expected in ("team/demo", "Stage | Prepare", "Credential unavailable", "Result | FAILURE"):
+            self.assertIn(expected, text)
+        for private in ("secret-fixture", "hidden", "token=private", "working-key", "old_key"):
+            self.assertNotIn(private, text)
+        logbook.event("SESSION", "next")
+        with patch("terminal.LIVE", False), patch("terminal.COLOR", False):
+            logbook.view()
+        self.assertIn("jenkins-build", self.out.getvalue())
+
+    def test_expired_queue_only_matches_correct_build(self):
+        self.c.read.side_effect = [ApiError(404,"Expired"), {"builds":[dict(DONE,queueId=88,number=44),DONE]},
+                                   dict(DONE,result="SUCCESS")]
+        self.c.request.return_value = (200,{},b"Finished: SUCCESS")
+        self.assertEqual(monitor.follow(self.c,9,PATH), "SUCCESS")
+        self.c.request.assert_called_once_with(PATH+"42/consoleText")
+
+    def test_unverified(self):
+        for rows in [[dict(QUEUE,id=10)], [dict(QUEUE,task={"fullName":"other"})],
+                     [QUEUE,dict(DONE,queueId=88)], [ApiError(404,"Expired"),{"builds":[]}],
+                     [{"id":9}], [KeyboardInterrupt()]]:
+            self.c.read.side_effect = rows
+            self.assertEqual(monitor.follow(self.c,9,PATH,timeout=0),"UNKNOWN")
+        self.c.request.assert_not_called()
+
+    def test_cancelled(self):
+        self.c.read.return_value = {"id":9, "cancelled":True}
+        self.assertEqual(monitor.follow(self.c,9),"CANCELLED")
+        self.c.request.assert_not_called()
+
+    def test_log_denied_result_preserved(self):
+        self.c.read.side_effect = [QUEUE, DONE]
+        self.c.request.return_value = (403,{},b"login")
+        self.assertEqual(monitor.follow(self.c,9),"FAILURE")
+        self.assertIn("Console unavailable", self.out.getvalue())
+
+    def test_guided_readbacks(self):
+        from explorer import verify_guided
+        self.c.read.side_effect = [dict(id=9, cancelled=True), dict(DONE, result="ABORTED")]
+        verify_guided(self.c, "queue/cancelItem", [("id", "9")])
+        verify_guided(self.c, PATH+"42/stop", [])
+        self.assertIn("cancellation verified", self.out.getvalue())
+        self.assertIn("ABORTED verified", self.out.getvalue())
+        self.c.request.assert_not_called()
+
+    def test_receipt_required(self):
+        for code in (200,201,302,400,403):
+            with self.assertRaises(Problem):
+                monitor.submitted(self.c,PATH,code,{})
+        self.c.read.assert_not_called()
+
+    def test_historical_job_scan(self):
+        self.c.read.return_value = DONE
+        self.c.request.side_effect = [(200,{},b"<flow-definition/>"), self.c.request.return_value]
+        report = requirements_check.inspect(self.c, PATH, build="42")
+        self.assertEqual(report.checkout.replacement(), "working-key")
+        self.assertTrue(any("-build-42-" in p.name for p in logbook.files()))

@@ -193,6 +193,36 @@ def shortcut(menu):
         "2": "stop", "6": "testReport/api/json", "7": "wfapi/describe"}[key], []
 
 
+def verify_guided(c, route, query):
+    """Read the affected resource once, never follow an arbitrary Location URL."""
+    args = dict(query)
+    try:
+        if route.endswith("createItem") and args.get("mode") == "copy":
+            name = args["name"]
+            dest = route[:-len("createItem")] + "job/" + quote(name, safe="") + "/"
+            if c.read(dest, "name").get("name") == name:
+                print("Destination job exists. Review copied configuration and triggers.")
+                return
+        elif route == "queue/cancelItem":
+            number = args["id"]
+            item = c.read("queue/item/" + number + "/", "id,cancelled,executable[number]")
+            if item.get("id") == int(number) and item.get("cancelled") is True:
+                print("Queue cancellation verified.")
+                return
+        elif route.endswith("/stop"):
+            path, number, _ = route.rsplit("/", 2)
+            info = c.read(path + "/" + number + "/", "number,building,result")
+            if info.get("number") == int(number) and info.get("building") is False:
+                if info.get("result") == "ABORTED":
+                    print("Build stopped. ABORTED verified.")
+                    return
+                print("Build no longer running. Verify its final result in build details.")
+                return
+    except Problem as error:
+        print("Readback unavailable |", error)
+    print("Effect unverified or still pending. Inspect the resource before retrying.")
+
+
 def explore(c, menu):
     print("Controller", c.url)
     print("See each resource's /api/ page for available fields and operations.")
@@ -248,4 +278,12 @@ def explore(c, menu):
             return
     if write:
         print("Verify the affected resource after this request, even on timeout. Do not replay blindly.")
-    result(*c.request(route, query, body, mime, method=method, capture=True))
+    response = c.request(route, query, body, mime, method=method, capture=True)
+    if method == "POST" and route.endswith(("/build", "/buildWithParameters")):
+        from build_monitor import submitted
+        return submitted(c, route.rsplit("/", 1)[0] + "/", response[0], response[1])
+    result(*response)
+    if write and key == "5" and response[0] in (200, 201, 202, 204, 302, 303):
+        verify_guided(c, route, query)
+    elif write:
+        print("Custom request outcome unverified. Read the affected resource before retrying.")

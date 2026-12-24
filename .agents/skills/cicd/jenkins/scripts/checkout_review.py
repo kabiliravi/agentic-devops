@@ -2,6 +2,9 @@
 """Match a failed HTTPS checkout to literal Groovy arguments. Never run build code."""
 from dataclasses import dataclass, field
 import os
+import stat
+import tempfile
+from pathlib import Path
 import re
 
 from terminal import ask
@@ -187,12 +190,45 @@ def preview(report):
     print("For a draft, select S and choose the local checkout at the failing revision.")
 
 
+def apply_local(path, raw, output):
+    info = path.stat()
+    if (not re.fullmatch(r"(?i)(?:[\w.-]*jenkinsfile(?:\.[\w.-]+)?|[\w.-]+\.groovy)", path.name)
+            or info.st_nlink != 1 or not stat.S_ISREG(info.st_mode)
+            or (os.name != "nt" and info.st_uid != os.geteuid())):
+        print("Apply requires an owned, unlinked Jenkinsfile or Groovy file. Use DRAFT instead.")
+        return
+    folder = Path(tempfile.mkdtemp(prefix="jenkins-source-backup-"))
+    backup = folder/path.name
+    with backup.open("xb") as stream:
+        stream.write(raw)
+    if backup.read_bytes() != raw:
+        print("Backup verification failed. No edit.")
+        return
+    print("Verified original backup:", backup, "| Restore this file to undo the edit.", flush=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        tmp = Path(staging)/"updated"
+        tmp.write_bytes(output)
+        if (tmp.read_bytes() != output or path.resolve() != path or (path.stat().st_ino, path.stat().st_mtime_ns) != (info.st_ino, info.st_mtime_ns)
+                or path.read_bytes() != raw):
+            print("Source changed or staging failed. No edit.")
+            return
+        tmp.chmod(stat.S_IMODE(info.st_mode) & 0o777)
+        os.replace(tmp, path)
+    if path.read_bytes() != output:
+        print("Local edit unverified. Inspect the backup before continuing.")
+        return
+    print("Local fix verified. Review the diff and submit through source control. Jenkins is unchanged.")
+
+
 def draft(plan):
     path, original, updated = plan
     dest = path.with_name(path.name + ".review")
-    print("Local draft only:", dest, "| Contains the pipeline source. Keep it private.")
-    print("Confirm the failing revision, repository, stage and credential scope. No Jenkins or Git changes.")
-    if ask("Type DRAFT to create a new copy, Enter cancels > ").strip() != "DRAFT":
+    print("Local source:", path, "| DRAFT creates", dest)
+    print("Confirm revision, repository, stage and credential scope independently of console output.")
+    print("APPLY replaces only this file after verifying a private temporary backup.")
+    print("Keep copies private. No commit, push or rebuild. No Jenkins settings changed.")
+    choice = ask("Type DRAFT for a copy or APPLY for local replacement, Enter cancels > ").strip()
+    if choice not in ("DRAFT", "APPLY"):
         return
     try:
         if path.resolve() != path or not path.is_file() or path.stat().st_size > SOFT_LIMIT:
@@ -203,6 +239,9 @@ def draft(plan):
             print("Source changed. Scan again.")
             return
         output = updated.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf8")
+        if choice == "APPLY":
+            apply_local(path, raw, output)
+            return
         with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as f:
             f.write(output)
         if dest.read_bytes() == output:
@@ -212,5 +251,5 @@ def draft(plan):
     except FileExistsError:
         print("Draft already exists. No overwrite.")
     except (OSError, UnicodeError):
-        print("Cannot verify draft. Check source and destination before retrying.")
+        print("Unable to verify local change. Inspect source, backup and destination before retrying.")
 

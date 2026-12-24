@@ -75,8 +75,5 @@ def run(c, suggestions):
             or checked.find("definition").get("class") != definition.get("class")):
         raise Problem("Unexpected probe configuration. Build cancelled.")
     code, headers, _ = c.request(route + "build", body=b"")
-    match = re.search(r"/queue/item/([0-9]+)/?$", headers.get("Location", ""))
-    if code != 201 or not match:
-        raise Problem("Probe submission uncertain. Check the queue before retrying.")
-    event("PROBE", "accepted queue " + match[1])
-    print("Probe queued |", match[1], "| use Q to identify its build, then J on", name)
+    from build_monitor import submitted
+    return submitted(c, route, code, headers)

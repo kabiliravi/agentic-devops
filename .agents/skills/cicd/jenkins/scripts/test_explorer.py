@@ -80,9 +80,11 @@ class ApiTests(unittest.TestCase):
     def test_copy(self):
         self.c.auth = "fixture"
         with patch.object(self.c, "health", return_value={}), \
+                patch.object(self.c, "read", return_value={"name":"copy"}) as read, \
                 patch.object(self.c, "request", return_value=(302, {}, b"")) as request, \
                 patch("builtins.input", side_effect=["5", "1", "team/demo", "copy", "POST /job/team/createItem"]):
             explorer.explore(self.c, w.menu)
+        read.assert_called_once_with("job/team/job/copy/", "name")
         self.assertEqual(request.call_args.args[0], "job/team/createItem")
         self.assertIn(("from", "demo"), request.call_args.args[1])
 

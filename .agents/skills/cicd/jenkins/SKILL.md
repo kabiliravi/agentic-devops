@@ -32,7 +32,7 @@ Use modern Jenkins LTS with a trusted CA, direct API access and a personal API t
 3. Use **H Health**, **F Jobs**, **U Queue**, **N Agents**, **K Plugins** and **W Views** before changes. Compare expected inventory and tenant with the engineer. Use **Y Recent builds** or **I Build details** for an existing job. Times are milliseconds. Check that the required agent label has capacity.
 4. To deploy a new job choose **C Create**, supply a path such as `team/smoke` in an existing folder and a reviewed Jenkinsfile. A local file creates a disabled sandboxed inline snapshot. A Git URL creates a disabled Pipeline from SCM as described below. Review agent labels, credential references and the source before enabling. Never embed credentials. Existing names are refused. Review in Jenkins before **E Enable**. Use **D Disable** to suspend scheduling.
 5. Choose **B Build** for ordinary jobs or **P Build with parameters** for declared public string and choice parameters. Verify defaults and downstream targets. Each write requires its own displayed action and full job name. Cancel with Enter if unsure. No simulated Jenkins write is available. Never approve for the operator or retry an uncertain POST automatically.
-6. Use **Q Track queue ID** to find the executable number, then **I** for its result. Queue records expire. Compare build history and causes in Jenkins if tracking is lost. Do not assume the latest build belongs to this request.
+6. B and P submit once. Follow the printed queue ID with Q if tracking is interrupted. I reads the exact build, its artifacts and console. The latest build can belong to another request.
 
 ### Keyboard and log viewer
 
@@ -46,7 +46,11 @@ Use the displayed letters in an interactive terminal. Git Bash users can run `sh
 | Ctrl+R | `:api` | REST explorer on the connected controller |
 | Ctrl+G | `:logs` | Local logs and back to the interrupted prompt |
 
-Open **Z** or Ctrl+G for the latest read-only Jenkins event log. F lists files.
+Open **Z** or Ctrl+G for the newest filtered build log, falling back to
+the latest session event log. F lists both kinds of files. Check the job,
+build number and UTC timestamp before acting. A running snapshot is partial.
+The viewer shows selected Pipeline stages, known steps, status, recognized
+errors and remediation hints. Use the secured Jenkins console for full output.
 N/C/M sort by name, creation or modification. A/D choose ascending or descending.
 Enter opens a file. Use arrows, Page Up/Down, Home/End and U to refresh.
 Search with /, toggle case with C or regex with R, then use Tab or P for next or
@@ -81,12 +85,33 @@ For one matching literal git step in local source, review the proposed ID
 and URL changes. Connected users choose A in Prerequisites. Type DRAFT to
 create a private sibling copy ending in .review. The draft contains source
 and may include sensitive content. Review the diff locally. No existing
-file is replaced. Discard the copy to cancel. Use normal review and approval
+file is replaced by DRAFT. Alternatively, APPLY updates the reviewed local
+Jenkinsfile or Groovy file after a verified temporary backup and a source
+comparison. Keep the original backup private and restore it before temporary
+cleanup if needed. No commits, pushes or builds follow automatically.
+Use normal review and approval
 before committing changes or rerunning a job that might deploy. Verify the
 failing stage checks out the intended branch and revision. For a deployed
 source change, revert through the repository's review process if necessary.
 Dynamic steps, ambiguous matches and unsupported credential types require
 separate review. No Groovy or console commands are executed by this scan.
+
+### Build verification
+
+Build requests, including REST explorer builds and probes, follow the
+returned queue ID on the connected controller. The CLI checks the assigned
+build number and queueId before reporting a final result. If the queue entry
+expires, it checks up to 50 recent builds for a unique match. The default
+poll interval is three seconds with a five-minute tracking window. A timeout
+leaves the job running. Use Q to resume without resubmission. A submitted
+build may deploy even if its response is lost. Never retry blindly.
+
+After completion the CLI reads consoleText for the exact build. J and I
+also retrieve existing logs. The API response limit is 4 MiB. Permission
+errors and oversized logs do not invalidate an already verified result.
+For SCM authentication errors choose W to examine the job workspace or S
+for local source. Guided copy, stop and queue cancellation operations check
+the affected resource. Custom writes require operator verification.
 
 ### Job prerequisites and agent checks
 

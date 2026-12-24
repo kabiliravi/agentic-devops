@@ -16,6 +16,7 @@ from git_access import guide
 from session import session
 import terminal as ui
 import logbook
+import build_monitor
 from requirements_check import review, offline
 from runtime import open_setup
 from menus import ExitCLI, letters, menu
@@ -260,13 +261,7 @@ def change(c, action, name, path, check=False):
     except Problem as error:
         raise Problem(f"{action} outcome unknown for {name}. Inspect before retrying. {error}") from None
     if action in ("Build", "Parameters"):
-        location = urlsplit(headers.get("Location", "")).path
-        match = re.search(r"/queue/item/(\d+)/?$", location)
-        if code != 201 or not match:
-            raise Problem(f"HTTP {code}. Queue submission unverified.")
-        logbook.event("QUEUE", "accepted ID " + match[1])
-        print("Accepted | queue ID", match[1], "| use Q to check progress. Build success pending.")
-        return
+        return build_monitor.submitted(c, path, code, headers)
     if code not in (200, 201, 302, 303):
         raise Problem(f"HTTP {code}. Change unverified.")
     try:
@@ -295,8 +290,8 @@ def operate(c, pending=""):
     choices = {"O": "Docker setup on Jenkins host / agent",
                "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Diagnose build, Jenkinsfile and plugin requirements",
                "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
-               "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
-               "6": "Recent builds", "7": "Build details and artifact names",
+               "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
+               "6": "Recent builds", "7": "Build details, console log and artifacts",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
                "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect and return to main menu"}
     compact = False
@@ -374,8 +369,13 @@ def operate(c, pending=""):
             elif key in "12345":
                 inventory(c, key)
             elif key == "Q":
-                item = c.read("queue/item/" + number() + "/", "id,cancelled,executable[number]")
-                display([item], ["id", "cancelled", "executable"])
+                saved = dict(session.scope or {})
+                queue = number()
+                path = job_path(saved["job"]) if saved.get("job") and saved.get("number") == queue else None
+                if not path and session.scope:
+                    session.remember("job", "")
+                    session.remember("number", queue)
+                build_monitor.follow(c, int(queue), path)
             else:
                 prompt = "New Jenkins job name (or folder/job): " if key == "C" else "Full job path (folder/job): "
                 name = session.ask("job", prompt.rstrip(": "))
@@ -391,7 +391,13 @@ def operate(c, pending=""):
                 elif key == "6":
                     display(c.read(path, f"builds[{fields}]{{0,10}}").get("builds"), fields.split(","))
                 elif key == "7":
-                    item = c.read(path + number() + "/", fields + ",artifacts[fileName]")
+                    requested = int(number())
+                    item = c.read(path + str(requested) + "/", fields + ",artifacts[fileName]")
+                    if item.get("number") != requested:
+                        raise Problem("Build number mismatch.")
+                    state = "RUNNING" if item.get("building") else item.get("result")
+                    if state in build_monitor.RESULTS or state == "RUNNING":
+                        build_monitor.capture(c, path, requested, state)
                     display([item], fields.split(","))
                     display(item.get("artifacts", []), ["fileName"])
                 else:

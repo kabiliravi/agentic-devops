@@ -16,7 +16,7 @@ from git_access import guide
 from session import session
 import terminal as ui
 import logbook
-from requirements_check import review
+from requirements_check import review, offline
 from runtime import open_setup
 from menus import ExitCLI, letters, menu
 
@@ -293,7 +293,7 @@ def number():
 
 def operate(c, pending=""):
     choices = {"O": "Docker setup on Jenkins host / agent",
-               "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Job prerequisites and plugin installation",
+               "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Diagnose build, Jenkinsfile and plugin requirements",
                "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Track queue ID", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details and artifact names",
@@ -439,6 +439,7 @@ def home():
         ui.reset()
         last = session.last
         choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
+                   "A": "Analyze saved build log and Jenkinsfile offline",
                    "3": "No, install locally or restart a local WAR", "D": "Docker setup via SSH or locally",
                    "J": "Java setup via SSH or locally", "Y": "Python setup via SSH or locally", "0": "Exit"}
         if last:
@@ -452,6 +453,9 @@ def home():
         key = menu("JENKINS  /  Is Jenkins already installed?", choices, level="home")
         if key == "0":
             return
+        if key == "A":
+            offline()
+            continue
         if key in ("D", "J", "Y"):
             host = urlsplit(last["url"]).hostname if last else None
             open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], host)

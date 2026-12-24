@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Match a failed HTTPS checkout to literal Groovy arguments. Never run build code."""
+from dataclasses import dataclass, field
+import os
+import re
+
+from terminal import ask
+
+ID = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
+SOFT_LIMIT = 1048576
+
+
+def repository(url):
+    # Drop userinfo from comparison and output. Do not equate different paths or ports.
+    match = re.fullmatch(r"https://(?:[^/@\s]+@)?([a-zA-Z0-9.-]+(?::\d{1,5})?)(/[A-Za-z0-9._/-]+)", url)
+    if not match or any(p in (".", "..") for p in match[2].split("/")):
+        return ""
+    return "https://" + match[1].lower() + match[2].rstrip("/").removesuffix(".git")
+
+
+@dataclass
+class Evidence:
+    stage: str = ""
+    missing: str = ""
+    repo: str = ""
+    verified: dict = field(default_factory=dict)
+    docker: bool = False
+    launcher: bool = False
+    revisions: dict = field(default_factory=dict)
+    failed: bool = False
+    ambiguous: bool = False
+    failures: int = 0
+
+    def read(self, text):
+        stage = credential = current = missing = ""
+        started = False
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.startswith("[Pipeline] { ("):
+                stage = line[14:-1] if line.endswith(")") else ""
+            if line in ("[Pipeline] git", "[Pipeline] checkout", "[Pipeline] // stage",
+                        "[Pipeline] stage", "[Pipeline] Start of Pipeline"):
+                credential = current = missing = ""
+            if line == "[Pipeline] // stage":
+                stage = ""
+            if line.startswith("[Pipeline] parallel"):
+                self.ambiguous = True
+            if line.startswith("[Pipeline] withDockerContainer"):
+                started = True
+            if started and line.startswith("$ docker top "):
+                self.docker = True
+            if "Warning: JENKINS-30600:" in line:
+                self.launcher = True
+            m = re.fullmatch("using credential (" + ID + ")", line)
+            if m:
+                credential, missing = m[1], ""
+            m = re.fullmatch(r"""Warning: Credentials?Id ["'](""" + ID + r""")["'] could not be found\.""", line, re.I)
+            if m:
+                missing, credential = m[1], ""
+            if line.startswith("> git config remote.origin.url "):
+                current = repository(line.split()[4])
+            if line.startswith("> git fetch "):
+                current = next((repository(word) for word in line.split() if word.startswith("https://")), "")
+            m = re.match(r"> git checkout -f ([a-f0-9]{40,64})\b", line)
+            if m and current and credential:
+                self.verified.setdefault(current, set()).add(credential)
+                self.revisions[current] = m[1]
+            m = re.search(r"fatal: Authentication failed for ['\"]([^'\"]+)['\"]", line)
+            if m:
+                self.failures += 1
+                self.repo = repository(m[1])
+                self.missing = missing
+                self.stage = stage if re.fullmatch(r"[\w .()/:-]{1,100}", stage) else ""
+                if current and current != self.repo:
+                    self.ambiguous = True
+        self.failed = bool(re.search(r"(?m)^Finished: FAILURE\s*$", text))
+        if self.failures > 1 or "Finished: SUCCESS" in text:
+            self.ambiguous = True
+
+    def replacement(self):
+        ids = self.verified.get(self.repo, set())
+        if self.failed and self.missing and not self.ambiguous and len(ids) == 1 and self.missing not in ids:
+            return next(iter(ids))
+
+    def describe(self):
+        if not self.failures:
+            return
+        print("SCM |", self.stage or "Check stage", "| HTTPS Git authentication failed.")
+        if self.missing:
+            print("Credential unavailable to this job:", self.missing, "| Check ID, folder scope and type.")
+        if self.docker:
+            print("Docker reached container startup. Check Git access before changing Docker.")
+        if self.launcher:
+            print("JENKINS-30600 is a separate launcher warning. Git may run on the agent.")
+        if self.replacement():
+            print("Earlier checkout of the same repository used:", self.replacement())
+            print("Compare the Jenkinsfile with revision", self.revisions[self.repo], "before editing.")
+            print("If branch, directory and revision are identical, review whether the second checkout is needed.")
+        else:
+            print("No unique credential match. Verify repository access and a job-visible HTTPS credential.")
+        print("Review skipped stages after checkout succeeds.")
+
+
+# Mask comments and strings while preserving offsets. Only simple literal arguments are editable.
+TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|'{3}.*?'{3}|"{3}.*?"{3}|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*" """.strip(), re.S)
+ARG = re.compile(r"""([a-zA-Z]\w*)\s*:\s*(['"])([^'"\r\n\\$]*)\2""")
+
+
+def matches(text, evidence):
+    if not evidence.missing:
+        return
+    masked = TOKEN.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), text)
+    stages = []
+    for st in re.finditer(r"\bstage\s*\(", masked):
+        literal = re.compile(r"""\s*['"]([^'"\r\n$]+)['"]\s*\)""").match(text, st.end())
+        stages.append((st.start(), literal[1] if literal else None))
+    index = 0
+    current = ""
+    for step in re.finditer(r"(?m)(?:^|(?<=[{;]))[ \t]*git\b", masked):
+        while index < len(stages) and stages[index][0] < step.start():
+            current = stages[index][1]
+            index += 1
+        if stages and evidence.stage and current != evidence.stage:
+            continue
+        pos = step.end()
+        args = {}
+        parenthesized = re.compile(r"[ \t]*\(").match(text, pos)
+        if parenthesized:
+            pos = text.index("(", pos) + 1
+        while True:
+            pos = re.compile(r"\s*").match(text, pos).end()
+            match = ARG.match(text, pos)
+            if not match or match[1] in args:
+                break
+            args[match[1]] = match
+            pos = match.end()
+            sep = re.compile(r"[ \t]*,").match(text, pos)
+            if sep:
+                pos = sep.end()
+                continue
+            if parenthesized:
+                close = re.compile(r"\s*\)").match(text, pos)
+                if not close:
+                    break
+                pos = close.end()
+            if not re.compile(r"[ \t]*(?://[^\n]*)?(?:\r?\n|$|;|})").match(text, pos):
+                break
+            cred, url = args.get("credentialsId"), args.get("url")
+            if cred and url and cred[3] == evidence.missing and evidence.repo and repository(url[3]) == evidence.repo:
+                yield cred, url
+            break
+
+
+def preview(report):
+    evidence = report.checkout
+    evidence.describe()
+    if not evidence.missing:
+        return
+    candidates = []
+    references = 0
+    for name, text, path in report.groovy:
+        # Count even indirect occurrences conservatively, e.g. a second GitSCM definition.
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if evidence.missing in line:
+                references += line.count(evidence.missing)
+                if references <= 8:
+                    print("Credential ID reference:", name, "line", line_no)
+        for cred, url in matches(text, evidence):
+            print("Source match:", name, "line", text.count("\n", 0, cred.start()) + 1)
+            candidates.append((path, text, cred, url))
+    new = evidence.replacement()
+    if len(candidates) != 1 or references != 1 or not new:
+        if report.groovy:
+            print("Review git / checkout credentialsId and URL in the failing stage.")
+            print("Check shared libraries, variables and multiple matches. No automatic draft.")
+        return
+    path, text, cred, url = candidates[0]
+    print("Proposed change | credentialsId:", evidence.missing, "->", new)
+    edits = [(cred.start(3), cred.end(3), new)]
+    if "@" in url[3]:
+        print("Remove embedded Git login. Keep branch, repository and Docker image unchanged.")
+        edits.append((url.start(3), url.end(3), "https://" + url[3].split("@", 1)[1]))
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    if path:
+        return path, candidates[0][1], text
+    print("For a draft, select S and choose the local checkout at the failing revision.")
+
+
+def draft(plan):
+    path, original, updated = plan
+    dest = path.with_name(path.name + ".review")
+    print("Local draft only:", dest, "| Contains the pipeline source. Keep it private.")
+    print("Confirm the failing revision, repository, stage and credential scope. No Jenkins or Git changes.")
+    if ask("Type DRAFT to create a new copy, Enter cancels > ").strip() != "DRAFT":
+        return
+    try:
+        if path.resolve() != path or not path.is_file() or path.stat().st_size > SOFT_LIMIT:
+            print("Source unavailable. Scan again.")
+            return
+        raw = path.read_bytes()
+        if raw.decode("utf-8-sig") != original:
+            print("Source changed. Scan again.")
+            return
+        output = updated.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf8")
+        with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as f:
+            f.write(output)
+        if dest.read_bytes() == output:
+            print("Draft verified. Review the diff, submit through source control and rerun the approved job.")
+        else:
+            print("Draft verification failed. Inspect the copy before retrying.")
+    except FileExistsError:
+        print("Draft already exists. No overwrite.")
+    except (OSError, UnicodeError):
+        print("Cannot verify draft. Check source and destination before retrying.")
+

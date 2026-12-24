@@ -7,6 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from controller import Problem
+import checkout_review
 from logbook import event
 from runtime import open_setup
 from terminal import ask, paint
@@ -52,7 +53,7 @@ SHELL = re.compile(r"""\b(sh|bat|pwsh|powershell)\s*(?:\(\s*)?(?:[^\n'"]{0,100}?
 CALL = re.compile(r"(?<![\w.])([a-zA-Z]\w*)\b(?=\s*(?:\(|\{|['\"]|[a-zA-Z_]\w*\s*:|\.))")
 FAILURES = {
     "SCM checkout failed - check access, branch and Git host trust": r"could not read from remote|authentication failed|host key verification failed|couldn't find any revision",
-    "Credential unavailable - check scope and ID": r"could not find credentials|credentialsid.+not found|credential.+not found",
+    "Credential unavailable - check scope and ID": r"could not find credentials|credentials?id.+could not be found|credential.+not found",
     "Agent capacity or label mismatch": r"still waiting to schedule|doesn.t have label|no nodes with the label",
     "Script permissions - check executable mode and service identity": r"permission denied|access is denied",
     "Missing file - check checkout, workspace and working directory": r"no such file or directory|cannot find the path|cannot find the file",
@@ -73,6 +74,8 @@ class Report:
     scripts: set = field(default_factory=set)
     source: bool = False
     status: str = ""
+    checkout: checkout_review.Evidence = field(default_factory=checkout_review.Evidence)
+    groovy: list = field(default_factory=list, repr=False)
 
 
 def commands(report, text):
@@ -168,6 +171,7 @@ def local_scan(report, source, root):
             report.notes.add("Unreadable script: " + name)
             continue
         if name == source or name.endswith(".groovy"):
+            report.groovy.append((name, text, path))
             scan(report, text)
         elif name.endswith((".sh", ".bash", ".ps1", ".bat", ".cmd")):
             commands(report, text)
@@ -183,6 +187,7 @@ def local_scan(report, source, root):
 
 
 def console(report, text):
+    report.checkout.read(text)
     count = 0
     for line in text.splitlines():
         step = re.fullmatch(r"\[Pipeline\] (\w+)", line)
@@ -257,6 +262,7 @@ def config(report, data):
         report.source = True
     inline = root.findtext("definition/script")
     if inline:
+        report.groovy.append(("inline Pipeline", inline, None))
         scan(report, inline)
     return root.findtext("definition/scriptPath") or "Jenkinsfile"
 
@@ -294,6 +300,7 @@ def workspace_scan(c, path, script, report):
             report.notes.add("Cannot read workspace source: " + name)
             continue
         if name == script or name.endswith(".groovy"):
+            report.groovy.append((name, text, None))
             scan(report, text)
         elif name.endswith((".sh", ".bash", ".cmd", ".bat", ".ps1")):
             commands(report, text)
@@ -339,6 +346,29 @@ def inspect(c, path, xml=None, local=None, build="lastBuild"):
     return report
 
 
+def offline():
+    report = Report()
+    try:
+        logfile = Path(ask("Local Jenkins console log file > ").strip().strip('"')).expanduser()
+        if not logfile.is_file() or logfile.stat().st_size > 4194304:
+            print("Choose a regular console log up to 4 MiB.")
+            return
+        console(report, logfile.read_bytes().decode("utf-8-sig", "replace"))
+        source = ask("Local Jenkinsfile at the build revision (Enter for log only) > ").strip().strip('"')
+        if source:
+            path = Path(source).expanduser().resolve(strict=True)
+            if not path.is_file():
+                print("Choose a Jenkinsfile, not a directory.")
+                return
+            local_scan(report, path.name, path.parent)
+        plan = checkout_review.preview(report)
+        report_job(report, connected=False)
+        if plan:
+            checkout_review.draft(plan)
+    except (OSError, ValueError, Problem):
+        print("Check file paths and read permissions.")
+
+
 def inventory(c, report):
     payload = c.read("pluginManager/", "plugins[shortName,version,active,enabled,dependencies[shortName,optional,version]]")
     plugins = payload.get("plugins")
@@ -382,10 +412,11 @@ def inventory(c, report):
     return missing, inactive, installed
 
 
-def report_job(report):
+def report_job(report, connected=True):
     print(paint("JOB CHECK  |  " + (report.status or "configuration only")))
     if not report.source:
-        print("PARTIAL | No Pipeline source. Choose S for a checkout or W for an available workspace.")
+        print("PARTIAL | No Pipeline source.", "Choose S for a checkout or W for an available workspace."
+              if connected else "Select a local Jenkinsfile to locate the failing step.")
         event("CHECK", "No source available")
     if report.tools:
         print("Agent tools to verify:", ", ".join(sorted(report.tools)))
@@ -460,6 +491,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
     attempted = set()
     while True:
         report = inspect(c, path, xml, local, None if xml is not None else build)
+        plan = checkout_review.preview(report)
         report_job(report)
         try:
             missing, inactive, installed = inventory(c, report)
@@ -484,7 +516,9 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
-        if "docker" in report.tools:
+        if plan:
+            options["A"] = "Create reviewed local checkout fix (.review copy)"
+        if "docker" in report.tools and not report.checkout.docker:
             print("Use D to install Docker on the Jenkins machine via SSH. Verify the executor first.")
             options["D"] = "Docker CLI setup on Jenkins host / agent"
         if report.tools & {"java", "javac"}:
@@ -507,7 +541,9 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if key in ("D", "J", "Y"):
             open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], c.parts.hostname)
             continue
-        if key == "W":
+        if key == "A" and plan:
+            checkout_review.draft(plan)
+        elif key == "W":
             local = "workspace"
         elif key == "S":
             from session import session

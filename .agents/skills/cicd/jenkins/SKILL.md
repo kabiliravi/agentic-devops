@@ -63,6 +63,31 @@ the build identity before retrying a job. Exit setup to return to Jenkins.
 
 The launcher's private temporary directory is printed at startup. It is named `jenkins-cli-logs` on Windows or `jenkins-cli-logs-UID` on Unix under the system temp directory. Files rotate by session and at approximately 500 KiB. The viewer reads only generated filenames. Events include action names, HTTP methods and statuses, plugin states, recognized Pipeline steps, queue IDs and categorized errors. Raw console text, configuration XML, URLs, authentication data, payloads and arbitrary script output stay out of event files. Logs can be lost on temporary-directory cleanup. The state file and Jenkins build records are separate.
 
+### Diagnose Git authentication failures
+
+Choose A on the home screen to inspect a saved console log (up to 4 MiB)
+and an optional local Jenkinsfile without connecting. For a connected job
+choose J, select the job and failed build number, then W to read workspace
+source or S to scan a local checkout. Workspace files can change between
+builds. Compare the source against the reported checkout revision.
+
+Check the failing stage, job-visible credential ID and the earlier checkout
+of the same HTTPS repository. Check folder scope, credential type and read
+access. A successful Docker pull followed by Git authentication failure
+does not require reinstalling Docker. Review any container launcher warning
+separately. Never enter a token into a source URL.
+
+For one matching literal git step in local source, review the proposed ID
+and URL changes. Connected users choose A in Prerequisites. Type DRAFT to
+create a private sibling copy ending in .review. The draft contains source
+and may include sensitive content. Review the diff locally. No existing
+file is replaced. Discard the copy to cancel. Use normal review and approval
+before committing changes or rerunning a job that might deploy. Verify the
+failing stage checks out the intended branch and revision. For a deployed
+source change, revert through the repository's review process if necessary.
+Dynamic steps, ambiguous matches and unsupported credential types require
+separate review. No Groovy or console commands are executed by this scan.
+
 ### Job prerequisites and agent checks
 
 Choose **J** at the connected controller. Enter the full Jenkins job path and either a build number or lastBuild. Queue IDs are separate. **Q** identifies the assigned build if the queue record still exists. The [checker](scripts/requirements_check.py) also runs before confirmation for C, E, B and P. A new job uses the proposed XML. Existing jobs use config.xml, build metadata and consoleText when accessible. Use Job/Read, appropriate configuration, workspace and plugin visibility. A partial or inaccessible result cannot prove readiness.

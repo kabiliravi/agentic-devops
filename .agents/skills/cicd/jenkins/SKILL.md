@@ -161,14 +161,14 @@ The [SCM helper](scripts/scm.py) works with the Jenkins [Git plugin](https://plu
 
 ### Bitbucket Cloud repository keys
 
-Choose G then B while authenticated, or B at Git checkout authentication
-during new Pipeline creation. The sibling bitbucket skill generates a
-dedicated Ed25519 key and verifies repository access key registration.
-Use verified HTTPS or an operator-verified numeric loopback SSH tunnel.
-The credential ID and label default to jenkins-creds. An existing job
-needs its Git URL and credentialsId changed to SSH independently.
-No private key is sent to Bitbucket. Reopen with the same controller,
-folder, repository and ID to finish an interrupted registration.
+Choose B on Jenkins home or G then B while connected. During Pipeline
+creation B on the Git authentication menu links the new credential.
+SSH to the Linux controller as jenkins or an operator using sudo. Verify
+host identity, service user, folder scope and the Jenkins loopback port.
+The remote helper stores its Ed25519 pair under the Jenkins user's .ssh
+directory and submits the private key to the local Jenkins API. Only the
+public key is offered to Bitbucket. The default label is jenkins-creds.
+Existing HTTPS jobs need a separate SSH URL and credential ID update.
 See the [Bitbucket guide](../../bitbucket/SKILL.md) for rollback.
 
 ### Choose Git credentials and SSH access

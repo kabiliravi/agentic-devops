@@ -5,8 +5,8 @@ import socket
 import sys
 from pathlib import Path
 
-REQUIRED = ['ssh-keygen']
-OPTIONAL = ['git', 'ssh']
+REQUIRED = ['ssh']
+OPTIONAL = ['git']
 CLUSTER = False
 
 

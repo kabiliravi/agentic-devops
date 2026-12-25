@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import io
-import tempfile
-import unittest
+import os
 from contextlib import redirect_stdout
 from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+import unittest
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 
 import bitbucket_link as bridge
+import jenkins_host as host
 import git_access
 import scm
 from controller import Controller, Problem
@@ -16,74 +20,91 @@ from controller import Controller, Problem
 class Link(unittest.TestCase):
     def setUp(self):
         self.out = self.enterContext(redirect_stdout(io.StringIO()))
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.ui = Mock(home=self.home, data={})
         self.api = bridge.provider()
-        self.api.label_for = Mock(return_value="jenkins-creds")
-        self.cloud = Mock(repo="team/repo")
-        self.api.login = Mock(return_value=self.cloud)
-        self.c = Mock(wraps=None, url="https://jenkins.example", auth=True)
-        self.c.parts.scheme = "https"
-        self.c.read.side_effect = [{"credentials":[]},{"credentials":[{"id":"jenkins-creds"}]}]
-        self.c.request.return_value = (200, {}, b"")
+        self.ui = Mock(data={})
+        self.c = Controller("http://jenkins.example")
         self.public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "A"*43 + " jenkins-creds"
-        self.gen = self.enterContext(patch.object(bridge, "generate", return_value=(self.public,"private-fixture")))
-        self.row = {"key": " ".join(self.public.split()[:2]), "label":"jenkins-creds"}
 
-    def run_setup(self):
-        return bridge.setup(self.c,self.api,self.ui,folder="job/team/")
+    def test_direct(self):
+        self.ui.ask.return_value = "vm"
+        with patch.object(bridge,"identify",return_value="vm") as check:
+            self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","jenkins"))
+            check.assert_called_once_with("example","22","jenkins")
 
-    def test_link(self):
-        self.cloud.keys.side_effect = [[],[],[self.row]]
-        self.ui.ask.side_effect = ["GENERATE jenkins-creds","ADD team/repo"]
-        self.assertEqual(self.run_setup(), ("ssh://git@bitbucket.org/team/repo.git","jenkins-creds"))
-        self.assertEqual(self.c.request.call_args.args[0],
-                         "job/team/credentials/store/folder/domain/_/createCredentials")
-        xml = ET.fromstring(self.c.request.call_args.kwargs["body"])
-        self.assertEqual(xml.findtext("username"),"git")
+    def test_fallback_without_reset(self):
+        self.ui.ask.side_effect = ["operator","vm",""]
+        with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
+            self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","operator"))
+            execute.assert_not_called()
+
+    def test_reset_then_verify(self):
+        self.ui.ask.side_effect = ["operator","vm","E"]
+        with patch.object(bridge,"identify",side_effect=["","vm","vm"]) as check, patch(
+                "subprocess.run",return_value=Mock(returncode=0)) as execute:
+            self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","jenkins"))
+            self.assertIn("sudo passwd jenkins",execute.call_args.args[0][-1])
+            check.assert_called_with("example","22","jenkins")
+
+    def test_mismatch(self):
+        self.ui.ask.side_effect = ["operator","other"]
+        with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
+            self.assertIsNone(bridge.select_login(self.ui,"example","22"))
+            execute.assert_not_called()
+
+    def test_ssh_arguments(self):
+        for value in ("-proxy", "host;ls", "bad@host"):
+            with self.assertRaises(Problem):
+                bridge.connection(value,"22","jenkins")
+        self.assertIn("StrictHostKeyChecking=yes",bridge.connection("vm","22","jenkins"))
+        args = shlex.split(bridge.remote_command(["team/repo","jenkins-creds","/",8080,"vm",""], True))
+        self.assertEqual(args[:5], ["sudo","-H","-u","jenkins","--"])
+        self.assertNotIn("private-fixture", str(args))
+
+    def test_publish(self):
+        self.ui.ask.side_effect = ["vm","22","team/demo","jenkins-creds","8080","A","ADD team/demo"]
+        cloud = Mock(repo="team/demo")
+        cloud.keys.side_effect = [[],[dict(label="jenkins-creds",key=self.public)]]
+        with patch("sys.stdin.isatty",return_value=True), patch.object(self.out,"isatty",return_value=True), patch(
+                "shutil.which", return_value="ssh"), patch.object(bridge,"select_login",return_value=("vm","operator")), patch.object(
+                bridge,"receive",return_value=self.public), patch.object(self.api,"login",return_value=cloud):
+            self.assertEqual(bridge.setup(self.c,self.api,self.ui,folder=""),
+                             ("ssh://git@bitbucket.org/team/demo.git","jenkins-creds"))
+        self.assertEqual(cloud.request.call_args.args[1]["key"],self.public)
+
+    def test_remote_storage(self):
+        user = Mock(pw_name="jenkins",pw_uid=1001,pw_dir="/var/lib/jenkins")
+        mark = self.api.fingerprint(self.public)
+        private = Mock()
+        private.read_text.return_value = "private-fixture"
+        with patch.dict("sys.modules", {"pwd":Mock(getpwuid=Mock(return_value=user))}), patch(
+                "os.geteuid",create=True,return_value=1001), patch("os.umask"), patch(
+                "socket.gethostname",return_value="vm"), patch.object(host,"verify_controller"), patch(
+                "getpass.getpass",return_value="token-fixture"), patch("builtins.input",side_effect=[
+                    "admin","GENERATE jenkins-creds"]), patch.object(host,"pair",return_value=(private,self.public)), patch.object(
+                host,"request",side_effect=[{},None,{"jenkins-creds":"Bitbucket deploy "+mark}]) as request:
+            host.run("team/demo","jenkins-creds","/credentials/",8080,"vm","")
+        xml = ET.fromstring(request.call_args_list[1].args[-1])
         self.assertEqual(xml.findtext("privateKeySource/privateKey"),"private-fixture")
-        self.assertEqual(self.cloud.request.call_args.args[1]["key"], self.public)
-        for value in [self.out.getvalue(), str(self.cloud.mock_calls), str(self.ui.mock_calls),
-                      next(self.home.glob("*.pub")).read_text()]:
-            self.assertNotIn("private-fixture",value)
+        self.assertEqual(xml.findtext("username"),"git")
+        self.assertIn("BITBUCKET_PUBLIC " + self.public,self.out.getvalue())
+        self.assertNotIn("private-fixture",self.out.getvalue())
+        self.assertNotIn("token-fixture",self.out.getvalue())
 
-    def test_resume(self):
-        self.ui.ask.side_effect = ["GENERATE jenkins-creds","","RESUME","ADD team/repo"]
-        self.cloud.keys.side_effect = [[],[],[],[self.row]]
-        self.assertIsNone(self.run_setup())
-        self.c.read.side_effect = [{"credentials":[{"id":"jenkins-creds"}]}]
-        self.assertTrue(self.run_setup())
-        self.gen.assert_called_once()
-        self.c.request.assert_called_once()
-        self.cloud.request.assert_called_once()
+    def test_stream(self):
+        child = Mock(stdout=io.BytesIO(b"prompt\r\nBITBUCKET_PUBLIC "+self.public.encode()+b"\r\n"))
+        child.wait.return_value = 0
+        with patch("subprocess.Popen") as start:
+            start.return_value.__enter__.return_value = child
+            self.assertEqual(bridge.receive(["ssh"]),self.public)
 
-    def test_no_overwrite(self):
-        self.cloud.keys.return_value = [self.row]
-        with self.assertRaises(Problem):
-            self.run_setup()
-        with self.assertRaises(Problem):
-            self.run_setup()
-        self.gen.assert_not_called()
-        self.c.request.assert_not_called()
-        self.cloud.request.assert_not_called()
-
-    def test_unverified_jenkins(self):
-        self.ui.ask.return_value = "GENERATE jenkins-creds"
-        self.cloud.keys.return_value = []
-        self.c.read.side_effect = [{"credentials":[]},{"credentials":[]}]
-        with self.assertRaises(Problem):
-            self.run_setup()
-        self.cloud.request.assert_not_called()
-
-    def test_security(self):
-        c = Controller("http://jenkins.example")
-        c.http_opt_in = True
-        with self.assertRaises(Problem):
-            bridge.secure(c)
-        bridge.secure(Controller("http://127.0.0.1:18080"))
-        for value in ("other.org/team/repo", "https://bitbucket.org@other.org/team/repo", "team/../repo"):
-            with self.assertRaises(self.api.KeyProblem):
-                self.api.repository(value)
+    @unittest.skipUnless(os.name=="posix" and Path("/usr/bin/ssh-keygen").exists(),"Unix permissions")
+    def test_pair_reuse(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        key, public = host.pair(root,"jenkins-creds","team/demo",os.getuid())
+        self.assertEqual(key.stat().st_mode & 0o777,0o600)
+        self.assertEqual(host.pair(root,"jenkins-creds","team/demo",os.getuid())[1],public)
+        with self.assertRaises(host.Stop):
+            host.pair(root,"jenkins-creds","team/other",os.getuid())
 
     def test_scm_handoff(self):
         with patch("builtins.input",side_effect=["",""]), patch.object(

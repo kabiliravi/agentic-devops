@@ -464,7 +464,7 @@ def home():
     while True:
         ui.reset()
         last = session.last
-        choices = {"1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
+        choices = {"B": "Bitbucket SSH key setup on Jenkins host", "1": "Yes, on a machine", "2": "Yes, managed Jenkins / PaaS",
                    "A": "Analyze saved build log and Jenkinsfile offline",
                    "3": "No, install locally or restart a local WAR", "D": "Docker setup via SSH or locally",
                    "J": "Java setup via SSH or locally", "Y": "Python setup via SSH or locally", "0": "Exit"}
@@ -479,6 +479,13 @@ def home():
         key = menu("JENKINS  /  Is Jenkins already installed?", choices, level="home")
         if key == "0":
             return
+        if key == "B":
+            from bitbucket_link import link
+            try:
+                link()
+            except Problem as exc:
+                print("Bitbucket setup stopped |", exc)
+            continue
         if key == "A":
             offline()
             continue

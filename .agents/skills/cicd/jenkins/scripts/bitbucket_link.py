@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Bridge authenticated Jenkins to the sibling Bitbucket Cloud skill."""
-import hashlib
+"""SSH to the controller. Only a validated public key returns to the CLI."""
+import base64
 import importlib.util
+import json
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
-import tempfile
+import sys
+import zlib
 
 from controller import Problem
 from runtime import UI, Jump
-from scm import ids
+import terminal
 
 
 def provider():
@@ -22,98 +26,189 @@ def provider():
     return module
 
 
-def secure(client):
-    if client.parts.scheme != "https" and client.parts.hostname not in ("127.0.0.1", "::1"):
-        raise Problem("Private key transfer requires Jenkins HTTPS or a verified numeric loopback SSH tunnel. Reconnect first.")
+def connection(host, port, login, first=False):
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,252}", host) or not re.fullmatch(
+            r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,100}", login):
+        raise Problem("Use a simple SSH hostname, alias and account.")
+    if not re.fullmatch("[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise Problem("Invalid SSH port.")
+    return ["ssh", "-o", "StrictHostKeyChecking=" + ("ask" if first else "yes"),
+            "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ConnectTimeout=12",
+            "-o", "NumberOfPasswordPrompts=1", "-p", port, "-l", login]
 
 
-def generate(label):
-    tool = shutil.which("ssh-keygen")
-    if not tool:
-        raise Problem("Install OpenSSH Client or Git for Windows and reopen the terminal.")
-    with tempfile.TemporaryDirectory(prefix="jenkins-deploy-") as tmp:
-        key = Path(tmp)/"deploy"
+def identify(host, port, login):
+    command = ("test -x /usr/bin/python3 && test -x /usr/bin/ssh-keygen && "
+               "id jenkins >/dev/null && systemctl is-active --quiet jenkins.service && "
+               "hostname && id -un")
+    result = subprocess.run(connection(host, port, login, True) + ["-T", host, command],
+                            stdout=subprocess.PIPE, timeout=90)
+    lines = result.stdout.decode("ascii", "replace").strip().splitlines()
+    if result.returncode or len(lines) != 2 or lines[1] != login or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}", lines[0]):
+        return ""
+    return lines[0]
+
+
+# A password reset never enables password authentication globally. Check the
+# effective account policy first. The user's existing admin session stays open.
+ENABLE = r'''set -eu
+test "$(hostname)" = "$1"
+entry=$(getent passwd jenkins)
+shell=$(printf '%s\n' "$entry" | cut -d: -f7)
+case "$shell" in
+  /bin/bash|/bin/sh|/usr/bin/bash|/usr/bin/sh) change=no ;;
+  /usr/sbin/nologin|/sbin/nologin|/bin/false|/usr/bin/false) change=yes ;;
+  *) echo 'Unknown service shell. Ask the host administrator.'; exit 1 ;;
+esac
+set -- $SSH_CONNECTION
+policy=$(sudo /usr/sbin/sshd -T -C "user=jenkins,addr=$1,host=$1,laddr=$3,lport=$4")
+if ! printf '%s\n' "$policy" | grep -qx 'passwordauthentication yes'; then
+  echo 'Server password login is disabled. Use the sudo workflow. No SSH policy changed.'
+  exit 1
+fi
+echo "Current shell: $shell. Record it for rollback. Save the new password in your password manager."
+echo 'Resetting the password cannot restore the previous password. Confirm recovery access.'
+printf 'Type RESET to set a new jenkins password and allow an interactive shell: '
+read -r ok
+test "$ok" = RESET
+sudo passwd jenkins
+if test "$change" = yes; then sudo /usr/sbin/usermod -s /bin/bash jenkins; fi
+echo 'Remember the new password. A fresh SSH login will be checked.'
+'''
+
+
+def select_login(ui, host, port):
+    print("Verify any first-use SSH fingerprint against the VM console. Stop on a mismatch.")
+    print("Connecting as jenkins on", host)
+    login = "jenkins"
+    name = identify(host, port, login)
+    if not name:
+        print("Direct login unavailable or checks failed. Verify Linux, Jenkins service, Python 3 and OpenSSH.")
+        login = ui.ask("SSH administrator with sudo (blank cancels)", default=ui.data.get("admin:" + host, ""))
+        if not login or login == "-":
+            return
+        name = identify(host, port, login)
+        if not name:
+            raise Problem("SSH or host checks failed. No changes made.")
+        ui.remember("admin:" + host, login)
+    print("SSH target", name, "|", login + "@" + host, "| port", port)
+    if ui.ask("Confirm expected Jenkins hostname") != name:
+        return
+    if login != "jenkins":
+        print("Enter uses sudo as jenkins without changing the account. E enables direct login if permitted.")
+        print("Direct login exposes controller data and job privileges. Confirm backup and recovery access first.")
+        choice = ui.ask("Enter for sudo, E for password setup, X cancels").upper()
+        if choice == "E":
+            result = subprocess.run(connection(host, port, login) +
+                                    ["-tt", host, "sh -c " + shlex.quote(ENABLE) + " setup " + shlex.quote(name)])
+            if result.returncode or identify(host, port, "jenkins") != name:
+                raise Problem("Direct SSH not verified. Inspect account state. Retry using sudo without another reset.")
+            login = "jenkins"
+        elif choice:
+            return
+    return name, login
+
+
+def remote_command(args, admin):
+    source = Path(__file__).with_name("jenkins_host.py")
+    if source.is_symlink():
+        raise Problem("Linked helper refused.")
+    data = source.read_bytes() + b"\nmain(" + json.dumps(args).encode("ascii") + b")\n"
+    encoded = base64.b64encode(zlib.compress(data)).decode("ascii")
+    code = "import base64,zlib;exec(zlib.decompress(base64.b64decode('" + encoded + "')))"
+    return ("sudo -H -u jenkins -- " if admin else "") + "/usr/bin/python3 -I -B -c " + shlex.quote(code)
+
+
+def receive(command):
+    # Stream the remote terminal, including sudo/getpass prompts. No transcript or secret logging.
+    public = None
+    buf = bytearray()
+    with subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0) as child:
         try:
-            subprocess.run([tool, "-q", "-t", "ed25519", "-N", "", "-C", label, "-f", str(key)],
-                           check=True, timeout=30, stdin=subprocess.DEVNULL, capture_output=True)
-            public = key.with_suffix(".pub").read_text("ascii").strip()
-            derived = subprocess.run([tool, "-y", "-f", str(key)], check=True, timeout=15,
-                                     stdin=subprocess.DEVNULL, capture_output=True).stdout.decode("ascii")
-            if derived.split()[:2] != public.split()[:2]:
-                raise Problem("Generated public key does not match private key.")
-            return public, key.read_text("ascii")
-        except (OSError, subprocess.SubprocessError, UnicodeError):
-            raise Problem("Key generation failed. Check OpenSSH and local key policy.") from None
+            while True:
+                chunk = child.stdout.read(4096)
+                if not chunk:
+                    break
+                sys.stdout.write(chunk.decode("utf8", "replace"))
+                sys.stdout.flush()
+                buf.extend(chunk)
+                while b"\n" in buf:
+                    line, _, rest = buf.partition(b"\n")
+                    buf = bytearray(rest)
+                    if line.startswith(b"BITBUCKET_PUBLIC "):
+                        public = line.decode("ascii").strip().split(" ", 1)[1]
+                if len(buf) > 4096:
+                    buf.clear()
+            if child.wait() or not public:
+                raise Problem("No verified public key returned. Inspect Jenkins before retrying.")
+            return public
+        except BaseException:
+            if child.poll() is None:
+                child.terminate()
+            raise
 
 
 def setup(c, api, ui, repo="", folder=None):
-    from deploy_key import ssh_credential
     from workflow import job_path
-    secure(c)
-    if not c.auth:
-        raise Problem("Use L to authenticate to Jenkins before linking Bitbucket.")
-    if folder is None:
-        name = ui.ask("Existing Jenkins folder, blank for controller-wide store")
-        folder = job_path(name) if name else ""
-    domain = folder + "credentials/store/" + ("folder" if folder else "system") + "/domain/_/"
+    if not sys.stdin.isatty() or not sys.stdout.isatty() or not shutil.which("ssh"):
+        raise Problem("Open an interactive terminal with the OpenSSH client installed.")
+    hint = c.parts.hostname if c else ""
+    host = ui.ask("Jenkins Linux host", default=hint or ui.data.get("ssh_host", ""))
+    if not host:
+        return
+    port = ui.ask("SSH port", default=ui.data.get("port:" + host, "22"))
+    connection(host, port, "jenkins")
+    ui.remember("ssh_host", host)
+    ui.remember("port:" + host, port)
+    selected = select_login(ui, host, port)
+    if not selected:
+        return
+    name, login = selected
+    repo = api.repository(repo or ui.ask("Bitbucket workspace/repository", default=ui.data.get("repository", "")))
+    ui.remember("repository", repo)
     label = api.label_for(ui)
-    exists = label in ids(c, domain)
-    cloud = api.login(ui, repo)
-    scope = c.url + "/" + domain
-    tag = hashlib.sha256(f"{scope}|{label}|{cloud.repo}".encode()).hexdigest()
-    saved = ui.home / (tag + ".pub")
-    print("Jenkins", scope, "| SSH username git | ID", label)
-    print("Bitbucket repository", cloud.repo, "| Read-only access key")
-    if exists:
-        if not saved.is_file() or saved.is_symlink() or saved.stat().st_size > 1024:
-            raise Problem("Jenkins ID already exists without a local matching public receipt. Never overwrite it. Review or select another ID.")
-        public = saved.read_text("ascii").strip()
-        print("Existing ID. Local public receipt:", api.fingerprint(public))
-        print("Confirm this Jenkins credential has not been replaced since provisioning.")
-        if ui.ask("Type RESUME to verify or finish the upload") != "RESUME":
-            return
-    else:
-        if any(row["label"] == label for row in cloud.keys()):
-            raise Problem("Bitbucket label already exists. No Jenkins credential created.")
-        if saved.exists() or saved.is_symlink():
-            raise Problem("Previous public receipt exists. Inspect both stores and choose a fresh ID if needed.")
-        print("Creates a temporary unencrypted key on this workstation. A crash may leave files.")
-        print("Credential available to", "folder jobs and descendants." if folder else "jobs across the controller.")
-        print("Verify scope, backup and recovery. Removing this credential can disrupt checkouts.")
-        if ui.ask("Type GENERATE " + label + " to create and store the Jenkins key") != "GENERATE " + label:
-            return
-        public, private = generate(label)
-        print("Generated Ed25519 fingerprint", api.fingerprint(public))
-        with saved.open("x", encoding="ascii") as stream:
-            stream.write(public + "\n")
-        print("Public key receipt:", saved)
-        ui.remember("pending", "jenkins")
-        ui.event("jenkins_pending")
-        try:
-            code, _, _ = c.request(domain + "createCredentials", body=ssh_credential(label, private),
-                                   mime="application/xml")
-        finally:
-            del private
-        if code not in (200, 201, 204, 302, 303) or label not in ids(c, domain):
-            raise Problem(f"HTTP {code}. Jenkins ID unverified. Inspect Jenkins before retrying.")
-        ui.event("jenkins_verified")
-    print("Jenkins credential ID present. Public key receipt:", saved)
-    print("If upload stops, rerun with this same repository, store and ID.")
-    if api.publish(ui, cloud, label, public):
-        url = "ssh://git@bitbucket.org/" + cloud.repo + ".git"
-        print("Use SSH URL", url, "| credentialsId", label)
-        print("Verify Git host keys on the build agent. Existing HTTPS checkouts are unchanged.")
+    if folder is None:
+        scope = ui.ask("Jenkins folder (blank for controller-wide credentials)")
+        folder = job_path(scope) if scope else ""
+    context = c.parts.path.rstrip("/") if c else ui.ask("Jenkins context path (blank for root)").rstrip("/")
+    if not re.fullmatch(r"(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*", context):
+        raise Problem("Invalid Jenkins context path.")
+    domain = context + "/" + folder + "credentials/store/" + ("folder" if folder else "system") + "/domain/_/"
+    local_port = ui.ask("Jenkins HTTP port on the VM loopback interface", default=ui.data.get("http:" + host, "8080"))
+    if not re.fullmatch(r"[0-9]{1,5}", local_port) or not 1 <= int(local_port) <= 65535:
+        raise Problem("Invalid Jenkins port.")
+    ui.remember("http:" + host, local_port)
+    print("Only enter your Jenkins web login at the verified remote prompt. The Linux and API passwords differ.")
+    command = remote_command([repo, label, domain, int(local_port), name, context], login != "jenkins")
+    ui.remember("pending", "jenkins")
+    public = receive(connection(host, port, login) + ["-tt", host, command])
+    mark = api.fingerprint(public)
+    print("Public key fingerprint", mark)
+    print("Repository settings > Access keys > Add key | Label", label)
+    print(public)
+    print("A uploads via Bitbucket API. Enter lets you paste the public key above manually.")
+    ui.remember("pending", "")
+    if ui.ask("A to register automatically").upper() != "A":
+        print("Manual registration selected. Verify the matching fingerprint in Bitbucket before using SSH.")
+        print("SSH URL: ssh://git@bitbucket.org/" + repo + ".git | credentialsId:", label)
+        return
+    if api.publish(ui, api.login(ui, repo), label, public):
+        url = "ssh://git@bitbucket.org/" + repo + ".git"
+        print("Use", url, "| credentialsId", label, "| Verify agent host keys. Existing jobs are unchanged.")
         return url, label
 
 
-def link(c, repo="", folder=None, ui=None):
+def link(c=None, repo="", folder=None, ui=None):
     api = provider()
     ui = ui or UI("bitbucket")
     try:
-        if ui.data.get("pending"):
-            print("Previous change incomplete. Checking existing entries before any new submission.")
         return setup(c, api, ui, repo, folder)
-    except (api.KeyProblem, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
-        raise Problem(str(exc) if isinstance(exc, api.KeyProblem) else "Check both stores before retrying.") from None
+    except api.KeyProblem as exc:
+        raise Problem(str(exc)) from None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise Problem("SSH incomplete. Inspect the host and credential stores before retrying.") from None
     except Jump:
         print("Cancelled. Verify any pending registration.")
+    finally:
+        terminal.refresh()

@@ -130,7 +130,7 @@ def scm_pipeline(c, folder, url, menu):
                         "G": "Set up credentials | manual, Windows or Unix host key generation",
                         "0": "Cancel"})
         if urlsplit(repo).hostname == "bitbucket.org":
-            choices["B"] = "Generate and link Bitbucket repository SSH key"
+            choices["B"] = "SSH to Jenkins and link Bitbucket repository key"
         mode = menu("Git checkout authentication", choices)
         if mode != "G":
             break

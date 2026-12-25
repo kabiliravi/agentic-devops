@@ -18,24 +18,12 @@ def jenkins(ui):
         raise api.KeyProblem("Jenkins requires Python 3.11+.")
     if str(sibling) not in sys.path:
         sys.path.insert(0, str(sibling))
-    from controller import Controller, Problem
-    from bitbucket_link import link, secure
-    import terminal
-    print("Use verified Jenkins HTTPS or numeric loopback through a verified SSH tunnel.")
-    address = ui.ask("Jenkins URL", default=ui.data.get("controller", ""))
-    if not address:
-        return
+    from controller import Problem
+    from bitbucket_link import link
     try:
-        c = Controller(address)
-        secure(c)
-        ui.remember("controller", c.url)
-        c.health()
-        if c.login() is not None:
-            link(c, ui=ui)
+        link(ui=ui)
     except Problem as exc:
         print("Jenkins link stopped |", exc)
-    except terminal.Jump:
-        print("Returned to Bitbucket.")
 
 
 def main():
@@ -45,7 +33,7 @@ def main():
             if ui.data.get("pending"):
                 print("Previous change pending. Use J with the same target or L to inspect existing keys.")
             choice = ui.workflow("Bitbucket Cloud / Repository access", [
-                ("J", ">", "Generate Jenkins SSH credential and register repository key"),
+                ("J", ">", "SSH to Jenkins, generate host key pair and link Bitbucket"),
                 ("L", ">", "List repository SSH key fingerprints"),
                 ("A", ">", "Register an existing Ed25519 public key file"),
                 ("D", ">", "Check local prerequisites"),

@@ -12,11 +12,12 @@ keys and write access are outside this workflow.
 
 ## Prerequisites
 
-Python 3.10+ for the standalone launcher. Jenkins linking requires Python
-3.11+, the sibling Jenkins skill and OpenSSH ssh-keygen on the workstation.
-Use a trusted workstation and a private temporary directory. The Jenkins
-controller needs SSH Credentials, Git and credential View/Create access.
-Use Jenkins HTTPS or a verified SSH tunnel on numeric loopback.
+Python 3.10+ for standalone Bitbucket operations. Jenkins linking uses
+Python 3.11+ on the workstation, the sibling Jenkins skill and OpenSSH.
+The trusted Linux VM needs an active jenkins.service, a jenkins account,
+Python 3.8+, ssh-keygen and a local HTTP Jenkins listener. Require SSH
+Credentials, Git and Credentials/View and Create access. The administrator
+fallback needs sudo permission to run Python as jenkins.
 
 ## Inputs to gather
 
@@ -30,11 +31,18 @@ The Jenkins API token is separate.
 
 Launch sh start.sh or start.bat. J links Jenkins, L lists key fingerprints,
 A registers a public .pub file, D checks local tools and P shows recovery.
-From connected Jenkins choose G then B. During new Pipeline creation B
+From Jenkins home choose B, or G then B while connected. During new Pipeline creation B
 at Git authentication fills in the SSH URL and credential ID automatically.
 
+Verify the SSH host fingerprint and hostname. If direct jenkins login is
+unavailable, provide an administrator login. Enter uses sudo as jenkins.
+E optionally changes the service account password and restricted shell
+when the server already permits password login. See the recovery guide.
+
 Review the default jenkins-creds ID. Confirm GENERATE followed by the ID
-to store a new Jenkins SSH credential. Confirm ADD followed by the repository
+to generate or reuse the Jenkins host key pair and store the SSH credential.
+Choose A for the Bitbucket API or copy the displayed public line into
+Repository settings > Access keys. Confirm ADD followed by the repository
 to register only its public key. Enter cancels a confirmation.
 
 ## Verification
@@ -54,6 +62,7 @@ can disrupt builds. Do not delete a key used by another job.
 Verify targets and permissions before reading or writing. Confirm backups
 and tested recovery. Approve each change independently. Never log private
 keys or tokens. Trust only reviewed tools and code. Service changes require
-explicit approval. The workstation briefly holds an unencrypted private
-key in a private temporary folder. Only public receipts are retained after
-normal cleanup. Review local temporary storage after crashes.
+explicit approval. The unencrypted private key persists under the service
+account home and in Jenkins Credentials. Keep the host and jobs trusted.
+The SSH session prompts for the Jenkins web token on the host. The
+Bitbucket API token is entered locally. Never give either token to a job.

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Keep workstation SSH, Jenkins authentication and repository checkout separate."""
 import re
+import ipaddress
 from terminal import ask as input
 import shlex
-import subprocess
+import terminal
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from controller import Problem, normalize
-from session import session
+from session import session, safe
 
 
 def ssh_url(value):
@@ -67,33 +68,67 @@ Git credentials on Windows or Unix | no SSH login to Jenkins required
 
 
 def cache_operator_key():
-    print("Use a separate operator key already enrolled by your SSH administrator.")
-    print("Without one, decline and use the normal SSH login prompt if the server permits it.")
-    print("Optional | cache an existing operator login key in your local SSH agent for one hour.")
-    print("Processes with agent access could sign as you. No password or Git deploy key is saved.")
-    if input("Cache your operator key? [y/N] ").strip().lower() != "y":
-        return
-    path = Path(input("Existing operator private key path: ").strip().strip('"')).expanduser()
-    if not path.is_file() or path.suffix == ".pub":
-        raise Problem("Choose an existing operator key file.")
-    path = path.resolve()
-    if subprocess.run(["ssh-add", "-t", "3600", str(path)]).returncode:
-        raise Problem("Agent unavailable or timed cache unsupported. Retry without caching.")
-    print("To unload early use ssh-add -d with the same local key path.")
-    return path
+    while True:
+        print("SSH login to the Jenkins host | separate from the Bitbucket deploy key")
+        print("  [Enter] No key or unsure - use normal SSH login (password if allowed)")
+        print("  [P] Password login only (if enabled on the host)")
+        print("  [B] Switch to guided Bitbucket Cloud deploy key setup")
+        print("  [K] Cache an existing operator login key for one hour")
+        print("  [X] Back to Git access")
+        choice = input("SSH login > ").strip().upper()
+        if choice in ("", "N"):
+            return None
+        if choice in ("P", "B", "X"):
+            return choice
+        if choice != "K":
+            continue
+        print("Only use a key already authorized on this host. Agent clients can sign as you.")
+        raw = input("Operator private key path (Enter if unsure, ! for menu): ").strip().strip('"')
+        if not raw:
+            return None
+        if raw == "!":
+            continue
+        try:
+            path = Path(raw).expanduser().resolve()
+            if not path.is_file() or path.suffix.lower() == ".pub":
+                print("No usable private key file. Press Enter for normal SSH login.")
+                continue
+            if not terminal.run_external(["ssh-add", "-t", "3600", str(path)]).returncode:
+                print("To unload early use ssh-add -d with the same local key path.")
+                return path
+        except (OSError, RuntimeError, ValueError):
+            pass
+        print("Could not cache that key. Press Enter for normal SSH login.")
 
 
-def remote_setup():
+def retry_address(host, hint, ask):
+    print("SSH could not connect to", host, "| If the hostname does not resolve, use the VM IP.")
+    print("Verify the address and SSH host key. Stop on a key mismatch.")
+    try:
+        ip = ipaddress.ip_address(hint)
+        default = str(ip) if not ip.is_loopback and str(ip) != host else ""
+    except ValueError:
+        default = ""
+    while True:
+        label = "Jenkins SSH IP address or corrected hostname (! cancels)"
+        answer = ask(label + (f" [{default}]" if default else "") + ": ").strip() or default
+        if answer in ("", "!"):
+            return ""
+        if safe("ssh_host", answer):
+            return answer
+        print("Enter just the address without a URL, username or port.")
+
+
+def remote_setup(hint=""):
     print("Unix controller | use a verified SSH host and an authorized operator with sudo.")
     print("Requires the reviewed Jenkins skill on the host, Python 3.11+, OpenSSH and SSH Credentials.")
     print("No service password, shell, sshd configuration or authorized_keys will be changed.")
-    host = session.ask("ssh_host", "Trusted SSH alias or hostname (! cancels)", automatic=False)
+    host = session.ask("ssh_host", "Trusted SSH IP address, hostname or alias (! cancels)", hint, automatic=False)
     if not host:
         return False
-    session.remember("ssh_host", host)
     user = input("Operator SSH username: ").strip()
     port = session.ask("ssh_port", "SSH port", "22", automatic=False)
-    if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", host)
+    if (not safe("ssh_host", host)
             or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.-]*", user)
             or not re.fullmatch("[0-9]{1,5}", port) or not 1 <= int(port) <= 65535):
         raise Problem("Invalid SSH host, account or port.")
@@ -101,16 +136,47 @@ def remote_setup():
     identity = cache_operator_key()
     ssh = ["ssh", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no",
            "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=12", "-p", port]
-    if identity:
+    if identity == "X":
+        return False
+    if identity == "B":
+        return "B"
+    if identity == "P":
+        ssh.extend(["-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no"])
+    elif identity:
         ssh.extend(["-i", str(identity), "-o", "IdentitiesOnly=yes"])
-    dest = f"{user}@{host}"
-    print("Read-only SSH check |", dest, "port", port)
+    folder = (session.scope or {}).get("remote_dir", "/opt/jenkins-skill")
+    if not re.fullmatch(r"/[A-Za-z0-9_./-]+", folder) or ".." in folder.split("/"):
+        folder = "/opt/jenkins-skill"
     probe = "hostname && uname -s && id -un && id jenkins && /usr/bin/python3 --version && command -v ssh-keygen"
-    if subprocess.run(ssh + ["-T", dest, probe]).returncode:
-        raise Problem("Check host trust, operator login, Jenkins account and prerequisites.")
+    probe += " && { test -f " + shlex.quote(folder.rstrip("/") + "/scripts/deploy_key.py") + " || exit 42; }"
+    while True:
+        dest = f"{user}@{host}"
+        print("Read-only SSH check |", dest, "port", port)
+        status = terminal.run_external(ssh + ["-T", dest, probe]).returncode
+        if status in (0, 42):
+            session.remember("ssh_host", host)
+            break
+        if status != 255:
+            raise Problem("Check the Jenkins account and prerequisites.")
+        host = retry_address(host, hint, input)
+        if not host:
+            return False
+    if status == 42:
+        print("SSH connected. Jenkins deploy helper missing or inaccessible in", folder)
+        print("[B] Guided Bitbucket setup without a server installation (Enter)")
+        print("[D] Specify an existing helper folder    [X] Back")
+        choice = input("Setup [B] > ").strip().upper()
+        if choice in ("", "B"):
+            return "B"
+        if choice != "D":
+            return False
     print("Verify the account and home with the Jenkins service owner. A nologin shell is OK.")
     print("Keep the helper in a trusted directory outside workspaces, writable only by administrators.")
-    folder = session.ask("remote_dir", "Absolute Jenkins skill folder on server", "/opt/jenkins-skill", automatic=False)
+    folder = session.ask("remote_dir", "Jenkins helper folder on server (B for guided Bitbucket, ! cancels)", "" if status == 42 else folder, automatic=False)
+    if not folder:
+        return False
+    if folder.upper() == "B":
+        return "B"
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", folder) or ".." in folder.split("/"):
         raise Problem("Invalid installation directory.")
     session.remember("remote_dir", folder)
@@ -124,7 +190,7 @@ def remote_setup():
     from terminal import reset
     reset()
     session.stage("submitted")
-    if subprocess.run(ssh + ["-tt", dest, command]).returncode:
+    if terminal.run_external(ssh + ["-tt", dest, command]).returncode:
         raise Problem("Setup incomplete. Inspect Jenkins credentials before retrying.")
     return True
 
@@ -132,12 +198,19 @@ def remote_setup():
 def guide(menu, client=None):
     while True:
         key = menu("Git access | independent of your Jenkins API login", {
-            "B": "Bitbucket Cloud - generate key on Jenkins host via SSH",
+            "B": "Bitbucket Cloud - generate a new deploy key via SSH (no existing deploy key needed)",
             "1": "Windows / any OS - add credentials manually without machine login",
             "2": "Unix - connect as operator and generate deploy key as jenkins",
             "0": "Return"})
         if key == "0":
             return
+        if key == "2":
+            result = remote_setup(client.parts.hostname if client else "")
+            if result is True:
+                return
+            if result != "B":
+                continue
+            key = "B"
         if key == "B":
             from bitbucket_link import link
             if client is None:
@@ -146,5 +219,3 @@ def guide(menu, client=None):
                 return
         elif key == "1":
             manual()
-        elif remote_setup():
-            return

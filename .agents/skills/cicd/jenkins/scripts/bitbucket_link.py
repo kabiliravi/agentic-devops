@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import socket
 import shlex
 import shutil
 import subprocess
@@ -27,7 +28,7 @@ def provider():
 
 
 def connection(host, port, login, first=False):
-    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,252}", host) or not re.fullmatch(
+    if not re.fullmatch(r"[a-zA-Z0-9_:][a-zA-Z0-9_.:-]{0,252}", host) or not re.fullmatch(
             r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,100}", login):
         raise Problem("Use a simple SSH hostname, alias and account.")
     if not re.fullmatch("[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
@@ -37,12 +38,22 @@ def connection(host, port, login, first=False):
             "-o", "NumberOfPasswordPrompts=1", "-p", port, "-l", login]
 
 
+class UnresolvedHost(Exception):
+    pass
+
+
 def identify(host, port, login):
     command = ("test -x /usr/bin/python3 && test -x /usr/bin/ssh-keygen && "
                "id jenkins >/dev/null && systemctl is-active --quiet jenkins.service && "
                "hostname && id -un")
-    result = subprocess.run(connection(host, port, login, True) + ["-T", host, command],
+    result = terminal.run_external(connection(host, port, login, True) + ["-T", host, command],
                             stdout=subprocess.PIPE, timeout=90)
+    if result.returncode == 255:
+        # Give OpenSSH aliases and proxy configurations the first attempt.
+        try:
+            socket.getaddrinfo(host, int(port))
+        except socket.gaierror:
+            raise UnresolvedHost from None
     lines = result.stdout.decode("ascii", "replace").strip().splitlines()
     if result.returncode or len(lines) != 2 or lines[1] != login or not re.fullmatch(
             r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}", lines[0]):
@@ -100,7 +111,7 @@ def select_login(ui, host, port):
         print("Direct login exposes controller data and job privileges. Confirm backup and recovery access first.")
         choice = ui.ask("Enter for sudo, E for password setup, X cancels").upper()
         if choice == "E":
-            result = subprocess.run(connection(host, port, login) +
+            result = terminal.run_external(connection(host, port, login) +
                                     ["-tt", host, "sh -c " + shlex.quote(ENABLE) + " setup " + shlex.quote(name)])
             if result.returncode or identify(host, port, "jenkins") != name:
                 raise Problem("Direct SSH not verified. Inspect account state. Retry using sudo without another reset.")
@@ -123,6 +134,7 @@ def remote_command(args, admin):
     return ("sudo -H -u jenkins -- " if admin else "") + "/usr/bin/python3 -I -B -c " + shlex.quote(code)
 
 
+@terminal.external_console()
 def receive(command):
     # Stream the remote terminal, including sudo/getpass prompts. No transcript or secret logging.
     public = None
@@ -157,16 +169,24 @@ def setup(c, api, ui, repo="", folder=None):
     if not sys.stdin.isatty() or not sys.stdout.isatty() or not shutil.which("ssh"):
         raise Problem("Open an interactive terminal with the OpenSSH client installed.")
     hint = c.parts.hostname if c else ""
-    host = ui.ask("Jenkins Linux host", default=hint or ui.data.get("ssh_host", ""))
+    host = ui.ask("Jenkins Linux SSH IP address, hostname or alias", default=ui.data.get("ssh_host:" + hint) or hint or ui.data.get("ssh_host", ""))
     if not host:
         return
     port = ui.ask("SSH port", default=ui.data.get("port:" + host, "22"))
-    connection(host, port, "jenkins")
-    ui.remember("ssh_host", host)
-    ui.remember("port:" + host, port)
-    selected = select_login(ui, host, port)
+    from git_access import retry_address
+    while True:
+        connection(host, port, "jenkins")
+        try:
+            selected = select_login(ui, host, port)
+            break
+        except UnresolvedHost:
+            host = retry_address(host, hint, ui.ask)
+            if not host:
+                return
     if not selected:
         return
+    ui.remember("ssh_host:" + hint, host)
+    ui.remember("port:" + host, port)
     name, login = selected
     repo = api.repository(repo or ui.ask("Bitbucket workspace/repository", default=ui.data.get("repository", "")))
     ui.remember("repository", repo)

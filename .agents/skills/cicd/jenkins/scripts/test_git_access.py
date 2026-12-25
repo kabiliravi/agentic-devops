@@ -54,8 +54,43 @@ class GitAccessTests(unittest.TestCase):
         self.assertIn("sudo -H -u jenkins", run.call_args.args[0][-1])
         self.assertIn("ForwardAgent=no", run.call_args.args[0])
 
+    def test_unresolved_host_retries_with_controller_ip(self):
+        answers = ["vm", "operator", "2222", "", "", "", "RUN operator@192.0.2.1"]
+        with patch("builtins.input", side_effect=answers), patch.object(git_access.session, "remember") as save, patch(
+                "subprocess.run", side_effect=[Mock(returncode=i) for i in (255, 0, 0)]) as run:
+            self.assertTrue(git_access.remote_setup("192.0.2.1"))
+        save.assert_any_call("ssh_host", "192.0.2.1")
+        for call in run.call_args_list[1:]:
+            self.assertIn("operator@192.0.2.1", call.args[0])
+            self.assertIn("2222", call.args[0])
+            self.assertIn("StrictHostKeyChecking=yes", call.args[0])
+
+    def test_missing_helper_restores_console_before_redirect(self):
+        with patch("builtins.input", side_effect=["vm", "operator", "", "", ""]), patch(
+                "subprocess.run", return_value=Mock(returncode=42)), patch("terminal.refresh") as refresh:
+            self.assertEqual(git_access.remote_setup(), "B")
+            refresh.assert_called_once()
+
+    def test_terminal_restored_on_ssh_exception(self):
+        with patch("subprocess.run", side_effect=OSError), patch("terminal.refresh") as refresh:
+            with self.assertRaises(OSError):
+                git_access.terminal.run_external(["ssh"])
+            refresh.assert_called_once()
+
+    def test_no_key(self):
+        for answers in (["K", ""], ["K", "missing.pub", ""], ["K", "!", "P"]):
+            with patch("builtins.input", side_effect=answers), patch("subprocess.run") as run:
+                self.assertEqual(git_access.cache_operator_key(), answers[-1] or None)
+                run.assert_not_called()
+
+    def test_redirect(self):
+        client = Mock()
+        with patch.object(git_access, "remote_setup", return_value="B"), patch("bitbucket_link.link", return_value=True) as link:
+            git_access.guide(Mock(side_effect=["2"]), client)
+            link.assert_called_once_with(client)
+
     def test_agent_ttl(self):
-        with patch("builtins.input", side_effect=["y", __file__]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+        with patch("builtins.input", side_effect=["K", __file__]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
             git_access.cache_operator_key()
         self.assertEqual(run.call_args.args[0][:3], ["ssh-add", "-t", "3600"])
 

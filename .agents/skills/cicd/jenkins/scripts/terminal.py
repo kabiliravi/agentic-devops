@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Windows console and POSIX terminal controls. Redirected input stays line based."""
 import builtins
+import subprocess
+from contextlib import contextmanager
 import os
 import sys
 import shutil
@@ -15,7 +17,10 @@ def detect():
         import ctypes
         kernel = ctypes.windll.kernel32
         import msvcrt
-        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        try:
+            handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        except (OSError, ValueError, AttributeError):
+            return False
         mode = ctypes.c_ulong()
         return bool(kernel.GetConsoleMode(handle, ctypes.byref(mode)) and
                     kernel.SetConsoleMode(handle, mode.value | 4))
@@ -27,6 +32,20 @@ def refresh():
     LIVE = detect()
     COLOR = LIVE and "NO_COLOR" not in os.environ
     ICONS = LIVE and (sys.stdout.encoding or "").lower() == "utf-8"
+
+
+@contextmanager
+def external_console():
+    """OpenSSH can reset the Windows console output mode even on failure."""
+    try:
+        yield
+    finally:
+        refresh()
+
+
+def run_external(*args, **kwargs):
+    with external_console():
+        return subprocess.run(*args, **kwargs)
 
 
 refresh()

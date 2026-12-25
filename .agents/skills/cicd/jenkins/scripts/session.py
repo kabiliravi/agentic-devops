@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Local, allowlisted operator defaults. Never record a prompt transcript."""
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,12 @@ def safe(field, value):
     if field == "method":
         return value in ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD")
     if field == "ssh_host":
+        if ":" in value and "%" not in value:
+            try:
+                ipaddress.IPv6Address(value)
+                return True
+            except ValueError:
+                return False
         return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value))
     if field == "ssh_repo" and not value.startswith("ssh://git@"):
         return False

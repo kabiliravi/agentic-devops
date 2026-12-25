@@ -25,6 +25,16 @@ class Link(unittest.TestCase):
         self.c = Controller("http://jenkins.example")
         self.public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "A"*43 + " jenkins-creds"
 
+    def test_dns_retry_before_admin(self):
+        with patch("sys.stdin.isatty",return_value=True), patch.object(self.out,"isatty",return_value=True), patch(
+                "shutil.which", return_value="ssh"), patch("subprocess.run", return_value=Mock(returncode=255)) as run, patch(
+                "socket.getaddrinfo", side_effect=bridge.socket.gaierror):
+            self.ui.ask.side_effect = ["vm", "22", "192.0.2.1", "!"]
+            bridge.setup(self.c,self.api,self.ui)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("192.0.2.1", run.call_args.args[0])
+        self.ui.remember.assert_not_called()
+
     def test_direct(self):
         self.ui.ask.return_value = "vm"
         with patch.object(bridge,"identify",return_value="vm") as check:

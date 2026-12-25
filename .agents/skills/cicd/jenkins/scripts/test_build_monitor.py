@@ -56,7 +56,7 @@ class Tracking(unittest.TestCase):
             def do_GET(self):
                 route = self.path.split("?")[0]
                 requests.append(("GET", route))
-                rows = {"/ci/job/team/job/demo/api/json": {"name":"demo", "buildable":True},
+                rows = {"/ci/job/team/job/demo/api/json": {"name":"demo", "buildable":True, "color":"red", "inQueue":False},
                         "/ci/queue/item/9/api/json": QUEUE,
                         "/ci/job/team/job/demo/42/api/json": DONE}
                 self.send_response(200)
@@ -69,14 +69,26 @@ class Tracking(unittest.TestCase):
         client = Controller("http://127.0.0.1:%d/ci" % server.server_port)
         client.auth = "fixture"
         session.begin(client.url, "B", True)
-        with patch.object(client, "health", return_value={}), patch("builtins.input", return_value="BUILD team/demo"):
-            self.assertEqual(workflow.change(client, "Build", "team/demo", PATH), "FAILURE")
+        session.remember("job", "team/demo")
+        with patch.object(client, "health", return_value={}), patch("workflow.menu", side_effect=["B", "0"]), patch(
+                "builtins.input", side_effect=["", "BUILD team/demo"]):
+            workflow.operate(client)
+        self.assertIn("Final result | team/demo #42 FAILURE", self.out.getvalue())
+        self.assertNotIn("JOB CHECK", self.out.getvalue())
         self.assertEqual(requests, [("GET","/ci/job/team/job/demo/api/json"),
                                     ("POST","/ci/job/team/job/demo/build"),
                                     ("GET","/ci/queue/item/9/api/json"),
                                     ("GET","/ci/job/team/job/demo/42/api/json"),
                                     ("GET","/ci/job/team/job/demo/42/consoleText")])
         self.assertIn("working-key", self.out.getvalue())
+
+    def test_cancel_before_post(self):
+        self.c.read.return_value = dict(name="demo", buildable=True, color="red", inQueue=False)
+        with patch("builtins.input", return_value=""), patch("workflow.review") as review:
+            workflow.change(self.c, "Build", "team/demo", PATH, check=True)
+        review.assert_not_called()
+        self.c.request.assert_not_called()
+        self.assertIn("No new build submitted", self.out.getvalue())
 
     def test_submit_once_and_follow(self):
         session.begin(self.c.url, "B", True)

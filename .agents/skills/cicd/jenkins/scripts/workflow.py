@@ -246,12 +246,32 @@ def change(c, action, name, path, check=False):
             impact = "May deploy, spend agent minutes and incur cloud charges. External effects may persist."
         else:
             impact = "Changes scheduling. Enabling may trigger paid builds. Reversing cannot undo executions."
-    if check and action in ("Create", "Build", "Parameters", "Enable"):
+    if check and action in ("Create", "Enable"):
         if not review(c, path, menu, xml=body if action == "Create" else None):
             return
     print(action, name, "on", c.url, "\n", impact)
     phrase = action.upper() + " " + name
-    if input(f"Confirm scope, environment, cost and tested recovery. Type {phrase}: ") != phrase:
+    if action in ("Build", "Parameters"):
+        print("NEW BUILD | Not submitted yet. Verify environment, costs and recovery.")
+        if state.get("inQueue"):
+            print("Already queued. Check U or Q before requesting another build.")
+        if state.get("color") == "red":
+            print("The previous build failed. A new run may fail again if the cause is unchanged.")
+        print("Type exactly:", phrase)
+        if check:
+            print("Optional: type J to inspect previous results before submitting.")
+        answer = input("Confirm new build (Enter cancels) > ")
+        if check and answer.strip().upper() == "J":
+            print("HISTORY ONLY | No new build submitted. Choose C to return to confirmation.")
+            if not review(c, path, menu):
+                print("Cancelled. No new build submitted.")
+                return
+            print("New build on", c.url, "| Type exactly:", phrase)
+            answer = input("Confirm new build (Enter cancels) > ")
+        if answer != phrase:
+            print("Cancelled. No new build submitted.")
+            return
+    elif input(f"Confirm scope, environment, cost and tested recovery. Type {phrase}: ") != phrase:
         print("Cancelled.")
         return
     logbook.event("CHANGE", action + " approved")
@@ -293,7 +313,7 @@ def operate(c, pending=""):
                "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details, console log and artifacts",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
-               "A": "REST API explorer", "B": "Build", "P": "Build with parameters", "0": "Disconnect and return to main menu"}
+               "A": "REST API explorer", "B": "Start new build", "P": "Start new build with parameters", "0": "Disconnect and return to main menu"}
     compact = False
     stepping_back = False
     while True:

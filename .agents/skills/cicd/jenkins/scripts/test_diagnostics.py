@@ -278,8 +278,9 @@ class Diagnostics(unittest.TestCase):
                               {"plugins": [{"shortName": "workflow-job", "active": True}]}]
         c.request.side_effect = [(200, {}, b"<flow-definition/>"),
                                  (200, {}, b"No such DSL method 'readJSON'")]
-        with patch("builtins.input", return_value=":back"):
+        with patch("builtins.input", side_effect=["J", ":back"]):
             workflow.change(c, "Build", "demo", "job/demo/", check=True)
+        self.assertIn("No new build submitted", self.output.getvalue())
         self.assertTrue(all(len(call.args) == 1 for call in c.request.call_args_list))
         self.assertIn("pipeline-utility-steps", self.output.getvalue())
         self.assertIn("Build #1 FAILURE", self.output.getvalue())

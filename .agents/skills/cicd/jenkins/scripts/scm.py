@@ -129,10 +129,12 @@ def scm_pipeline(c, folder, url, menu):
         choices.update({"4": "SSH - use Jenkins SSH private key credential ID",
                         "G": "Set up credentials | manual, Windows or Unix host key generation",
                         "0": "Cancel"})
+        if urlsplit(repo).hostname == "bitbucket.org":
+            choices["B"] = "Generate and link Bitbucket repository SSH key"
         mode = menu("Git checkout authentication", choices)
         if mode != "G":
             break
-        guide(menu)
+        guide(menu, c)
     if mode == "4":
         repo = choose_ssh(repo)
         print("Checkout", repo, "| use an SSH Username with private key credential for git.")
@@ -140,7 +142,14 @@ def scm_pipeline(c, folder, url, menu):
     if mode == "0":
         raise Problem("Cancelled.")
     key = ""
-    if mode != "1":
+    if mode == "B":
+        from bitbucket_link import link
+        linked = link(c, repo, folder)
+        if not linked:
+            raise Problem("Key registration incomplete. Pipeline creation stopped.")
+        repo, key = linked
+        session.stage("draft")
+    elif mode != "1":
         key = input("Jenkins credential ID (not a secret): ").strip()
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", key):
             raise Problem("Use a simple credential ID.")

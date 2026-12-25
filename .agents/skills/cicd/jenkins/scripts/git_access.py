@@ -129,15 +129,22 @@ def remote_setup():
     return True
 
 
-def guide(menu):
+def guide(menu, client=None):
     while True:
         key = menu("Git access | independent of your Jenkins API login", {
+            "B": "Bitbucket Cloud - create Jenkins SSH credential and add repository key",
             "1": "Windows / any OS - add credentials manually without machine login",
             "2": "Unix - connect as operator and generate deploy key as jenkins",
             "0": "Return"})
         if key == "0":
             return
-        if key == "1":
+        if key == "B":
+            from bitbucket_link import link
+            if client is None:
+                raise Problem("Connect to Jenkins first.")
+            if link(client):
+                return
+        elif key == "1":
             manual()
         elif remote_setup():
             return

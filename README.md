@@ -26,7 +26,7 @@ require reconciliation and temporary drafts must be previewed again.
 
 From this trusted checkout, open Git Bash and run `sh .agents/skills/start.sh`.
 Windows users can run `.agents\skills\start.bat`. Use Python 3.11+ for Jenkins.
-All 21 skills have interactive entries. Choose by letter or arrows and Enter.
+All 22 skills have interactive entries. Choose by letter or arrows and Enter.
 Page Up/Down changes pages. X returns from a child or exits the catalog.
 The catalog rediscovers skills each time a child exits. New skills without
 a launcher open in a read-only guide until a CLI is provided.
@@ -143,6 +143,7 @@ copies in sync when updating the shared module for standalone exports.
 | [gitlab-ci-pipelines](.agents/skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover, install and test a JDK locally or over SSH. |
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
+| [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Link Jenkins SSH credentials to read-only Bitbucket Cloud repository access keys. |
 | [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
 | [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-operations](.agents/skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |

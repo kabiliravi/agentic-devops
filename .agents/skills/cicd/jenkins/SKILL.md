@@ -159,6 +159,18 @@ The [SCM helper](scripts/scm.py) works with the Jenkins [Git plugin](https://plu
 6. After Jenkins reports the new ID, separately type `CREATE` followed by the full job name to create the disabled job. A cancelled or failed job creation leaves the credential in Jenkins. Reuse **E** on retry. To back out, confirm no dependents, authorize removal from the original store and revoke the unused provider token.
 7. Inspect the job in Jenkins under **Configure**. Confirm **Pipeline script from SCM**, Git URL, credential ID, branch specifier, script path and disabled state. Check for repository connection errors. A verified job or credential ID does not prove that checkout works. Review the branch and Jenkinsfile for deployments before separately authorizing **E** and **B**. Each run can fetch changed code. A checkout test can execute real deployment steps.
 
+### Bitbucket Cloud repository keys
+
+Choose G then B while authenticated, or B at Git checkout authentication
+during new Pipeline creation. The sibling bitbucket skill generates a
+dedicated Ed25519 key and verifies repository access key registration.
+Use verified HTTPS or an operator-verified numeric loopback SSH tunnel.
+The credential ID and label default to jenkins-creds. An existing job
+needs its Git URL and credentialsId changed to SSH independently.
+No private key is sent to Bitbucket. Reopen with the same controller,
+folder, repository and ID to finish an interrupted registration.
+See the [Bitbucket guide](../../bitbucket/SKILL.md) for rollback.
+
 ### Choose Git credentials and SSH access
 
 For checkout use the [Git plugin](https://plugins.jenkins.io/git/) with HTTPS username/password credentials or SSH private key credentials. These are separate from your Jenkins API login and any operating system account. **G** opens the [credential guide](scripts/git_access.py) from either the connected menu or repository setup.

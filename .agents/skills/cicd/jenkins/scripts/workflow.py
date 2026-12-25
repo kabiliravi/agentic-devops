@@ -309,7 +309,7 @@ def number():
 def operate(c, pending=""):
     choices = {"O": "Docker setup on Jenkins host / agent",
                "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Diagnose build, Jenkinsfile and plugin requirements",
-               "G": "Git credentials and SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
+               "G": "Git credentials and Bitbucket SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details, console log and artifacts",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
@@ -359,7 +359,7 @@ def operate(c, pending=""):
             else:
                 session.begin(c.url, key, c.auth, resuming)
             if key == "G":
-                guide(menu)
+                guide(menu, c)
                 session.stage("menu")
                 continue
             if key == "V":

@@ -41,6 +41,16 @@ class Link(unittest.TestCase):
             self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","jenkins"))
             check.assert_called_once_with("example","22","jenkins")
 
+    def test_blank_then_correct_hostname_without_reset(self):
+        self.ui.ask.side_effect = ["", "wrong", "debian-vm01"]
+        with patch.object(bridge, "identify", return_value="debian-vm01") as check, patch("subprocess.run") as run:
+            self.assertEqual(bridge.select_login(self.ui, "example", "22"), ("debian-vm01", "jenkins"))
+            check.assert_called_once()
+            run.assert_not_called()
+        self.assertIn("No password reset", self.out.getvalue())
+        self.assertIn("Hostname required", self.out.getvalue())
+        self.assertIn("Hostname mismatch", self.out.getvalue())
+
     def test_fallback_without_reset(self):
         self.ui.ask.side_effect = ["operator","vm",""]
         with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
@@ -56,7 +66,7 @@ class Link(unittest.TestCase):
             check.assert_called_with("example","22","jenkins")
 
     def test_mismatch(self):
-        self.ui.ask.side_effect = ["operator","other"]
+        self.ui.ask.side_effect = ["operator","other","!"]
         with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
             self.assertIsNone(bridge.select_login(self.ui,"example","22"))
             execute.assert_not_called()

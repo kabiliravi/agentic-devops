@@ -152,26 +152,39 @@ class Controller:
         if not sys.stdin.isatty():
             raise Problem("Token entry requires an interactive terminal.")
         print("Verify this trusted API endpoint before sending a token:", self.url)
-        while True:
-            user = input("Jenkins user ID (? for token instructions, blank cancels): ").strip()
-            if user != "?":
-                break
-            self.token_guide()
-        if not user or ":" in user:
-            raise Problem("Login cancelled or invalid user.")
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            try:
-                token = hidden("API token (hidden): ")
-            except getpass.GetPassWarning:
-                raise Problem("Hidden input unavailable.") from None
+        from skill_vault import Vault
+        vault = Vault("Jenkins API login", self.url, input)
+        if self.http_opt_in and self.parts.scheme == "http":
+            print("Remote HTTP exposes the token. Use HTTPS or a verified tunnel to enable saved login.")
+            saved = None
+        else:
+            saved = vault.choose()
+        if saved:
+            user, token = saved
+        else:
+            while True:
+                user = input("Jenkins user ID (? for token instructions, blank cancels): ").strip()
+                if user != "?":
+                    break
+                self.token_guide()
+            if not user or ":" in user:
+                raise Problem("Login cancelled or invalid user.")
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                try:
+                    token = hidden("API token (hidden): ")
+                except getpass.GetPassWarning:
+                    raise Problem("Hidden input unavailable.") from None
         if not token:
             raise Problem("Login cancelled.")
         self.auth = "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode()
         try:
             if self.read("whoAmI/", "authenticated,name").get("authenticated") is not True:
                 raise Problem("Jenkins did not authenticate this session.")
-            return self.health()
+            state = self.health()
+            if state is not None:
+                vault.verified(user, token)
+            return state
         except BaseException:
             self.auth = None
             raise

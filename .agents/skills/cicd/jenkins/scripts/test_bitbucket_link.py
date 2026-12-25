@@ -81,9 +81,10 @@ class Link(unittest.TestCase):
                 "socket.gethostname",return_value="vm"), patch.object(host,"verify_controller"), patch(
                 "getpass.getpass",return_value="token-fixture"), patch("builtins.input",side_effect=[
                     "admin","GENERATE jenkins-creds"]), patch.object(host,"pair",return_value=(private,self.public)), patch.object(
-                host,"request",side_effect=[{},None,{"jenkins-creds":"Bitbucket deploy "+mark}]) as request:
+                host,"request",side_effect=[None,{},None,{"jenkins-creds":"Bitbucket deploy "+mark}]) as request:
             host.run("team/demo","jenkins-creds","/credentials/",8080,"vm","")
-        xml = ET.fromstring(request.call_args_list[1].args[-1])
+        self.assertIn("/whoAmI/", request.call_args_list[0].args[1])
+        xml = ET.fromstring(request.call_args_list[2].args[-1])
         self.assertEqual(xml.findtext("privateKeySource/privateKey"),"private-fixture")
         self.assertEqual(xml.findtext("username"),"git")
         self.assertIn("BITBUCKET_PUBLIC " + self.public,self.out.getvalue())

@@ -86,12 +86,18 @@ def store_credential(c, folder, repo, key):
         print("WARNING | Remote HTTP exposes this Git token too. Prefer HTTPS or a verified SSH tunnel.")
     if input(f"Type STORE {key} to save this credential in Jenkins: ") != "STORE " + key:
         raise Problem("Credential creation cancelled.")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        try:
-            token = hidden("Git access token (hidden, separate from Jenkins API token): ")
-        except getpass.GetPassWarning:
-            raise Problem("Hidden input unavailable.") from None
+    from skill_vault import Vault
+    vault = Vault("Git checkout token", [c.url, domain, repo, username], input)
+    saved = None if c.http_opt_in else vault.choose()
+    if saved:
+        _, token = saved
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                token = hidden("Git access token (hidden, separate from Jenkins API token): ")
+            except getpass.GetPassWarning:
+                raise Problem("Hidden input unavailable.") from None
     if not token or not token.isprintable():
         raise Problem("Missing or invalid Git token.")
     root = ET.Element("com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl")
@@ -104,6 +110,7 @@ def store_credential(c, folder, repo, key):
     if code not in (200, 201, 204, 302, 303) or key not in ids(c, domain):
         raise Problem(f"HTTP {code}. Credential unverified. Inspect the store before retrying.")
     print("Verified credential ID", key, "| repository access still requires checkout verification.")
+    vault.verified(username, token)
 
 
 def scm_pipeline(c, folder, url, menu):

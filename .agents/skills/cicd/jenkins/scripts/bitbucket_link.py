@@ -114,7 +114,10 @@ def remote_command(args, admin):
     source = Path(__file__).with_name("jenkins_host.py")
     if source.is_symlink():
         raise Problem("Linked helper refused.")
-    data = source.read_bytes() + b"\nmain(" + json.dumps(args).encode("ascii") + b")\n"
+    vault = source.with_name("skill_vault.py")
+    if vault.is_symlink():
+        raise Problem("Linked credential helper refused.")
+    data = vault.read_bytes() + b"\n" + source.read_bytes() + b"\nmain(" + json.dumps(args).encode("ascii") + b")\n"
     encoded = base64.b64encode(zlib.compress(data)).decode("ascii")
     code = "import base64,zlib;exec(zlib.decompress(base64.b64decode('" + encoded + "')))"
     return ("sudo -H -u jenkins -- " if admin else "") + "/usr/bin/python3 -I -B -c " + shlex.quote(code)

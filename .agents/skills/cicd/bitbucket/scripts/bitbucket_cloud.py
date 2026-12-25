@@ -44,6 +44,7 @@ def fingerprint(public):
 
 class Cloud:
     def __init__(self, repo, email, token):
+        self.pending_save = None
         self.repo = repository(repo)
         self.path = "/2.0/repositories/" + self.repo + "/deploy-keys"
         if not re.fullmatch(r"[^:@\s]+@[^:@\s]+", email) or not token or not token.isprintable():
@@ -85,6 +86,10 @@ class Cloud:
                 raise KeyProblem("Repository key inventory unavailable.")
             rows.extend(values)
             if not page.get("next"):
+                if self.pending_save:
+                    vault, email, token = self.pending_save
+                    self.pending_save = None
+                    vault.verified(email, token)
                 return rows
             link = urlsplit(page["next"])
             if (link.scheme, link.netloc, link.path) != ("https", "api.bitbucket.org", self.path):
@@ -102,8 +107,13 @@ def login(ui, repo=""):
     ui.remember("repository", repo)
     print("Bitbucket Cloud |", repo, "| Repository settings > Access keys")
     print("Use a scoped Bitbucket API token with admin:repository:bitbucket and write:ssh-key:bitbucket.")
-    email = ui.ask("Atlassian account email")
-    return Cloud(repo, email, ui.ask("Bitbucket API token (hidden)", secret=True))
+    from skill_vault import Vault
+    vault = Vault("Bitbucket API login", "https://api.bitbucket.org/" + repo, ui.ask)
+    email, token = vault.choose() or (
+        ui.ask("Atlassian account email"), ui.ask("Bitbucket API token (hidden)", secret=True))
+    client = Cloud(repo, email, token)
+    client.pending_save = (vault, email, token)
+    return client
 
 
 def publish(ui, cloud, label, public):

@@ -58,6 +58,10 @@ def request(port, route, auth, body=None):
         raw = reply.read(1048577)
         if len(raw) > 1048576:
             raise Stop("Credential inventory too large.")
+        if "/whoAmI/api/json?" in route:
+            if json.loads(raw).get("authenticated") is not True:
+                raise Stop("Jenkins authentication failed.")
+            return
         entries = json.loads(raw)["credentials"]
         return {entry["id"]: entry.get("description") for entry in entries}
     finally:
@@ -120,17 +124,29 @@ def run(repo, label, domain, port, expected, context):
     print("Jenkins loopback API:", port, domain, "| deployment key", label)
     print("Confirm this port belongs to Jenkins. Use a temporary Jenkins API token, not the Linux password.")
     verify_controller(port, context)
-    login = input("Jenkins web user (Enter cancels): ").strip()
-    if not login or ":" in login:
-        raise Stop("Cancelled.")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        token = getpass.getpass("Jenkins API token (hidden): ")
+    if "Vault" in globals():
+        store = globals()["Vault"]
+    else:
+        from skill_vault import Vault as store
+    print("This vault belongs to the VM's jenkins account. Jobs running as that account can access saved tokens.")
+    vault = store("Jenkins host API login", [expected, port, context, domain])
+    saved = vault.choose()
+    if saved:
+        login, token = saved
+    else:
+        login = input("Jenkins web user (Enter cancels): ").strip()
+        if not login or ":" in login:
+            raise Stop("Cancelled.")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            token = getpass.getpass("Jenkins API token (hidden): ")
     if not token:
         raise Stop("Cancelled.")
     auth = "Basic " + base64.b64encode((login + ":" + token).encode()).decode()
     listing = domain + "api/json?tree=credentials[id,description]"
+    request(port, context + "/whoAmI/api/json?tree=authenticated", auth)
     entries = request(port, listing, auth)
+    vault.verified(login, token)
     if label in entries and not (home/".ssh"/("bitbucket-" + label)).is_dir():
         raise Stop("ID already exists without a matching managed key. No overwrite.")
     print("Creates or reuses a persistent unencrypted Jenkins-owned key and an SSH credential.")

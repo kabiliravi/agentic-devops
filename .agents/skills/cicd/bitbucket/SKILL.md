@@ -66,3 +66,20 @@ explicit approval. The unencrypted private key persists under the service
 account home and in Jenkins Credentials. Keep the host and jobs trusted.
 The SSH session prompts for the Jenkins web token on the host. The
 Bitbucket API token is entered locally. Never give either token to a job.
+
+## Encrypted login
+
+After a successful supported login, type SAVE to remember the account and token
+for that service and target. Press Enter to skip. On later logins, choose U
+(or Enter) to reuse, N to replace after verification, O for one session, or
+F then FORGET to delete the local copy. Clearing resume data is separate.
+For Git checkout tokens, Jenkins verifies credential creation. Run a checkout
+to confirm repository access.
+
+The CLI stores encrypted records under ~/.local/state/skill-cli-vault using
+Windows user DPAPI or Linux systemd-creds --user. Without a working backend
+it cannot save. Set SKILL_NO_VAULT=1 for one-time entry. Only save on trusted
+accounts, since processes running as that user can decrypt records.
+Verify the endpoint before reuse, especially when forwarding a local port.
+Remote Jenkins HTTP requires one-time entry. Use HTTPS or a verified SSH tunnel.
+Native SSH, sudo, provisioning passwords and external CLI logins remain separate.

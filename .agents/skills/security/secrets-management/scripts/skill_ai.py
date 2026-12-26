@@ -8,12 +8,19 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sqlite3
 import sys
 import tempfile
 import warnings
 
 # Display name, package, module, chat class, suggested model, token portal.
 PROVIDERS = {
+    "Z": ("Azure OpenAI", "langchain-openai>=1,<2", "langchain_openai", "ChatOpenAI", "", "ai.azure.com"),
+    "F": ("Microsoft Foundry", "langchain-openai>=1,<2", "langchain_openai", "ChatOpenAI", "", "ai.azure.com"),
+    "V": ("Vertex AI express", "google-genai>=1,<3", "google.genai", None, "gemini-2.5-flash", "console.cloud.google.com"),
+    "L": ("Local OpenAI-compatible", "langchain-openai>=1,<2", "langchain_openai", "ChatOpenAI", "", "127.0.0.1"),
+    "T": ("CrewAI analyst and reviewer", "crewai>=1,<2", "crewai", None, "gpt-4.1-mini", "platform.openai.com/api-keys"),
+    "M": ("Microsoft AutoGen review", "autogen-agentchat>=0.7,<0.8", "autogen_agentchat", None, "gpt-4.1-mini", "platform.openai.com/api-keys"),
     "O": ("OpenAI", "langchain-openai>=1,<2", "langchain_openai", "ChatOpenAI", "gpt-4.1-mini", "platform.openai.com/api-keys"),
     "C": ("Claude", "langchain-anthropic>=1,<2", "langchain_anthropic", "ChatAnthropic", "claude-sonnet-4-6", "platform.claude.com/settings/keys"),
     "G": ("Gemini", "langchain-google-genai>=4,<5", "langchain_google_genai", "ChatGoogleGenerativeAI", "gemini-2.5-flash", "aistudio.google.com/apikey"),
@@ -34,6 +41,37 @@ def clean(text):
 
 
 async def agent(provider, model, token, prompt):
+    if provider == "V":
+        from google import genai
+        with genai.Client(vertexai=True, api_key=token) as client:
+            return client.models.generate_content(model=model, contents=prompt).text
+    if provider == "T":
+        os.environ["OTEL_SDK_DISABLED"] = "true"
+        os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
+        from crewai import Agent, Crew, LLM, Task
+        llm = LLM(model="openai/"+model, api_key=token)
+        def member(role):
+            return Agent(role=role, goal="Review supplied evidence only", backstory="Technical reviewer",
+                         llm=llm, tools=[], allow_delegation=False, max_iter=2)
+        writer, reviewer = member("Analyst"), member("Reviewer")
+        draft = Task(description="Analyze this request and evidence: "+prompt, agent=writer,
+                     expected_output="Cited draft and uncertainties")
+        check = Task(description="Correct unsupported claims and preserve citations. Supply a final answer.",
+                     expected_output="Reviewed recommendation", agent=reviewer, context=[draft])
+        return Crew(agents=[writer,reviewer], tasks=[draft,check], memory=False).kickoff().raw
+    if provider == "M":
+        from autogen_agentchat.agents import AssistantAgent
+        from autogen_agentchat.teams import RoundRobinGroupChat
+        from autogen_ext.models.openai import OpenAIChatCompletionClient
+        client = OpenAIChatCompletionClient(model=model, api_key=token)
+        try:
+            team = RoundRobinGroupChat([
+                AssistantAgent("analyst",model_client=client,system_message="Analyze supplied evidence. Cite sources."),
+                AssistantAgent("reviewer",model_client=client,system_message="Correct the draft. Preserve citations and give the final answer.")
+            ], max_turns=2)
+            return (await team.run(task=prompt)).messages[-1].content
+        finally:
+            await client.close()
     if provider == "H":
         from copilot import CopilotClient
         from copilot.types import PermissionRequestResult
@@ -56,12 +94,28 @@ async def agent(provider, model, token, prompt):
         return await (await client.chat(prompt)).text()
 
 
-def invoke(provider, model, token, prompt):
+def endpoint(provider, resource):
+    if provider == "L":
+        if not re.fullmatch(r"[0-9]{1,5}",resource) or not 1 <= int(resource) <= 65535:
+            raise ValueError("Expected a local port")
+        return f"http://127.0.0.1:{resource}/v1/"
+    if provider in ("Z","F"):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,61}[a-z0-9]",resource):
+            raise ValueError("Expected Azure resource name")
+        domain = "openai.azure.com" if provider == "Z" else "services.ai.azure.com"
+        return f"https://{resource}.{domain}/openai/v1/"
+    return ""
+
+
+def invoke(provider, model, token, prompt, resource=""):
     from langchain_core.runnables import RunnableLambda
     _, _, module, cls, _, _ = PROVIDERS[provider]
     if cls:
         chat = getattr(importlib.import_module(module), cls)
         kwargs = {"google_api_key": token} if provider == "G" else {"api_key": token}
+        url = endpoint(provider, resource)
+        if url:
+            kwargs["base_url"] = url
         chain = chat(model=model, **kwargs)
         response = chain.invoke(prompt)
         return response.text
@@ -81,7 +135,9 @@ def environment(tmp):
 def worker():
     try:
         data = json.loads(sys.stdin.buffer.read())
-        reply = invoke(**data)
+        from contextlib import redirect_stdout
+        with redirect_stdout(sys.stderr):
+            reply = invoke(**data)
         if not isinstance(reply, str) or not reply.strip():
             return 2
         sys.stdout.buffer.write(json.dumps({"reply": reply[:48000]}).encode())
@@ -93,6 +149,9 @@ def worker():
 
 def interpreter(provider):
     _, package, module, *_ = PROVIDERS[provider]
+    extras = ["autogen-ext[openai]>=0.7,<0.8"] if provider == "M" else []
+    if extras:
+        module += ", autogen_ext.models.openai"
     folder = ROOT / ("venv-" + provider)
     if folder.is_symlink() or folder.resolve() != folder:
         raise ValueError
@@ -113,14 +172,14 @@ def interpreter(provider):
     if not exe.is_file():
         subprocess.run([sys.executable, "-I", "-m", "venv", str(folder)], check=True, timeout=120)
     subprocess.run([str(exe), "-I", "-m", "pip", "--isolated", "install", "--index-url",
-                    "https://pypi.org/simple", "langchain-core>=1,<2", package], check=True, timeout=360)
+                    "https://pypi.org/simple", "langchain-core>=1,<2", package, *extras], check=True, timeout=360)
     if not ready(exe):
         raise ValueError
     return exe
 
 
-def request(exe, provider, model, token, prompt):
-    data = dict(provider=provider, model=model, token=token, prompt=prompt)
+def request(exe, provider, model, token, prompt, resource=""):
+    data = dict(resource=resource, provider=provider, model=model, token=token, prompt=prompt)
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run([str(exe), "-I", str(Path(__file__).resolve()), "--worker"],
                                 cwd=tmp, env=environment(tmp), input=json.dumps(data).encode(),
@@ -182,7 +241,7 @@ def help_session(slug, folder=None):
         run(slug, folder)
     except (EOFError, KeyboardInterrupt):
         print("Returning to skill.")
-    except (OSError, ValueError, TypeError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError, getpass.GetPassWarning):
+    except (OSError, ValueError, TypeError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError, getpass.GetPassWarning, sqlite3.Error):
         print("AI help stopped. Check file selection, hidden input, Python version and package installation.")
 
 
@@ -204,7 +263,18 @@ def run(slug, folder):
     if provider not in PROVIDERS:
         return
     name, _, _, _, default, portal = PROVIDERS[provider]
-    print("Get API access at https://" + portal)
+    resource = ""
+    if provider == "L":
+        resource = input("Trusted loopback server port [11434] > ").strip() or "11434"
+    else:
+        print("Get API access at https://" + portal)
+    if provider in ("Z","F"):
+        resource = input("Azure resource name (no URL) > ").strip().lower()
+        print("Use the exact deployed model name for Model ID.")
+    if provider in ("L","Z","F"):
+        print("Verify endpoint before continuing:", endpoint(provider, resource))
+    if provider in ("T","M"):
+        print("OpenAI API token required. SEND authorizes a bounded analyst and reviewer exchange, billed separately.")
     if provider == "H":
         print("Use a Copilot-enabled GitHub account and fine-grained token with Copilot Requests permission.")
     if provider in ("A", "H"):
@@ -212,10 +282,13 @@ def run(slug, folder):
     model = input("Model ID [" + (default or "SDK default") + "] > ").strip() or default
     if model and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,120}", model):
         raise ValueError
+    if provider in ("Z","F","L") and not model:
+        print("Model ID required.")
+        return
     exe = interpreter(provider)
     if not exe:
         return
-    vault = Vault("AI provider " + name, provider, input)
+    vault = Vault("AI provider " + name, [provider,resource] if resource else provider, input)
     saved = vault.choose()
     if saved:
         token = saved[1]
@@ -229,13 +302,20 @@ def run(slug, folder):
     print("Follow-up requests include part of the previous exchange in the preview.")
     history = ""
     while True:
-        action = input("[H] Troubleshoot  [C] Customize skill or script  [X] Return > ").strip().upper()
-        if action not in ("C", "H"):
+        action = input("[H] Troubleshoot  [R] Ground in guides  [C] Customize skill or script  [X] Return > ").strip().upper()
+        if action not in ("C", "H", "R"):
             return
         question = input("Describe the problem or change (no secrets, Enter returns) > ").strip()
         if not question:
             return
-        source = context(folder, action == "C")
+        if action == "R":
+            import enterprise_ai
+            source = enterprise_ai.consult(question)
+            if not source:
+                print("No evidence found. Rephrase or rebuild the index.")
+                continue
+        else:
+            source = context(folder, action == "C")
         task = ("Suggest a reviewable unified diff for the selected file, tests and rollback. "
                 "If no file was supplied, propose a specific implementation plan." if action == "C" else
                 "Explain the likely cause, a safe next check and verification steps. Ask if evidence is insufficient.")
@@ -244,9 +324,22 @@ def run(slug, folder):
         print("\nReview the message to", name, model, "\n", prompt, "\n--- End of message ---")
         if input("Type SEND to transmit this request > ") != "SEND":
             return
-        reply = request(exe, provider, model, token, prompt)
+        import time
+        start = time.monotonic()
+        reply = request(exe, provider, model, token, prompt, resource)
+        try:
+            import enterprise_ai
+            enterprise_ai.audit(dict(provider=provider, action=action, ok=bool(reply),
+                latency_ms=int(1000*(time.monotonic()-start)), input_chars=len(prompt), output_chars=len(reply or "")))
+        except (ImportError, ValueError, OSError):
+            print("Local aggregate metrics unavailable.")
         if not reply:
+            print("Use @ again to select a different model. Nothing is forwarded automatically.")
             return
+        if action=="R":
+            citations=set(re.findall(r"\[S\d+\]",reply))
+            if not citations or not citations.issubset(set(re.findall(r"(?m)^\[S\d+\]",source))):
+                print("UNVERIFIED | Missing or unknown citations. Check the documents before relying on this reply.")
         vault.verified(name, token)
         print("\nAI suggestion | review before use\n" + reply)
         history = "Previous question: " + question[:1000] + "\nPrevious suggestion:\n" + reply[-3000:]

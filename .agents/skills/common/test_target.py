@@ -136,6 +136,7 @@ class TargetTests(unittest.TestCase):
                     self.assertIn('scripts/skill_ai.py', archive.namelist())
                     self.assertIn('scripts/skill_vault.py', archive.namelist())
                     self.assertIn('SKILL.md', archive.namelist())
+                    self.assertIn('README.md', archive.namelist())
                     self.assertFalse(any('test_' in path for path in archive.namelist()))
                 with patch('target.probe', side_effect=simulate), patch('target.interactive', side_effect=simulate):
                     target.transfer([], 'python', socket.gethostname(), leaf)

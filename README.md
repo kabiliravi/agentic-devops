@@ -1,5 +1,7 @@
 # infra-agent-skills
 
+[Browse illustrated workflows](#illustrated-skill-catalog) | [Enterprise AI and RAG lab](docs/README.md)
+
 [![License: GPL v3 or later](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 
 SPDX-License-Identifier: GPL-3.0-or-later
@@ -288,8 +290,8 @@ Press @ in the catalog or a skill menu. Use /ai at a nonsecret shared UI text
 prompt. For direct use run python scripts/skill_ai.py inside the skill directory.
 Normal workflows require no provider packages or AI credentials.
 
-1. Choose O OpenAI, C Claude, G Gemini, Q Groq, H GitHub Copilot or A Google
-   Antigravity. Use an API account with model access. Select a model ID available
+1. Choose O OpenAI, C Claude, G Gemini, Q Groq, H GitHub Copilot, A Google Antigravity,
+   Z Azure OpenAI, F Microsoft Foundry, V Vertex express, L local, T CrewAI or M AutoGen. Use an API account with model access. Select a model ID available
    to you. Copilot needs a fine-grained token with Copilot Requests permission
    and the Copilot runtime. Antigravity uses a Gemini API key. SDK support varies
    by platform. Use Python 3.12 for the widest compatibility.
@@ -300,12 +302,45 @@ Normal workflows require no provider packages or AI credentials.
    After a successful call SAVE offers encrypted reuse through the OS vault.
    U reuses, N replaces, O uses a one-time token and F forgets the saved entry.
 3. H troubleshoots a typed question with optional pasted diagnostic lines.
-   C proposes a script change or skill customization. Choose a numbered file or
+   R retrieves relevant guide excerpts. C proposes a script change or skill customization. Choose a numbered file or
    skip it. Review the preview including any prior exchange. Redaction is best
    effort. Never send credentials, private data or proprietary code without permission.
-   SEND submits one request to the chosen provider and may incur charges.
+   SEND approves a provider workflow. Agent teams can incur charges for multiple calls.
 4. DRAFT saves a customization response as Markdown under ~/.local/share/skill-cli-ai/drafts.
    Review changes on a branch, test locally and revert the branch if needed.
    Suggestions do not execute commands or modify source files. X returns to the skill.
    To uninstall, remove only the provider environment you installed after verifying its
    path. Forget tokens separately in the provider prompt and revoke them at the issuer.
+
+## Illustrated skill catalog
+
+[Enterprise AI lab and interview map](docs/README.md) | [Editable platform diagrams](docs/diagrams/platform.drawio) | [Wiki navigation](https://github.com/kabiliravi/agentic-devops/wiki)
+
+![Hybrid retrieval across this catalog](docs/diagrams/retrieval.png)
+
+Open a guide to see its workflow, operator decisions and practice question. The wiki links directly to these same guides. Each skill includes a PNG and its editable draw.io source.
+
+| Category | Guide | Workflow |
+| --- | --- | --- |
+| cicd | [SSH access for one repository](.agents/skills/cicd/bitbucket/README.md) | [PNG](.agents/skills/cicd/bitbucket/assets/workflow.png) / [draw.io](.agents/skills/cicd/bitbucket/assets/workflow.drawio) |
+| cicd | [Review a GitHub workflow](.agents/skills/cicd/github-actions-pipelines/README.md) | [PNG](.agents/skills/cicd/github-actions-pipelines/assets/workflow.png) / [draw.io](.agents/skills/cicd/github-actions-pipelines/assets/workflow.drawio) |
+| cicd | [Wiki publication review](.agents/skills/cicd/github-wiki-sync/README.md) | [PNG](.agents/skills/cicd/github-wiki-sync/assets/workflow.png) / [draw.io](.agents/skills/cicd/github-wiki-sync/assets/workflow.drawio) |
+| cicd | [Review GitLab pipeline policy](.agents/skills/cicd/gitlab-ci-pipelines/README.md) | [PNG](.agents/skills/cicd/gitlab-ci-pipelines/assets/workflow.png) / [draw.io](.agents/skills/cicd/gitlab-ci-pipelines/assets/workflow.drawio) |
+| cicd | [Diagnose a failed checkout](.agents/skills/cicd/jenkins/README.md) | [PNG](.agents/skills/cicd/jenkins/assets/workflow.png) / [draw.io](.agents/skills/cicd/jenkins/assets/workflow.drawio) |
+| cloud | [AWS account verification](.agents/skills/cloud/aws-infra/README.md) | [PNG](.agents/skills/cloud/aws-infra/assets/workflow.png) / [draw.io](.agents/skills/cloud/aws-infra/assets/workflow.drawio) |
+| cloud | [Azure resource verification](.agents/skills/cloud/azure-infra/README.md) | [PNG](.agents/skills/cloud/azure-infra/assets/workflow.png) / [draw.io](.agents/skills/cloud/azure-infra/assets/workflow.drawio) |
+| cloud | [Google Cloud project verification](.agents/skills/cloud/gcp-infra/README.md) | [PNG](.agents/skills/cloud/gcp-infra/assets/workflow.png) / [draw.io](.agents/skills/cloud/gcp-infra/assets/workflow.drawio) |
+| containers | [Container build review](.agents/skills/containers/docker-build/README.md) | [PNG](.agents/skills/containers/docker-build/assets/workflow.png) / [draw.io](.agents/skills/containers/docker-build/assets/workflow.drawio) |
+| containers | [Docker readiness on a build agent](.agents/skills/containers/docker-setup/README.md) | [PNG](.agents/skills/containers/docker-setup/assets/workflow.png) / [draw.io](.agents/skills/containers/docker-setup/assets/workflow.drawio) |
+| containers | [Kubernetes workload readiness](.agents/skills/containers/kubernetes-ops/README.md) | [PNG](.agents/skills/containers/kubernetes-ops/assets/workflow.png) / [draw.io](.agents/skills/containers/kubernetes-ops/assets/workflow.drawio) |
+| frameworks | [JDK readiness](.agents/skills/frameworks/java/README.md) | [PNG](.agents/skills/frameworks/java/assets/workflow.png) / [draw.io](.agents/skills/frameworks/java/assets/workflow.drawio) |
+| frameworks | [Python interpreter readiness](.agents/skills/frameworks/python/README.md) | [PNG](.agents/skills/frameworks/python/assets/workflow.png) / [draw.io](.agents/skills/frameworks/python/assets/workflow.drawio) |
+| iac | [Review an Ansible rollout](.agents/skills/iac/ansible-config/README.md) | [PNG](.agents/skills/iac/ansible-config/assets/workflow.png) / [draw.io](.agents/skills/iac/ansible-config/assets/workflow.drawio) |
+| iac | [Infrastructure review](.agents/skills/iac/terraform-opentofu/README.md) | [PNG](.agents/skills/iac/terraform-opentofu/assets/workflow.png) / [draw.io](.agents/skills/iac/terraform-opentofu/assets/workflow.drawio) |
+| local | [Local development readiness](.agents/skills/local/local-dev-env/README.md) | [PNG](.agents/skills/local/local-dev-env/assets/workflow.png) / [draw.io](.agents/skills/local/local-dev-env/assets/workflow.drawio) |
+| observability | [Service reliability review](.agents/skills/observability/monitoring-logging/README.md) | [PNG](.agents/skills/observability/monitoring-logging/assets/workflow.png) / [draw.io](.agents/skills/observability/monitoring-logging/assets/workflow.drawio) |
+| onprem | [Linux host diagnostics](.agents/skills/onprem/linux-server-admin/README.md) | [PNG](.agents/skills/onprem/linux-server-admin/assets/workflow.png) / [draw.io](.agents/skills/onprem/linux-server-admin/assets/workflow.drawio) |
+| onprem | [Host capacity planning](.agents/skills/onprem/onprem-provisioning/README.md) | [PNG](.agents/skills/onprem/onprem-provisioning/assets/workflow.png) / [draw.io](.agents/skills/onprem/onprem-provisioning/assets/workflow.drawio) |
+| onprem | [VirtualBox recovery workflow](.agents/skills/onprem/virtualbox-operations/README.md) | [PNG](.agents/skills/onprem/virtualbox-operations/assets/workflow.png) / [draw.io](.agents/skills/onprem/virtualbox-operations/assets/workflow.drawio) |
+| security | [Review existing scan reports](.agents/skills/security/infra-security-scanning/README.md) | [PNG](.agents/skills/security/infra-security-scanning/assets/workflow.png) / [draw.io](.agents/skills/security/infra-security-scanning/assets/workflow.drawio) |
+| security | [Secret rotation readiness](.agents/skills/security/secrets-management/README.md) | [PNG](.agents/skills/security/secrets-management/assets/workflow.png) / [draw.io](.agents/skills/security/secrets-management/assets/workflow.drawio) |

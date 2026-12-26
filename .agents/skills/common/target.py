@@ -131,12 +131,16 @@ def bundle(folder):
     """Exclude checkout metadata, logs, saved state and arbitrary workspace files."""
     data = io.BytesIO()
     with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as archive:
+        shared = Path(__file__).resolve().parent/'enterprise_ai.py'
+        if shared.is_file() and not (folder/'scripts/enterprise_ai.py').exists() and shared.resolve()==shared:
+            archive.write(shared, 'scripts/enterprise_ai.py')
         sources = [p for p in (folder/'scripts').glob('*.py') if not p.name.startswith('test')]
         plan = folder/'references/plan.md'
         if plan.is_file():
             sources.append(plan)
-        if (folder/'SKILL.md').is_file():
-            sources.append(folder/'SKILL.md')
+        for guide in ('SKILL.md','README.md'):
+            if (folder/guide).is_file():
+                sources.append(folder/guide)
         if folder.name == 'apache-php-cgi-setup' and (folder/'scripts/phase.py').is_file():
             sources.extend([folder/'scripts/install-php-cgi.sh', folder/'templates/php-cgi.conf'])
         for path in sources:
@@ -180,7 +184,7 @@ with tempfile.TemporaryDirectory(prefix='skill-run-') as tmp:
     work = pathlib.Path(tmp) / {folder.name!r}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(work)
-    env = dict(os.environ, SKILL_RETURN_TO='caller')
+    env = dict(os.environ, SKILL_RETURN_TO='caller', SKILL_REMOTE_STAGE='1')
     sys.exit(subprocess.call([sys.executable, '-B', '-E', '-s', 'scripts/cli.py', '--on-target'],
                              cwd=work, env=env))
 """

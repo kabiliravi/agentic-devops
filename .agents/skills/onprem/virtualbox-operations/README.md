@@ -8,7 +8,7 @@ Download the packaged skill and extract it locally, or use an existing checkout.
 
 | Terminal | Launch command |
 | --- | --- |
-| macOS, Linux or BSD shell | `./start.sh` or `sh start.sh` if extraction removed execute permissions |
+| macOS, Linux or BSD shell | `sh start.sh` or `sh start.sh` if extraction removed execute permissions |
 | Windows PowerShell or PowerShell 7 | `.\start.bat` or `.\start.ps1` where permitted |
 | Windows Command Prompt | `start.bat` |
 
@@ -16,7 +16,7 @@ Run `.\start.bat` even when PowerShell script execution is restricted. It starts
 
 ### Terminal display and progress
 
-Start with `./start.sh` on Unix or `.\start.bat` on Windows. Supported interactive terminals use bold headings and menu keys. Icons appear on UTF-8 consoles. The words and numbers carry the same meaning when styling is off. Font weight and glyph appearance depend on the terminal. Italics are unnecessary.
+Start with `sh start.sh` on Unix or `.\start.bat` on Windows. Supported interactive terminals use bold headings and menu keys. Icons appear on UTF-8 consoles. The words and numbers carry the same meaning when styling is off. Font weight and glyph appearance depend on the terminal. Italics are unnecessary.
 
 | Example | Meaning |
 | --- | --- |
@@ -38,15 +38,15 @@ The installer shows numbered stages and leaves interactive package manager promp
 Use one of these commands from the skill directory for a single run.
 
 ```sh
-./start.sh
-VBOX_ASCII=1 ./start.sh
-VBOX_NO_SPINNER=1 ./start.sh
-VBOX_PLAIN=1 ./start.sh
+sh start.sh
+VBOX_ASCII=1 sh start.sh
+VBOX_NO_SPINNER=1 sh start.sh
+VBOX_PLAIN=1 sh start.sh
 ```
 
 - `VBOX_ASCII=1` replaces launcher icons and Unicode animation with ASCII equivalents or omits them. It preserves colors and original names.
 - `VBOX_NO_SPINNER=1` disables animated progress and leaves static stage labels.
-- `VBOX_PLAIN=1`, a nonempty `NO_COLOR` or `TERM=dumb` disables launcher styling and motion. If your shell exports `NO_COLOR`, use `NO_COLOR= ./start.sh` to try styling for one run.
+- `VBOX_PLAIN=1`, a nonempty `NO_COLOR` or `TERM=dumb` disables launcher styling and motion. If your shell exports `NO_COLOR`, use `NO_COLOR= sh start.sh` to try styling for one run.
 - In PowerShell set the matching variable, for example `$env:VBOX_PLAIN = '1'`, then run `.\start.bat`. Use `Remove-Item Env:VBOX_PLAIN` to clear that setting.
 
 Redirected output and saved diagnostic reports omit launcher styling. Remote JSON, archive data and checksum manifests stay machine-readable. Password prompts, confirmation phrases and operation approvals are unchanged. The console tests use simulated streams and a Linux pseudo-terminal. Windows console and installer behavior still need a native check.
@@ -90,7 +90,7 @@ The launcher shares [prompt defaults](scripts/prompt_defaults.py) across helpers
 
 ### Remote physical host over SSH and SCP
 
-On the workstation run `./start.sh` or `.\start.bat` and select **4** from the first menu. Supply a trusted OpenSSH alias or `user@host` for the physical server. Verify the displayed hostname, login and addresses. The remote machine needs a Unix shell and VirtualBox, plus the normal prerequisites for each operation. Use OpenSSH with a verified host key and SCP with SFTP support for transfers.
+On the workstation run `sh start.sh` or `.\start.bat` and select **4** from the first menu. Supply a trusted OpenSSH alias or `user@host` for the physical server. Verify the displayed hostname, login and addresses. The remote machine needs a Unix shell and VirtualBox, plus the normal prerequisites for each operation. Use OpenSSH with a verified host key and SCP with SFTP support for transfers.
 
 | Option | Operation |
 | --- | --- |
@@ -109,7 +109,7 @@ Use simple absolute or home-relative remote paths without spaces, shell expressi
 
 ### Remote Linux health checks
 
-From the workstation launch `./start.sh`. Choose **5** for a guest or **4 → enter server → 6** for a physical host. Enter a trusted SSH alias or `user@host`. Check the displayed hostname, addresses and login before continuing. Both paths require a verified SSH host key and Linux with Python 3. SSH handles authentication. No sudo access is required.
+From the workstation launch `sh start.sh`. Choose **5** for a guest or **4 → enter server → 6** for a physical host. Enter a trusted SSH alias or `user@host`. Check the displayed hostname, addresses and login before continuing. Both paths require a verified SSH host key and Linux with Python 3. SSH handles authentication. No sudo access is required.
 
 | Action | What happens |
 | --- | --- |
@@ -252,7 +252,7 @@ In the Debian owner diagnostics submenu start with **action 1** on the physical 
 
 ## VM health dashboard
 
-From the physical Debian host run `./start.sh` → **1 Physical host → 11 VM health dashboard**. Confirm the hostname, select the VM and choose **3 📈 VM health dashboard**. Choose one check per run.
+From the physical Debian host run `sh start.sh` → **1 Physical host → 11 VM health dashboard**. Confirm the hostname, select the VM and choose **3 📈 VM health dashboard**. Choose one check per run.
 
 | Key | Check | Measurements |
 | --- | --- | --- |
@@ -450,7 +450,7 @@ See [the restore rehearsal](references/workflows.md#restore-a-cold-backup-in-iso
 
 ## Check guest availability during a session conflict
 
-Use the updated skill on your usual workstation. The host and workstation can have different routes, DNS and SSH credentials. Start `./start.sh` and choose **3 Trusted client / workstation → 4 Guest availability**. Windows users can run `.\start.bat` from PowerShell.
+Use the updated skill on your usual workstation. The host and workstation can have different routes, DNS and SSH credentials. Start `sh start.sh` and choose **3 Trusted client / workstation → 4 Guest availability**. Windows users can run `.\start.bat` from PowerShell.
 
 1. Press Enter for existing SSH keys or type `LOGIN` for OpenSSH prompts. Type `CHECK` to approve the probes. Enter credentials only into OpenSSH itself.
 2. Enter the guest SSH alias or `user@host` with a verified host key. The script checks an authenticated response.
@@ -540,7 +540,7 @@ Exit status `0` means the requested checks found no issue in this snapshot. Stat
 
 ## Guarded shutdown, restart and CPU change
 
-In the skill directory on the physical Debian host, run `./start.sh` in a normal root login. Choose **1 Physical host → 18 Debian guarded stop, restart, CPU change or emergency stop**. Confirm the host, enter the Linux account that owns the settings and select the VM by UUID and path. Review the session audit and specification preview. **0** exits.
+In the skill directory on the physical Debian host, run `sh start.sh` in a normal root login. Choose **1 Physical host → 18 Debian guarded stop, restart, CPU change or emergency stop**. Confirm the host, enter the Linux account that owns the settings and select the VM by UUID and path. Review the session audit and specification preview. **0** exits.
 
 | Choice | Operation | Result |
 | --- | --- | --- |
@@ -585,7 +585,7 @@ After an emergency stop, the helper checks exit and attempts to verify poweroff 
 
 ## Diagnose a VM session ownership conflict
 
-If inspection says running but the selected account reports poweroff, leave the VM alone while checking the two views. From a normal root login on the physical Debian host, run `./start.sh` from the skill directory. Choose **1 Physical host / VirtualBox owner → 17 Debian VM session diagnosis and owner recovery**. Confirm the host, enter the Linux login that owns the VM settings and select the UUID. Custom VirtualBox session paths are unsupported.
+If inspection says running but the selected account reports poweroff, leave the VM alone while checking the two views. From a normal root login on the physical Debian host, run `sh start.sh` from the skill directory. Choose **1 Physical host / VirtualBox owner → 17 Debian VM session diagnosis and owner recovery**. Confirm the host, enter the Linux login that owns the VM settings and select the UUID. Custom VirtualBox session paths are unsupported.
 
 The [session checker](scripts/vm_sessions.py) looks up the selected UUID in both root's and the owner's registered and running lists. It compares their live VM state and configuration paths with the XML and file UID. It reports VM processes and session managers by UID, PID and parent PID without dumping command lines. It checks the per-VM systemd unit, including the configured user, active state, result and control group when available. A VBoxSVC process alone does not establish which guest is running.
 
@@ -603,7 +603,7 @@ If both accounts report poweroff while a matching process exists, treat the gues
 
 ### Repair a root-owned settings file after shutdown
 
-From a root login on the physical host, run `./start.sh` and choose **1 → 17**. Enter the intended non-root Linux login and select the VM by UUID and settings path. The [ownership helper](scripts/settings_owner.py) shows account groups, directory entries, numeric ownership, permissions, byte sizes and whether that login can read the configuration. It does not print file contents.
+From a root login on the physical host, run `sh start.sh` and choose **1 → 17**. Enter the intended non-root Linux login and select the VM by UUID and settings path. The [ownership helper](scripts/settings_owner.py) shows account groups, directory entries, numeric ownership, permissions, byte sizes and whether that login can read the configuration. It does not print file contents.
 
 If root owns an unreadable, single-link, mode `0600` settings file, the helper checks both registrations, the XML UUID, root's powered-off state, the owner's running list, VM processes, service state and open files. It requires the intended owner to own the private VM directory and attached local VDI files. Snapshots, ambiguous paths, active sessions and busy files block repair.
 
@@ -624,18 +624,18 @@ The resource wizard runs the same audit automatically and repeats it before appl
 
 ## Change VM resources
 
-Run `./start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
+Run `sh start.sh` as the Debian host administrator and choose **Physical host** → **Debian change CPUs, RAM, network adapters or guest storage**. Select the registered owner and VM, review the current values, choose an operation and approve the displayed UUID. Each run handles one change. Confirm a tested backup, a maintenance window and recovery console first.
 
 In **11 Owner diagnostics**, `a` accepts a tested CPU or NIC trial and `r` rolls it back. They appear only when the current account has a pending trial for the selected VM. Option 16 has its own undo history. Never create a trial record by hand.
 
 ### Increase a VM from two to four vCPUs
 
-1. Run `./start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.
+1. Run `sh start.sh` in the skill directory as the Debian host administrator. Choose **1 Physical host / VirtualBox owner**. The launcher displays read-only diagnostics for the current account. The selected owner's registration is checked separately.
 2. Choose **16 Debian change CPUs, RAM, network adapters or guest storage**. Use the label if numbering changes. The launcher checks required host tools. Use **T** for missing software if prompted. If you chose **2 Inspect one registered VM**, enter the VM number alone (for example, `1`), then type `CHANGE` to continue with its UUID. Enter returns to the host menu.
 3. Confirm the hostname, enter the Linux account that owns the VM and select the correct UUID and settings path. If the [session audit](#diagnose-a-vm-session-ownership-conflict) detects a conflict, resolve it first. Read **Current VM specifications** before choosing an operation. Verify the name, UUID, state, configured guest OS, vCPUs, memory, hard disks and network adapters. Disk capacity is the virtual size. Size on host measures image storage. Neither measures guest filesystem free space. Unavailable sizes appear as `unknown`. A conflicting disk identity stops the wizard. Choose **0** to return without changing the VM.
 4. If the preview shows two vCPUs, choose **1 vCPUs** at **Which resource do you want to change?** and enter **4** as the new total. Before approval the wizard checks the available CPU range, I/O APIC, CPU hot-plug, managed service state and disk access. For a running guest it checks ACPI and looks for KVM conflicts. Resolve any reported failure before retrying.
 5. Review `Proposed vCPU change: 2 -> 4`, **Resource preflight PASS**, console access and downtime. Answer the [backup question](#backup-choice-before-a-resource-change). Enter the displayed `APPLY <UUID>` only when ready. The wizard rechecks before shutdown, verifies released disks and saves the configuration before editing. A running VM is restarted and its VirtualBox settings are checked again.
-6. Verify application health. To reverse the latest change, return through `./start.sh` and the same resource menu, choose **9 Undo** and verify the proposed previous values before approval.
+6. Verify application health. To reverse the latest change, return through `sh start.sh` and the same resource menu, choose **9 Undo** and verify the proposed previous values before approval.
 
 ### Backup choice before a resource change
 
@@ -711,3 +711,34 @@ Open the destination project in Codex and try this prompt.
 > Use $virtualbox-operations to diagnose slow SSH on my Debian VirtualBox host. Start with read-only checks and ask before changing anything.
 
 See [SKILL.md](SKILL.md) for the agent instructions. Choose **Run portable self-tests** on any role or **Run complete Debian test suite** on a Debian host. The suite uses temporary files and simulated VM actions.
+
+## Illustrated workflow
+
+![VirtualBox recovery workflow workflow](assets/workflow.png)
+
+[Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
+
+### Walk through the task
+
+1. Choose host or guest role.
+2. Inspect VM name and UUID.
+3. Review stored job history.
+4. Run targeted diagnostics.
+5. Approve one reversible trial.
+6. Check results and keep or revert.
+
+Never repeat an interrupted creation blindly. Inspect the recorded UUID and any pending rollback first.
+
+### Practice with the assistant
+
+Run the launcher from this directory. Use Git Bash on Windows or a Unix shell.
+
+```bash
+sh start.sh
+```
+
+Press **@**, choose a provider, then use **R** for an answer grounded in the skill guides. Ask this question and check the cited section before acting.
+
+> For virtualbox-operations, what evidence should I gather before I proceed from "Review stored job history" to "Run targeted diagnostics"? How can I verify the result of "Check results and keep or revert"?
+
+Use **H** to diagnose a sanitized error or **C** to propose a change. Review the entire preview before **SEND**. Compare the recommendation to the source code and stop if the target, authority or evidence is unclear.

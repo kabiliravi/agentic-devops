@@ -1,0 +1,123 @@
+"""Offline acceptance tests for both catalogs. No model or cloud credentials required."""
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+import platform_services as service
+import wiki_links as wiki
+import quality_gate
+import enterprise_ai as lab
+import skill_ai
+
+ROOT=wiki.ROOT
+SKILLS=ROOT/".agents/skills"
+
+
+class Platform(unittest.TestCase):
+    def test_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp).resolve()
+            source=folder/"SKILL.md"
+            source.write_text("uniquealpha uniquebeta")
+            with patch.object(lab,"ROOT",folder), patch.object(lab,"state",return_value=folder):
+                db=lab.connect()
+                self.assertTrue(lab.retrieve(db,"uniquealpha"))
+                self.assertFalse(lab.retrieve(db,"xyznonexistent"))
+                db.close()
+                source.write_text("billing export")
+                db=lab.connect()
+                self.assertFalse(lab.retrieve(db,"uniquealpha"))
+                self.assertIn("[S1]",lab.workflow(db,"billing"))
+                db.close()
+                source.unlink()
+                with self.assertRaises(ValueError):
+                    lab.connect()
+
+    def test_remote_state(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(lab,"ROOT",Path(tmp).resolve()), patch.dict(os.environ,SKILL_REMOTE_STAGE="1"):
+            self.assertEqual(lab.state().parent,Path(tmp).resolve())
+
+    def test_chunks(self):
+        self.assertEqual([len(c.split()) for c in lab.chunks("abc "*60,32,8)],[32,32,12])
+        with self.assertRaises(ValueError):
+            list(lab.chunks("abc",32,20))
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        lab.index(db)
+        cases=json.loads((SKILLS/"common/retrieval_cases.json").read_text())
+        for mode in ["vector","keyword","hybrid"]:
+            results=lab.retrieve(db,cases[0][0],mode=mode)
+            self.assertTrue(results)
+            self.assertLessEqual(len(lab.assemble(results,300)),300)
+        db.execute("UPDATE settings SET dim=2")
+        with self.assertRaises(ValueError):
+            lab.retrieve(db,"example")
+
+    def test_gate(self):
+        rows=json.loads((ROOT/"docs/graded-example.json").read_text())
+        sample=rows["candidate"]
+        sample[0].update(grounded=False,privacy_pass=False,usd=100)
+        self.assertEqual(quality_gate.compare(rows["baseline"],sample)["review"], ["grounded","total_usd","privacy"])
+
+    def test_service(self):
+        with patch.dict(os.environ,SKILL_SERVICE_TOKEN="d"*28):
+            self.assertFalse(service.authorized("Bearer x"))
+            self.assertTrue(service.authorized("Bearer "+"d"*28))
+        with self.assertRaises(ValueError):
+            service.query(b'{"question":"a","file":"outside"}')
+        question=json.loads((SKILLS/"common/retrieval_cases.json").read_text())[0][0]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(lab,"state",return_value=Path(tmp)):
+            self.assertIn("[S1]",json.loads(service.query(json.dumps({"question":question})))["sources"])
+
+    def test_destinations(self):
+        for resource in ["evil.org","x/localhost","malicious@other"]:
+            with self.assertRaises(ValueError):
+                skill_ai.endpoint("Z",resource)
+        self.assertEqual(skill_ai.endpoint("F","acme"),"https://acme.services.ai.azure.com/openai/v1/")
+        self.assertTrue(skill_ai.endpoint("L","8000").startswith("http://127.0.0.1:"))
+
+    def test_wiki_clone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clone=Path(tmp)
+            repo="kabiliravi/"+ROOT.name
+            subprocess.run(["git","init","-q",tmp],check=True)
+            subprocess.run(["git","-C",tmp,"remote","add","origin","https://github.com/"+repo+".wiki.git"],check=True)
+            home=clone/"Home.md"
+            home.write_text("# Private notes\n")
+            with patch.object(sys,"argv",["wiki_links","--repo",repo,"--wiki",tmp]):
+                wiki.main()
+                before=home.read_bytes()
+                wiki.main()
+                self.assertEqual(before,home.read_bytes())
+                self.assertTrue(before.startswith(b"# Private notes"))
+                self.assertEqual(before.count(b"assets/workflow.png"),len(list(SKILLS.rglob("SKILL.md"))))
+            with self.assertRaises(ValueError):
+                wiki.merge(wiki.START,"data")
+
+    def test_illustrations(self):
+        books=[ROOT/"docs/diagrams/platform.drawio"]
+        for leaf in SKILLS.rglob("SKILL.md"):
+            books.append(leaf.parent/"assets/workflow.drawio")
+            for script in ("enterprise_ai.py","skill_ai.py"):
+                self.assertEqual((leaf.parent/"scripts"/script).read_text("utf8"),(SKILLS/"common"/script).read_text("utf8"))
+        for book in books:
+            guide=book.parents[1]/"README.md"
+            text=guide.read_text("utf8")
+            self.assertIn(book.name,text)
+            for diagram in ET.parse(book).getroot():
+                image=book.with_name((diagram.get("id") if book.stem=="platform" else "workflow")+".png")
+                self.assertEqual(image.read_bytes()[:8],b"\x89PNG\r\n\x1a\n")
+                self.assertIn(image.name,text)
+                self.assertEqual(len(diagram.findall(".//mxCell[@edge='1']")),5)
+
+
+if __name__=="__main__":
+    unittest.main()

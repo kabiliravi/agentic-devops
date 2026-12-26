@@ -1,0 +1,22 @@
+[
+  [
+    "Jenkins Pipeline checkout",
+    "jenkins"
+  ],
+  [
+    "Bitbucket access key",
+    "bitbucket"
+  ],
+  [
+    "VirtualBox Debian guest",
+    "virtualbox-operations"
+  ],
+  [
+    "Docker engine socket",
+    "docker-setup"
+  ],
+  [
+    "Terraform OpenTofu",
+    "terraform-opentofu"
+  ]
+]

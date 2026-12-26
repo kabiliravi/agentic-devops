@@ -1,0 +1,38 @@
+name: Refresh wiki links
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['**/README.md', 'README.md', 'docs/workflows.json', 'scripts/wiki_links.py', '.github/workflows/wiki-links.yml']
+permissions:
+  contents: read
+concurrency:
+  group: wiki-links
+  cancel-in-progress: false
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate README links
+        run: python scripts/wiki_links.py --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/index.md"
+      - name: Publish only the managed navigation block
+        env:
+          GH_TOKEN: ${{ secrets.WIKI_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::Wiki sync off. Initialize the wiki and set WIKI_TOKEN."
+            exit 0
+          fi
+          wiki="$RUNNER_TEMP/skill-wiki"
+          gh auth setup-git
+          git clone --depth=1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$wiki"
+          env -u GH_TOKEN python scripts/wiki_links.py --repo "$GITHUB_REPOSITORY" --wiki "$wiki"
+          git -C "$wiki" add -- Home.md
+          if git -C "$wiki" diff --cached --quiet; then exit 0; fi
+          git -C "$wiki" -c user.name="wiki-links" -c user.email="wiki-links@users.noreply.github.com" commit -m "docs: refresh links to canonical skill guides"
+          git -C "$wiki" push origin HEAD

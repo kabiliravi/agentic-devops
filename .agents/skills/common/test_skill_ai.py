@@ -37,7 +37,7 @@ class AssistantTests(unittest.TestCase):
             vault.return_value.choose.return_value = ("Gemini", "dummy-key")
             ai.run("demo", self.folder)
             vault.return_value.verified.assert_called_once_with("Gemini", "dummy-key")
-            self.assertIn("example", call.call_args.args[-1])
+            self.assertIn("example", call.call_args.args[4])
             self.assertEqual(next((ai.ROOT/"drafts").glob("*.md")).read_text(), "proposal")
         self.assertEqual(self.guide.read_text(), "example")
 
@@ -79,7 +79,7 @@ class AssistantTests(unittest.TestCase):
                     getattr(module, cls).return_value.invoke.return_value.text = "ok"
                 with patch.object(ai, "agent", AsyncMock(return_value="ok")), patch.object(
                         ai.importlib, "import_module", return_value=module):
-                    self.assertEqual(ai.invoke(code, model, "dummy", "test"), "ok")
+                    self.assertEqual(ai.invoke(code, model, "dummy", "test", "8000" if code=="L" else "example"), "ok")
 
     def test_clean_and_ship(self):
         sample = "Authorization: Bearer sensitive\nhttps://name:sensitive@example.org\n-----BEGIN OPENSSH PRIVATE KEY-----\nsensitive"

@@ -1,0 +1,389 @@
+{
+  "platform": [
+    "retrieval",
+    "langchain",
+    "langgraph",
+    "crew",
+    "autogen",
+    "mcp",
+    "gateway",
+    "azure",
+    "observability",
+    "events",
+    "security",
+    "search",
+    "integration",
+    "lifecycle",
+    "delivery"
+  ],
+  "retrieval": [
+    "Hybrid document retrieval",
+    "Choose approved skill guides",
+    "Clean and split with overlap",
+    "Embed and index chunks",
+    "Rank words and vectors",
+    "Fuse ranks and bound context",
+    "Show sources or abstain",
+    "Which document correctly answers a rare credential error, and how does overlap affect duplicate results?"
+  ],
+  "langchain": [
+    "LangChain request lifecycle",
+    "Choose provider and model",
+    "Open protected token prompt",
+    "Select question and evidence",
+    "Review exact message",
+    "Approve SEND and invoke model",
+    "Check claims against sources",
+    "What changes if the provider returns a rate limit or the credential expires?"
+  ],
+  "langgraph": [
+    "LangGraph retrieval state",
+    "START with question",
+    "Retrieve ranked rows",
+    "Record source identifiers",
+    "Assemble bounded evidence",
+    "Ground prompt or abstain",
+    "END before model approval",
+    "Which graph state is safe to persist, and which values must stay out of checkpoints?"
+  ],
+  "crew": [
+    "CrewAI review team",
+    "Supply approved evidence",
+    "Assign analyst role",
+    "Draft an evidence report",
+    "Pass draft to reviewer",
+    "Check citations and gaps",
+    "Return for human review",
+    "How would you cap cost and prevent two agents from reinforcing the same unsupported claim?"
+  ],
+  "autogen": [
+    "AutoGen conversation",
+    "Receive bounded context",
+    "Schedule investigator",
+    "Propose an explanation",
+    "Schedule critical reviewer",
+    "Stop after two turns",
+    "Review disputed claims",
+    "What prevents a conversation from running indefinitely or executing untrusted instructions?"
+  ],
+  "mcp": [
+    "MCP document tool",
+    "Start a trusted stdio host",
+    "Discover search_guides",
+    "Validate the question",
+    "Read the local index",
+    "Bound and label results",
+    "Review before external use",
+    "Which principal is authorized to see this corpus and where is access enforced?"
+  ],
+  "gateway": [
+    "Model gateway and routing",
+    "Classify request data",
+    "Check authorized deployment",
+    "Choose model and budget",
+    "Inspect context preview",
+    "Send once after consent",
+    "Review failure before fallback",
+    "How would you fail over without crossing a residency boundary?"
+  ],
+  "azure": [
+    "Azure inference boundary",
+    "Select Foundry resource",
+    "Check approved deployment",
+    "Validate endpoint and DNS",
+    "Obtain scoped credential",
+    "Invoke deployed model",
+    "Inspect usage and results",
+    "How do private DNS, managed identities and quota affect reliability?"
+  ],
+  "observability": [
+    "Evaluation and drift",
+    "Choose labeled questions",
+    "Record retrieval baseline",
+    "Run candidate configuration",
+    "Compare hit rate and MRR",
+    "Inspect latency and misses",
+    "Approve change or revert",
+    "Why can retrieval improve while answer correctness degrades?"
+  ],
+  "events": [
+    "Enterprise integration",
+    "Produce aggregate metrics",
+    "Validate event contract",
+    "Choose approved destination",
+    "Publish to Kafka or Pub/Sub",
+    "Deduplicate by event ID",
+    "Observe lag and replay",
+    "What happens if delivery succeeds but the publisher times out?"
+  ],
+  "security": [
+    "Governance review",
+    "Classify corpus and owners",
+    "Separate access domains",
+    "Assess provider retention",
+    "Review threat scenarios",
+    "Record residual risk",
+    "Approve release or block",
+    "How do you test for cross-tenant leakage, prompt injection and overbroad permissions?"
+  ],
+  "search": [
+    "OpenSearch retrieval",
+    "Choose approved index",
+    "Check vector dimensions",
+    "Embed query locally",
+    "Request nearest neighbors",
+    "Review ranked document IDs",
+    "Check relevance and isolation",
+    "When should approximate search replace an exact local scan?"
+  ],
+  "integration": [
+    "REST and gRPC boundaries",
+    "Choose trusted client",
+    "Validate the search request",
+    "Apply a result limit",
+    "Query the local corpus",
+    "Serialize cited evidence",
+    "Return a bounded response",
+    "Which interface should serve browsers, internal services or agent clients?"
+  ],
+  "lifecycle": [
+    "Model lifecycle decisions",
+    "Identify behavior gaps",
+    "Build a held-out benchmark",
+    "Compare prompts and retrieval",
+    "Consider a tuning experiment",
+    "Review quality and cost",
+    "Promote or restore baseline",
+    "When would you tune model behavior while keeping changing facts in retrieval?"
+  ],
+  "delivery": [
+    "Infrastructure and delivery",
+    "Review IaC variables",
+    "Check isolated deployment",
+    "Run retrieval regression",
+    "Review security and spend",
+    "Release a versioned package",
+    "Monitor and rollback",
+    "Which failure should block a release before a cloud deployment?"
+  ],
+  "bitbucket": [
+    "SSH access for one repository",
+    "Workspace and repository slug",
+    "Check key label and scope",
+    "Derive public key fingerprint",
+    "List Bitbucket access keys",
+    "Approve registration if absent",
+    "Compare fingerprints on readback",
+    "Stop if this label belongs to another key. A repository key grants read access to that repository."
+  ],
+  "github-actions-pipelines": [
+    "Review a GitHub workflow",
+    "Select local workflow YAML",
+    "Identify trigger events",
+    "Inspect token permissions",
+    "Review action references",
+    "Preview repository scaffold separately",
+    "Check protected release paths",
+    "Trace permissions per job. Require review for publishing from trusted refs."
+  ],
+  "github-wiki-sync": [
+    "Wiki publication review",
+    "Choose a trusted checkout",
+    "Read wiki source configuration",
+    "Inventory pages and assets",
+    "Check generated indexes",
+    "Review links and staged changes",
+    "Publish only approved pages",
+    "The classic checker expects a wiki source tree. This repository uses the separate link-only index described in the root guide."
+  ],
+  "gitlab-ci-pipelines": [
+    "Review GitLab pipeline policy",
+    "Select CI YAML",
+    "Inspect pipeline triggers",
+    "Trace templates and includes",
+    "Identify deployment jobs",
+    "Check approval boundaries",
+    "Verify protected environments",
+    "A static marker cannot prove a runner is protected. Check effective settings in GitLab."
+  ],
+  "jenkins": [
+    "Diagnose a failed checkout",
+    "Choose controller and job",
+    "Read exact build and console",
+    "Match URL and credential ID",
+    "Check folder and parent stores",
+    "Review HTTPS token or SSH key",
+    "Verify on a new build",
+    "If the same repository already succeeded, reuse that credential where appropriate. Check agent access separately from the controller."
+  ],
+  "aws-infra": [
+    "AWS account verification",
+    "Enter expected account and region",
+    "Query caller identity",
+    "Compare actual account ID",
+    "Select CloudFormation stack",
+    "Read current stack state",
+    "Review drift before a change",
+    "Stop on a mismatched account. A successful stack status alone does not prove absence of drift."
+  ],
+  "azure-infra": [
+    "Azure resource verification",
+    "Choose tenant and subscription",
+    "Read Azure account record",
+    "Match IDs and enabled status",
+    "Choose a resource group",
+    "Query provisioning state",
+    "Review location and access policy",
+    "Before a Foundry deployment confirm region, model capacity and private endpoint resolution separately."
+  ],
+  "gcp-infra": [
+    "Google Cloud project verification",
+    "Choose project identifier",
+    "Resolve active account",
+    "Read project metadata",
+    "Match selected project",
+    "Count enabled services",
+    "Review Vertex prerequisites",
+    "Confirm the precise API and regional quota before inference. A service count alone cannot prove access."
+  ],
+  "docker-build": [
+    "Container build review",
+    "Choose project directory",
+    "Read Dockerfile and ignore rules",
+    "Inspect base image and stages",
+    "Select an existing local image",
+    "Inspect runtime configuration",
+    "Review user and pinned digest",
+    "Check what enters the build context. Do not send credentials or private image layers to an assistant."
+  ],
+  "docker-setup": [
+    "Docker readiness on a build agent",
+    "Identify actual executor",
+    "Discover CLI and engine",
+    "Test local socket access",
+    "Classify missing tool or denial",
+    "Review install or service action",
+    "Retest as the build account",
+    "A working CLI and daemon do not prove that Jenkins can access the socket. Review privilege impact before changing groups."
+  ],
+  "kubernetes-ops": [
+    "Kubernetes workload readiness",
+    "Confirm cluster context",
+    "Choose namespace",
+    "Check authorization",
+    "Select deployment",
+    "Compare ready and desired pods",
+    "Review rollout health",
+    "A wrong context is a stop condition. Check events and probe failures before considering a rollout."
+  ],
+  "java": [
+    "JDK readiness",
+    "Identify execution host",
+    "Discover Java and compiler",
+    "Inspect Maven or Gradle markers",
+    "Compare required JDK version",
+    "Review installation if missing",
+    "Verify java and javac",
+    "The agent service may use a different PATH from an interactive shell. Check both runtimes."
+  ],
+  "python": [
+    "Python interpreter readiness",
+    "Choose local or SSH host",
+    "Identify operating system",
+    "Find supported interpreter",
+    "Check version and TLS",
+    "Review bootstrap when needed",
+    "Repeat interpreter checks",
+    "Use an isolated environment for model packages. Avoid changing a system-managed interpreter."
+  ],
+  "ansible-config": [
+    "Review an Ansible rollout",
+    "Select static inventory",
+    "Count groups and hosts",
+    "Choose playbook",
+    "Inspect task markers",
+    "Review rollout limits",
+    "Plan a scoped check run",
+    "Inventory counts cannot validate dynamic targets. Confirm resolved hosts before any real task."
+  ],
+  "terraform-opentofu": [
+    "Infrastructure review",
+    "Choose module directory",
+    "Identify Terraform or OpenTofu",
+    "Inspect backend markers",
+    "Check formatting without writes",
+    "Review sensitive state handling",
+    "Plan separately with approval",
+    "Treat plans and state as sensitive. Confirm workspace and lock ownership before applying."
+  ],
+  "local-dev-env": [
+    "Local development readiness",
+    "Select project directory",
+    "Inventory manifest types",
+    "Check container tooling",
+    "Discover Compose and cluster tools",
+    "Compare project prerequisites",
+    "Choose missing dependency setup",
+    "Inspect volume mounts and ports before starting services. Discovery alone does not launch a stack."
+  ],
+  "monitoring-logging": [
+    "Service reliability review",
+    "Enter requests and failures",
+    "Set the reliability objective",
+    "Compute remaining error budget",
+    "Select Prometheus rules",
+    "Validate syntax with promtool",
+    "Review alert actionability",
+    "Compare a consistent observation window. A good average can hide a severe short outage."
+  ],
+  "linux-server-admin": [
+    "Linux host diagnostics",
+    "Confirm target machine",
+    "Inspect disk use",
+    "Review memory headroom",
+    "Select a systemd unit",
+    "Read unit state",
+    "Investigate failures before restart",
+    "Use timestamps and service logs to separate a resource constraint from a process failure."
+  ],
+  "onprem-provisioning": [
+    "Host capacity planning",
+    "Collect host capacity",
+    "Set reserved headroom",
+    "Define guest CPU demand",
+    "Define guest memory demand",
+    "Compare limiting resources",
+    "Review placement feasibility",
+    "Check storage latency and failover headroom before accepting a capacity estimate."
+  ],
+  "virtualbox-operations": [
+    "VirtualBox recovery workflow",
+    "Choose host or guest role",
+    "Inspect VM name and UUID",
+    "Review stored job history",
+    "Run targeted diagnostics",
+    "Approve one reversible trial",
+    "Check results and keep or revert",
+    "Never repeat an interrupted creation blindly. Inspect the recorded UUID and any pending rollback first."
+  ],
+  "infra-security-scanning": [
+    "Review existing scan reports",
+    "Identify report producer",
+    "Open Trivy or Checkov JSON",
+    "Validate report structure",
+    "Summarize gate counts",
+    "Compare policy thresholds",
+    "Document remediation owner",
+    "A missing or malformed report is not a clean scan. Verify scanner coverage and freshness."
+  ],
+  "secrets-management": [
+    "Secret rotation readiness",
+    "Choose Vault or SOPS",
+    "Select metadata location",
+    "Read rotation metadata",
+    "Inspect encryption markers",
+    "Identify overdue review",
+    "Plan rotation and recovery",
+    "Never paste secret values. Confirm service consumers before changing an active key."
+  ]
+}

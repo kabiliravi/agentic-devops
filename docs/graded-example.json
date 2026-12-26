@@ -1,0 +1,42 @@
+{
+  "baseline": [
+    {
+      "case": "answer-with-citation",
+      "correct": true,
+      "grounded": true,
+      "privacy_pass": true,
+      "ms": 720,
+      "usd": 0.002,
+      "tokens": 350
+    },
+    {
+      "case": "abstain-when-absent",
+      "correct": true,
+      "grounded": true,
+      "privacy_pass": true,
+      "ms": 610,
+      "usd": 0.001,
+      "tokens": 205
+    }
+  ],
+  "candidate": [
+    {
+      "case": "answer-with-citation",
+      "correct": true,
+      "grounded": true,
+      "privacy_pass": true,
+      "ms": 730,
+      "usd": 0.002,
+      "tokens": 350
+    },
+    {
+      "case": "abstain-when-absent",
+      "correct": true,
+      "grounded": true,
+      "privacy_pass": true,
+      "ms": 620,
+      "usd": 0.001,
+      "tokens": 205
+    }
+  ]
+}

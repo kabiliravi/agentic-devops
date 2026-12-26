@@ -245,6 +245,85 @@ def help_session(slug, folder=None):
         print("AI help stopped. Check file selection, hidden input, Python version and package installation.")
 
 
+def local_models(port):
+    """Query only the selected loopback service, without proxies, redirects or credentials."""
+    from http.client import HTTPConnection, HTTPException
+    endpoint("L", port)
+    conn = HTTPConnection("127.0.0.1", int(port), timeout=3)
+    try:
+        for path, field, key in (("/v1/models", "data", "id"), ("/api/tags", "models", "name")):
+            conn.request("GET", path)
+            response = conn.getresponse()
+            if response.status in (401, 403):
+                print("Model listing requires authorization. Use M to enter a known ID.")
+                return []
+            if response.status in (404, 405):
+                conn.close()
+                continue
+            if response.status != 200:
+                print("Model listing failed with HTTP", response.status)
+                return []
+            raw = response.read(1048577)
+            if len(raw) > 1048576:
+                raise ValueError
+            data = json.loads(raw)
+            if not isinstance(data, dict) or not isinstance(data.get(field), list):
+                raise ValueError
+            return sorted({row[key] for row in data[field] if isinstance(row, dict)
+                           and isinstance(row.get(key), str) and MODEL_ID.fullmatch(row[key])})
+        print("This server does not expose a supported model list.")
+    except (HTTPException, OSError, ValueError, RecursionError):
+        print("Cannot read models from port", port, "| Check that the local server is running.")
+    finally:
+        conn.close()
+    return []
+
+
+MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,120}")
+
+
+def local_picker():
+    port = "11434"
+    while True:
+        value = input(f"Trusted loopback server port [{port}] (X for providers) > ").strip()
+        if value.upper() == "X":
+            return None
+        try:
+            url = endpoint("L", value or port)
+        except ValueError:
+            print("Enter a port from 1 to 65535.")
+            continue
+        port = value or port
+        print("Local endpoint:", url)
+        while True:
+            models = local_models(port)
+            print("Server models (choose a chat model)" if models else
+                  "No selectable models found. For Ollama, check ollama list.")
+            for i, model in enumerate(models, 1):
+                print(f"[{i}] {model}")
+            while True:
+                choice = input("Number or listed ID | [R] Refresh [P] Port [M] Manual [?] Help [X] Providers > ").strip()
+                cmd = choice.upper()
+                if cmd in ("X", "Q"):
+                    return None
+                if cmd in ("P", "R"):
+                    break
+                if cmd == "M":
+                    model = input("Exact model ID (Enter returns) > ").strip()
+                    if MODEL_ID.fullmatch(model):
+                        return port, model
+                    if model:
+                        print("Invalid model ID.")
+                    continue
+                if re.fullmatch(r"[0-9]{1,6}", choice) and 1 <= int(choice) <= len(models):
+                    return port, models[int(choice)-1]
+                if choice in models:
+                    return port, choice
+                print("Start your local model server, then press R. Use M if listing is disabled or X to switch providers.")
+            if cmd == "P":
+                break
+
+
 def run(slug, folder):
     from skill_vault import Vault
     if folder is None:
@@ -257,17 +336,24 @@ def run(slug, folder):
             slug = folder.name
     print("\nLangChain help |", clean(slug), "|", __import__("platform").node())
     print("Use a trusted machine. Provider charges may apply. Never paste credentials into your question.")
-    for code, row in PROVIDERS.items():
-        print("[" + code + "]", row[0])
-    provider = input("Provider (Enter returns) > ").strip().upper()
-    if provider not in PROVIDERS:
-        return
-    name, _, _, _, default, portal = PROVIDERS[provider]
-    resource = ""
-    if provider == "L":
-        resource = input("Trusted loopback server port [11434] > ").strip() or "11434"
-    else:
-        print("Get API access at https://" + portal)
+    while True:
+        for code, row in PROVIDERS.items():
+            print("[" + code + "]", row[0])
+        provider = input("Provider (Enter returns) > ").strip().upper()
+        if not provider:
+            return
+        if provider not in PROVIDERS:
+            continue
+        name, _, _, _, default, portal = PROVIDERS[provider]
+        resource = ""
+        if provider == "L":
+            selection = local_picker()
+            if not selection:
+                continue
+            resource, model = selection
+        else:
+            print("Get API access at https://" + portal)
+        break
     if provider in ("Z","F"):
         resource = input("Azure resource name (no URL) > ").strip().lower()
         print("Use the exact deployed model name for Model ID.")
@@ -279,18 +365,23 @@ def run(slug, folder):
         print("Use a Copilot-enabled GitHub account and fine-grained token with Copilot Requests permission.")
     if provider in ("A", "H"):
         print("This SDK starts a local agent runtime in an empty temporary workspace with tools disabled.")
-    model = input("Model ID [" + (default or "SDK default") + "] > ").strip() or default
-    if model and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,120}", model):
-        raise ValueError
-    if provider in ("Z","F","L") and not model:
-        print("Model ID required.")
-        return
+    if provider != "L":
+        while True:
+            model = input("Model ID [" + (default or ("deployment required" if resource else "SDK default")) + "] (X returns) > ").strip() or default
+            if model.upper() == "X":
+                return
+            if MODEL_ID.fullmatch(model) or (not model and not resource):
+                break
+            print("Enter a valid model ID.")
     exe = interpreter(provider)
     if not exe:
         return
     vault = Vault("AI provider " + name, [provider,resource] if resource else provider, input)
-    saved = vault.choose()
-    if saved:
+    anonymous = provider == "L" and input("Local server requires a token? [y/N] > ").strip().lower() not in ("y", "yes")
+    saved = None if anonymous else vault.choose()
+    if anonymous:
+        token = "local-no-auth-placeholder"
+    elif saved:
         token = saved[1]
     else:
         with warnings.catch_warnings():
@@ -340,7 +431,8 @@ def run(slug, folder):
             citations=set(re.findall(r"\[S\d+\]",reply))
             if not citations or not citations.issubset(set(re.findall(r"(?m)^\[S\d+\]",source))):
                 print("UNVERIFIED | Missing or unknown citations. Check the documents before relying on this reply.")
-        vault.verified(name, token)
+        if not anonymous:
+            vault.verified(name, token)
         print("\nAI suggestion | review before use\n" + reply)
         history = "Previous question: " + question[:1000] + "\nPrevious suggestion:\n" + reply[-3000:]
         if action == "C" and input("Type DRAFT to save this suggestion outside Git > ") == "DRAFT":

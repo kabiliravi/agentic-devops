@@ -22,6 +22,34 @@ SKILLS=ROOT/".agents/skills"
 
 
 class Platform(unittest.TestCase):
+    def test_local_models(self):
+        with patch("http.client.HTTPConnection") as connection:
+            client = connection.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"data":[{"id":"demo:7b"},{"id":"demo:7b"},{"id":"bad id"}]}'
+            self.assertEqual(skill_ai.local_models("11434"), ["demo:7b"])
+            response.status = 302
+            self.assertEqual(skill_ai.local_models("11434"), [])
+            self.assertEqual(client.request.call_count, 2)
+            missing = unittest.mock.Mock(status=404)
+            response.status = 200
+            response.read.return_value = b'{"models":[{"name":"demo:latest"}]}'
+            client.getresponse.side_effect = [missing, response]
+            self.assertEqual(skill_ai.local_models("11434"), ["demo:latest"])
+            client.request.assert_called_with("GET", "/api/tags")
+
+    def test_local_picker(self):
+        with patch.object(skill_ai, "local_models", side_effect=[[], ["demo:7b"]]), patch(
+                "builtins.input", side_effect=["", "", "?", "R", "1"]):
+            self.assertEqual(skill_ai.local_picker(), ("11434", "demo:7b"))
+        with patch.object(skill_ai, "local_models", return_value=[]), patch(
+                "builtins.input", side_effect=["", "P", "8080", "M", "custom"]):
+            self.assertEqual(skill_ai.local_picker(), ("8080", "custom"))
+        with patch.object(skill_ai, "local_models", return_value=[]), patch(
+                "builtins.input", side_effect=["L", "", "Q", ""]):
+            skill_ai.run("demo", SKILLS)
+
     def test_index(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp).resolve()

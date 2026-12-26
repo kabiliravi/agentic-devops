@@ -270,7 +270,10 @@ Windows user DPAPI or Linux systemd-creds --user. Without a working backend
 it cannot save. Set SKILL_NO_VAULT=1 for one-time entry. Only save on trusted
 accounts, since processes running as that user can decrypt records.
 Verify the endpoint before reuse, especially when forwarding a local port.
-Remote Jenkins HTTP requires one-time entry. Use HTTPS or a verified SSH tunnel.
+Remote Jenkins API login requires explicit HTTP approval each session before vault
+access. SAVE remembers the login for that exact URL. Local encryption leaves the
+network connection exposed. Prefer HTTPS or a verified SSH tunnel.
+The OS manages key protection. No application key pair or token belongs in Git.
 Native SSH, sudo, provisioning passwords and external CLI logins remain separate.
 
 ## SSH login keys

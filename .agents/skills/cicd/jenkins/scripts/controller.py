@@ -155,10 +155,8 @@ class Controller:
         from skill_vault import Vault
         vault = Vault("Jenkins API login", self.url, input)
         if self.http_opt_in and self.parts.scheme == "http":
-            print("Remote HTTP exposes the token. Use HTTPS or a verified tunnel to enable saved login.")
-            saved = None
-        else:
-            saved = vault.choose()
+            print("Local encryption protects the saved copy only. HTTP sends your token in cleartext.")
+        saved = vault.choose()
         if saved:
             user, token = saved
         else:

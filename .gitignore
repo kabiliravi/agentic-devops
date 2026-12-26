@@ -52,3 +52,12 @@ Desktop.ini
 # Jenkins CLI disposable event logs (including custom TMPDIR locations)
 jenkins-cli-logs/
 jenkins-cli-logs-*/
+
+# Local CLI vault and SSH identity files
+skill-cli-vault/
+*.cred
+.ssh/
+id_ed25519
+id_ed25519.pub
+id_rsa
+id_rsa.pub

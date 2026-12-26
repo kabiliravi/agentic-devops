@@ -73,6 +73,7 @@ def cache_operator_key():
         print("  [Enter] No key or unsure - use normal SSH login (password if allowed)")
         print("  [P] Password login only (if enabled on the host)")
         print("  [B] Switch to guided Bitbucket Cloud deploy key setup")
+        print("  [I] Use a specific login key file without an SSH agent")
         print("  [K] Cache an existing operator login key for one hour")
         print("  [X] Back to Git access")
         choice = input("SSH login > ").strip().upper()
@@ -80,7 +81,7 @@ def cache_operator_key():
             return None
         if choice in ("P", "B", "X"):
             return choice
-        if choice != "K":
+        if choice not in ("I", "K"):
             continue
         print("Only use a key already authorized on this host. Agent clients can sign as you.")
         raw = input("Operator private key path (Enter if unsure, ! for menu): ").strip().strip('"')
@@ -93,6 +94,8 @@ def cache_operator_key():
             if not path.is_file() or path.suffix.lower() == ".pub":
                 print("No usable private key file. Press Enter for normal SSH login.")
                 continue
+            if choice == "I":
+                return path
             if not terminal.run_external(["ssh-add", "-t", "3600", str(path)]).returncode:
                 print("To unload early use ssh-add -d with the same local key path.")
                 return path

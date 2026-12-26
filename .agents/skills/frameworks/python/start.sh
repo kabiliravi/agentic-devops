@@ -7,8 +7,10 @@ ask() {
     IFS= read -r answer || exit 1
 }
 run_ssh() {
+    set -- -p "$port" "$1" "$account@$target" "$2"
+    if [ -n "$identity" ]; then set -- -i "$identity" -o IdentitiesOnly=yes "$@"; fi
     ssh -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes \
-        -o ConnectTimeout=12 -p "$port" "$1" "$account@$target" "$2"
+        -o ConnectTimeout=12 "$@"
 }
 remote() {
     command -v ssh >/dev/null || { echo "Install OpenSSH client first."; return 1; }
@@ -19,6 +21,9 @@ remote() {
     port=${answer:-22}
     case "$port" in *[!0-9]*|??????*) echo "Invalid port."; return 1 ;; esac
     if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then echo "Invalid port."; return 1; fi
+    ask "Local SSH login key file (absolute path, Enter for normal SSH): "
+    identity=$answer
+    case "$identity" in "") ;; *.pub) echo "Expected a private key file."; return 1 ;; *) [ -f "$identity" ] || return 1 ;; esac
     while :; do
         ask "SSH username (blank goes back): "
         account=$answer

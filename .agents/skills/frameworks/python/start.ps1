@@ -19,6 +19,14 @@ function Start-RemoteSetup {
     if ($port -notmatch '^[0-9]{1,5}$' -or [int]$port -notin 1..65535) { Write-Host 'Invalid port.'; return }
     $options = @('-o','StrictHostKeyChecking=yes','-o','ForwardAgent=no',
         '-o','ClearAllForwardings=yes','-o','ConnectTimeout=12','-p',$port)
+    $identity = Read-Host 'Local SSH login key file (Enter for normal SSH)'
+    if ($identity) {
+        if ($identity -match '\.pub$' -or !(Test-Path -LiteralPath $identity -PathType Leaf)) {
+            Write-Host 'Expected an existing private login key file.'
+            return
+        }
+        $options += @('-i', $identity, '-o', 'IdentitiesOnly=yes')
+    }
     do {
         $account = Read-Host 'SSH username (blank goes back)'
         if ($account -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') { return }

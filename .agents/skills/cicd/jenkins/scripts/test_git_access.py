@@ -89,6 +89,11 @@ class GitAccessTests(unittest.TestCase):
             git_access.guide(Mock(side_effect=["2"]), client)
             link.assert_called_once_with(client)
 
+    def test_identity_without_agent(self):
+        with patch("builtins.input", side_effect=["I", __file__]), patch("subprocess.run") as run:
+            self.assertEqual(git_access.cache_operator_key(), Path(__file__).resolve())
+            run.assert_not_called()
+
     def test_agent_ttl(self):
         with patch("builtins.input", side_effect=["K", __file__]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
             git_access.cache_operator_key()

@@ -257,3 +257,15 @@ accounts, since processes running as that user can decrypt records.
 Verify the endpoint before reuse, especially when forwarding a local port.
 Remote Jenkins HTTP requires one-time entry. Use HTTPS or a verified SSH tunnel.
 Native SSH, sudo, provisioning passwords and external CLI logins remain separate.
+
+## Verify Bitbucket SSH access
+
+In Git access choose B. Paste the exact SSH clone URL to keep the same server name
+for the read test and the job. Reuse the original repository and credential label
+to check an existing managed pair. The optional CONFIG prompt creates a new
+~/.ssh/config only when absent. It selects one identity for all Git connections
+to bitbucket.org and ssh.bitbucket.org as this Linux account. Skip it for multiple
+keys. To undo, remove only the matching rule after reviewing the file.
+Choose V after registration to test the nested identity with git ls-remote,
+independent of any default key. Verify host fingerprints separately for each name.
+Set the job checkout SSH URL and credentialsId and run a build on the actual agent.

@@ -21,12 +21,18 @@ OPTIONS = ['-o', 'StrictHostKeyChecking=yes', '-o', 'ForwardAgent=no',
            '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3']
 
 
-def connection(host, port, user):
+def connection(host, port, user, identity=None):
     if not HOST.fullmatch(host) or not USER.fullmatch(user):
         raise ValueError('Invalid host or account. Use a trusted SSH alias for complex names.')
     if not re.fullmatch('[0-9]{1,5}', port) or not 1 <= int(port) <= 65535:
         raise ValueError('Expected an SSH port from 1 to 65535.')
-    return ['ssh', *OPTIONS, '-p', port, '-l', user, host]
+    options = []
+    if identity:
+        path = Path(identity).expanduser().resolve()
+        if not path.is_file() or path.suffix.lower() == '.pub':
+            raise ValueError('Select an existing private login key file.')
+        options = ['-i', str(path), '-o', 'IdentitiesOnly=yes']
+    return ['ssh', *OPTIONS, *options, '-p', port, '-l', user, host]
 
 
 def console_modes():
@@ -217,7 +223,7 @@ def saved_target(folder, hint):
         if path.is_symlink() or path.stat().st_size > 2048:
             return {}
         data = json.loads(path.read_text('utf8'))
-        if not isinstance(data, dict) or data.get('mode') not in ('S', 'L'):
+        if not isinstance(data, dict) or data.get('mode') not in ('S', 'K', 'L'):
             return {}
         host, port, user = (data.get(k, '') for k in ('host', 'port', 'user'))
         if not all(isinstance(x, str) for x in (host, port, user)):
@@ -244,7 +250,7 @@ def checkpoint(folder, hint, mode, host='', port='22', user=''):
         print('Cannot save target. Check private state directory permissions.')
 
 
-def remote(folder, hint):
+def remote(folder, hint, with_key=False):
     if not shutil.which('ssh'):
         print('Install the OpenSSH client on this machine first.')
         return
@@ -259,19 +265,24 @@ def remote(folder, hint):
         last = {}
     port, user = last.get('port', '22'), last.get('user', '')
     connection(host, port, user or 'placeholder')
-    checkpoint(folder, hint, 'S', host, port, user)
+    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
     selected = input(f'Port [{port}] > ').strip() or port
     if selected != port:
         user = ''
     port = selected
     connection(host, port, user or 'placeholder')
-    checkpoint(folder, hint, 'S', host, port, user)
+    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
     user = input(f'SSH account [{user}] (- cancels) > ' if user else
                  'SSH account (blank cancels) > ').strip() or user
     if not user or user == '-':
         return
-    ssh = connection(host, port, user)
-    checkpoint(folder, hint, 'S', host, port, user)
+    identity = None
+    if with_key:
+        identity = input('Local SSH login key file (blank cancels, never paste the key) > ').strip().strip('"')
+        if not identity:
+            return
+    ssh = connection(host, port, user, identity)
+    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
     while True:
         try:
             system, name = identify(ssh)
@@ -328,7 +339,7 @@ def select_target(entry, local, dependencies=None, launch=None):
     while True:
         if hint:
             print('Jenkins URL host:', hint, '| Verify the actual executor. Override proxies or tunnel aliases.')
-        rows = [('S', 'SSH Linux / Windows'), ('L', 'This machine ' + platform.node())]
+        rows = [('S', 'SSH Linux / Windows'), ('K', 'SSH with a specific login key'), ('L', 'This machine ' + platform.node())]
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)
         if last:
@@ -367,12 +378,15 @@ def select_target(entry, local, dependencies=None, launch=None):
                 continue
             checkpoint(folder, hint, 'L', last.get('host', ''), last.get('port', '22'), last.get('user', ''))
             return local()
-        if choice == 'S':
+        if choice in ('S', 'K'):
             try:
-                remote(folder, hint)
+                if choice == 'K':
+                    remote(folder, hint, with_key=True)
+                else:
+                    remote(folder, hint)
             except (ConnectionError, ValueError) as exc:
                 print(exc)
             except (OSError, subprocess.SubprocessError):
                 print('Transport incomplete. Verify SSH access and target state before retrying.')
             return
-        print('Choose S, L or X.')
+        print('Choose S, K, L or X.')

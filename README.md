@@ -272,3 +272,9 @@ accounts, since processes running as that user can decrypt records.
 Verify the endpoint before reuse, especially when forwarding a local port.
 Remote Jenkins HTTP requires one-time entry. Use HTTPS or a verified SSH tunnel.
 Native SSH, sudo, provisioning passwords and external CLI logins remain separate.
+
+## SSH login keys
+
+In the shared target menu choose S for normal SSH or K to select an existing local
+login key, including one in a subdirectory. The CLI passes the path to OpenSSH
+for this connection and asks again on resume. Keep repository deploy keys separate.

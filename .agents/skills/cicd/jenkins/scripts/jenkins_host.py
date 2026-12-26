@@ -113,6 +113,29 @@ def pair(home, label, repo, uid):
     return key, public
 
 
+def shell_identity(home, label):
+    """Offer an account-wide rule for Git only, without replacing existing files."""
+    folder = home / ".ssh"
+    config = folder / "config"
+    rule = ("Match originalhost bitbucket.org,ssh.bitbucket.org user git\n"
+            f"    IdentityFile ~/.ssh/bitbucket-{label}/id_ed25519\n"
+            "    IdentitiesOnly yes\n")
+    if config.is_symlink() or config.exists():
+        print("Existing SSH config preserved. Use explicit key selection for repository checks.")
+        return
+    print("Optional shell clones | This rule selects the key for ALL Bitbucket Git repositories")
+    print("under this Linux account. Skip for multiple deploy keys. Jenkins uses credentialsId.")
+    print(rule)
+    if input("Type CONFIG to create ~/.ssh/config, Enter skips: ").strip() != "CONFIG":
+        return
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp) / "config"
+        stage.write_text(rule, encoding="ascii")
+        stage.chmod(0o600)
+        os.link(stage, config)
+    print("Created SSH config. Existing default keys were left in place.")
+
+
 def run(repo, label, domain, port, expected, context):
     import pwd
     user = pwd.getpwuid(os.geteuid())
@@ -163,6 +186,10 @@ def run(repo, label, domain, port, expected, context):
     if entries.get(label) != "Bitbucket deploy " + mark:
         raise Stop("ID or fingerprint description mismatch. Inspect Jenkins. Nothing overwritten.")
     print("Verified Jenkins credential ID and stored fingerprint description.")
+    try:
+        shell_identity(home, label)
+    except OSError:
+        print("Could not create optional SSH config. Use explicit identity selection.")
     print("BITBUCKET_PUBLIC " + public, flush=True)
 
 

@@ -14,7 +14,7 @@ class KeyProblem(Exception):
 
 
 def repository(value):
-    value = re.sub(r"^(?:https://bitbucket\.org/|ssh://git@bitbucket\.org/|git@bitbucket\.org:)", "", value)
+    value = re.sub(r"^(?:https://bitbucket\.org/|ssh://git@(?:ssh\.)?bitbucket\.org/|git@(?:ssh\.)?bitbucket\.org:)", "", value)
     value = value.rstrip("/").removesuffix(".git")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,149}", value):
         raise KeyProblem("Enter workspace/repository or a clean Bitbucket Cloud clone URL.")

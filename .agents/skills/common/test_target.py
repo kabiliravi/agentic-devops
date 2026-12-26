@@ -19,6 +19,17 @@ PYTHON = ROOT/'frameworks/python'
 
 
 class TargetTests(unittest.TestCase):
+    def test_nested_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"nested key"
+            path.touch()
+            args = target.connection("host", "22", "user", path)
+            self.assertEqual(args[args.index("-i")+1], str(path.resolve()))
+            self.assertIn("IdentitiesOnly=yes", args)
+            self.assertIn("StrictHostKeyChecking=yes", args)
+            with self.assertRaises(ValueError):
+                target.connection("host", "22", "user", path.with_suffix(".pub"))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

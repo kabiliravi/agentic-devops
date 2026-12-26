@@ -176,6 +176,33 @@ def receive(command):
             raise
 
 
+def verify_repo(ui, host, port, login, name, repo, label, site="bitbucket.org"):
+    if site not in ("bitbucket.org", "ssh.bitbucket.org"):
+        raise Problem("Invalid Bitbucket SSH host.")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", label):
+        raise Problem("Invalid repository or SSH credential label.")
+    print("Check read access as jenkins on the controller using only the managed key for", site)
+    print("This does not test a separate build agent or an existing Pipeline job.")
+    if ui.ask("V to verify after Bitbucket registration, Enter skips").upper() != "V":
+        return
+    # The shell runs as jenkins. Resolve the path there, never on the operator machine.
+    identity = "~/.ssh/bitbucket-" + label + "/id_ed25519"
+    ssh = ("ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none "
+           "-o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i " + identity)
+    script = ("set -eu; test \"$(hostname)\" = " + shlex.quote(name) +
+              "; test \"$(id -un)\" = jenkins; cd /; "
+              "unset GIT_SSH_COMMAND GIT_SSH; GIT_TERMINAL_PROMPT=0 git -c core.sshCommand=" + shlex.quote(ssh) +
+              " ls-remote git@" + site + ":" + repo + ".git HEAD >/dev/null")
+    command = ("sudo -H -u jenkins -- " if login != "jenkins" else "") + "sh -c " + shlex.quote(script)
+    result = terminal.run_external(connection(host, port, login) + ["-tt", host, command])
+    if result.returncode:
+        print("Repository read unverified. Check the bitbucket.org host key separately from "
+              "ssh.bitbucket.org, the access key fingerprint, repository and Git installation.")
+    else:
+        print("Verified repository read access with the managed key for", repo)
+
+
 def setup(c, api, ui, repo="", folder=None):
     from workflow import job_path
     if not sys.stdin.isatty() or not sys.stdout.isatty() or not shutil.which("ssh"):
@@ -200,8 +227,11 @@ def setup(c, api, ui, repo="", folder=None):
     ui.remember("ssh_host:" + hint, host)
     ui.remember("port:" + host, port)
     name, login = selected
-    repo = api.repository(repo or ui.ask("Bitbucket workspace/repository", default=ui.data.get("repository", "")))
-    ui.remember("repository", repo)
+    source = repo or ui.ask("Bitbucket workspace/repository or SSH clone URL", default=ui.data.get("repository", ""))
+    repo = api.repository(source)
+    site = "ssh.bitbucket.org" if source.startswith(("git@ssh.bitbucket.org:", "ssh://git@ssh.bitbucket.org/")) else "bitbucket.org"
+    url = "ssh://git@" + site + "/" + repo + ".git"
+    ui.remember("repository", url if site == "ssh.bitbucket.org" else repo)
     label = api.label_for(ui)
     if folder is None:
         scope = ui.ask("Jenkins folder (blank for controller-wide credentials)")
@@ -226,10 +256,11 @@ def setup(c, api, ui, repo="", folder=None):
     ui.remember("pending", "")
     if ui.ask("A to register automatically").upper() != "A":
         print("Manual registration selected. Verify the matching fingerprint in Bitbucket before using SSH.")
-        print("SSH URL: ssh://git@bitbucket.org/" + repo + ".git | credentialsId:", label)
+        print("SSH URL:", url, "| credentialsId:", label)
+        verify_repo(ui, host, port, login, name, repo, label, site)
         return
     if api.publish(ui, api.login(ui, repo), label, public):
-        url = "ssh://git@bitbucket.org/" + repo + ".git"
+        verify_repo(ui, host, port, login, name, repo, label, site)
         print("Use", url, "| credentialsId", label, "| Verify agent host keys. Existing jobs are unchanged.")
         return url, label
 

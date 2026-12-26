@@ -150,7 +150,9 @@ u=resource.getrusage(resource.RUSAGE_CHILDREN)
 print('30 process launches: %.3fs elapsed, %.3fs child CPU'%(time.monotonic()-t,u.ru_utime+u.ru_stime-z.ru_utime-z.ru_stime))
 """
     print('Host',run(sys.executable,'-c',work))
-    r=sp.run(['ssh','-T','-oStrictHostKeyChecking=yes','-oForwardAgent=no','-oClearAllForwardings=yes','-o','ConnectTimeout=90',user+'@'+ip,'python3 -u - '+str(loop)],input=remote+work,text=True,stdout=sp.PIPE,timeout=240)
+    from ssh_identity import login_options
+    options=login_options(input("Local SSH login key file (Enter for normal SSH): "))
+    r=sp.run(['ssh',*options,'-T','-oStrictHostKeyChecking=yes','-oForwardAgent=no','-oClearAllForwardings=yes','-o','ConnectTimeout=90',user+'@'+ip,'python3 -u - '+str(loop)],input=remote+work,text=True,stdout=sp.PIPE,timeout=240)
     print(r.stdout)
     check(r.returncode==0,'SSH comparison incomplete')
     if uid:

@@ -35,6 +35,29 @@ class Link(unittest.TestCase):
         self.assertIn("192.0.2.1", run.call_args.args[0])
         self.ui.remember.assert_not_called()
 
+    def test_config_preserves_defaults_and_other_keys(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("builtins.input", return_value="CONFIG"):
+            home = Path(tmp)
+            folder = home/".ssh"
+            folder.mkdir()
+            (folder/"id_ed25519").write_text("fixture")
+            host.shell_identity(home, "first")
+            host.shell_identity(home, "second")
+            self.assertEqual((folder/"id_ed25519").read_text(), "fixture")
+            rule = (folder/"config").read_text()
+            self.assertIn("bitbucket-first/id_ed25519", rule)
+            self.assertIn("bitbucket.org,ssh.bitbucket.org user git", rule)
+            self.assertIn("IdentitiesOnly yes", rule)
+
+    def test_verify_uses_specific_key(self):
+        self.ui.ask.return_value = "V"
+        with patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            bridge.verify_repo(self.ui, "vm", "22", "operator", "vm", "team/demo", "first", "ssh.bitbucket.org")
+        cmd = run.call_args.args[0][-1]
+        for term in ("sudo -H -u jenkins", "bitbucket-first/id_ed25519", "IdentitiesOnly=yes",
+                     "StrictHostKeyChecking=yes", "ls-remote git@ssh.bitbucket.org:team/demo.git"):
+            self.assertIn(term, cmd)
+
     def test_direct(self):
         self.ui.ask.return_value = "vm"
         with patch.object(bridge,"identify",return_value="vm") as check:
@@ -81,7 +104,7 @@ class Link(unittest.TestCase):
         self.assertNotIn("private-fixture", str(args))
 
     def test_publish(self):
-        self.ui.ask.side_effect = ["vm","22","team/demo","jenkins-creds","8080","A","ADD team/demo"]
+        self.ui.ask.side_effect = ["vm","22","team/demo","jenkins-creds","8080","A","ADD team/demo",""]
         cloud = Mock(repo="team/demo")
         cloud.keys.side_effect = [[],[dict(label="jenkins-creds",key=self.public)]]
         with patch("sys.stdin.isatty",return_value=True), patch.object(self.out,"isatty",return_value=True), patch(
@@ -100,7 +123,7 @@ class Link(unittest.TestCase):
                 "os.geteuid",create=True,return_value=1001), patch("os.umask"), patch(
                 "socket.gethostname",return_value="vm"), patch.object(host,"verify_controller"), patch(
                 "getpass.getpass",return_value="token-fixture"), patch("builtins.input",side_effect=[
-                    "admin","GENERATE jenkins-creds"]), patch.object(host,"pair",return_value=(private,self.public)), patch.object(
+                    "admin","GENERATE jenkins-creds",""]), patch.object(host,"pair",return_value=(private,self.public)), patch.object(
                 host,"request",side_effect=[None,{},None,{"jenkins-creds":"Bitbucket deploy "+mark}]) as request:
             host.run("team/demo","jenkins-creds","/credentials/",8080,"vm","")
         self.assertIn("/whoAmI/", request.call_args_list[0].args[1])

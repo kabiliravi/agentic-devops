@@ -10,6 +10,11 @@ class CloudTests(unittest.TestCase):
         self.public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "A"*43
         self.ui = Mock()
 
+    def test_ssh_clone_url(self):
+        self.assertEqual(api.repository("git@ssh.bitbucket.org:team/demo.git"), "team/demo")
+        with self.assertRaises(api.KeyProblem):
+            api.repository("git@ssh.bitbucket.org.example:team/demo.git")
+
     def test_api(self):
         with patch("http.client.HTTPSConnection") as connection:
             response = connection.return_value.getresponse.return_value

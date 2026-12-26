@@ -56,6 +56,8 @@ def ids(c, domain):
     entries = c.read(domain, "credentials[id]").get("credentials")
     if not isinstance(entries, list):
         raise Problem("Cannot verify Jenkins credential IDs. Check Credentials/View.")
+    if any(not isinstance(item, dict) or not isinstance(item.get("id"), str) for item in entries):
+        raise Problem("Incomplete credential inventory. Verify Credentials/View.")
     return {item["id"] for item in entries}
 
 
@@ -72,6 +74,9 @@ def store_credential(c, folder, repo, key):
         if kind not in ("1", "2"):
             raise Problem("No token type selected. Nothing stored.")
         username = "x-token-auth" if kind == "1" else "x-bitbucket-api-token-auth"
+        if kind == "2":
+            print("Create a scoped Bitbucket API token with read:repository:bitbucket at")
+            print("https://id.atlassian.com/manage-profile/security/api-tokens")
         print("Git username", username, "| check repository read access and expiry.")
         print("Paste the secret value at the hidden prompt. The token name alone cannot authenticate.")
     else:
@@ -136,7 +141,7 @@ def scm_pipeline(c, folder, url, menu):
         choices.update({"4": "SSH - use Jenkins SSH private key credential ID",
                         "G": "Set up credentials | manual, Windows or Unix host key generation",
                         "0": "Cancel"})
-        if urlsplit(repo).hostname == "bitbucket.org":
+        if urlsplit(repo).hostname in ("bitbucket.org", "ssh.bitbucket.org"):
             choices["B"] = "SSH to Jenkins and link Bitbucket repository key"
         mode = menu("Git checkout authentication", choices)
         if mode != "G":

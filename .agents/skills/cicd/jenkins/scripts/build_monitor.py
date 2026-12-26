@@ -51,7 +51,7 @@ def filtered(text, report):
     lines = []
     evidence = report.checkout
     if evidence.failures:
-        lines.append("Diagnosis | HTTPS checkout failed." + (" Credential ID unavailable to the job." if evidence.missing else ""))
+        lines.append(f"Diagnosis | {evidence.protocol} checkout failed." + (" Credential ID unavailable to the job." if evidence.missing else ""))
         if evidence.replacement():
             lines.append("Fix | Same repository checked out earlier. Use J then S to review the credential change.")
         if evidence.docker:
@@ -107,11 +107,14 @@ def capture(c, path, number, state, report=None):
             if hint.startswith(("Review |", "Exit code |")) or hint in GUIDANCE.values():
                 print(hint)
         print("Use J for", job, "build", number, "then W for workspace or S for local source.")
-        if findings.checkout.failures and sys.stdin.isatty() and sys.stdout.isatty():
+        if (findings.checkout.failures or findings.checkout.requests) and sys.stdin.isatty() and sys.stdout.isatty():
             from terminal import ask
             from menus import menu
             from requirements_check import review
-            choice = ask("W scans this job workspace, S selects local source, Enter returns > ").strip().upper()
+            choice = ask("G checks Git credentials, W scans workspace, S selects local source, Enter returns > ").strip().upper()
+            if choice == "G":
+                from credential_repair import repair
+                repair(c, path, findings, menu)
             if choice in ("W", "S"):
                 session.begin(c.url, "J", bool(c.auth))
                 session.remember("job", job)

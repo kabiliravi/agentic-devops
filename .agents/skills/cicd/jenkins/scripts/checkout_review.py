@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Match a failed HTTPS checkout to literal Groovy arguments. Never run build code."""
+"""Match a failed HTTPS or SSH checkout to literal Groovy arguments. Never run build code."""
 from dataclasses import dataclass, field
 import os
 import stat
@@ -15,6 +15,13 @@ SOFT_LIMIT = 1048576
 
 def repository(url):
     # Drop userinfo from comparison and output. Do not equate different paths or ports.
+    if url.startswith(("git@", "ssh://")):
+        from git_access import ssh_url
+        from controller import Problem
+        try:
+            return ssh_url(url).removesuffix(".git")
+        except (Problem, ValueError):
+            return ""
     match = re.fullmatch(r"https://(?:[^/@\s]+@)?([a-zA-Z0-9.-]+(?::\d{1,5})?)(/[A-Za-z0-9._/-]+)", url)
     if not match or any(p in (".", "..") for p in match[2].split("/")):
         return ""
@@ -33,6 +40,7 @@ class Evidence:
     failed: bool = False
     ambiguous: bool = False
     failures: int = 0
+    requests: set = field(default_factory=set)
 
     def read(self, text):
         stage = credential = current = missing = ""
@@ -61,17 +69,22 @@ class Evidence:
             if m:
                 missing, credential = m[1], ""
             if line.startswith("> git config remote.origin.url "):
-                current = repository(line.split()[4])
+                current = repository(line.split()[4]) if len(line.split()) > 4 else ""
             if line.startswith("> git fetch "):
-                current = next((repository(word) for word in line.split() if word.startswith("https://")), "")
+                current = next((repository(word) for word in line.split() if word.startswith(("https://", "git@", "ssh://"))), "")
+            if missing and current and line.startswith(("> git config remote.origin.url ", "> git fetch ")):
+                self.requests.add((missing, current))
             m = re.match(r"> git checkout -f ([a-f0-9]{40,64})\b", line)
             if m and current and credential:
                 self.verified.setdefault(current, set()).add(credential)
                 self.revisions[current] = m[1]
             m = re.search(r"fatal: Authentication failed for ['\"]([^'\"]+)['\"]", line)
-            if m:
+            denied = current.startswith("ssh://") and "Permission denied (publickey" in line
+            if m or denied:
                 self.failures += 1
-                self.repo = repository(m[1])
+                self.repo = repository(m[1]) if m else current
+                if missing and self.repo:
+                    self.requests.add((missing, self.repo))
                 self.missing = missing
                 self.stage = stage if re.fullmatch(r"[\w .()/:-]{1,100}", stage) else ""
                 if current and current != self.repo:
@@ -85,10 +98,14 @@ class Evidence:
         if self.failed and self.missing and not self.ambiguous and len(ids) == 1 and self.missing not in ids:
             return next(iter(ids))
 
+    @property
+    def protocol(self):
+        return "SSH" if self.repo.startswith("ssh://") else "HTTPS"
+
     def describe(self):
         if not self.failures:
             return
-        print("SCM |", self.stage or "Check stage", "| HTTPS Git authentication failed.")
+        print("SCM |", self.stage or "Check stage", "|", self.protocol, "Git authentication failed.")
         if self.missing:
             print("Credential unavailable to this job:", self.missing, "| Check ID, folder scope and type.")
         if self.docker:
@@ -100,7 +117,7 @@ class Evidence:
             print("Compare the Jenkinsfile with revision", self.revisions[self.repo], "before editing.")
             print("If branch, directory and revision are identical, review whether the second checkout is needed.")
         else:
-            print("No unique credential match. Verify repository access and a job-visible HTTPS credential.")
+            print("No unique credential match. Verify repository access and a job-visible credential of the right type.")
         print("Review skipped stages after checkout succeeds.")
 
 
@@ -109,9 +126,7 @@ TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|'{3}.*?'{3}|"{3}.*?"{3}|'(?:\\.|[^'\\]
 ARG = re.compile(r"""([a-zA-Z]\w*)\s*:\s*(['"])([^'"\r\n\\$]*)\2""")
 
 
-def matches(text, evidence):
-    if not evidence.missing:
-        return
+def matches(text, evidence=None):
     masked = TOKEN.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), text)
     stages = []
     for st in re.finditer(r"\bstage\s*\(", masked):
@@ -123,7 +138,7 @@ def matches(text, evidence):
         while index < len(stages) and stages[index][0] < step.start():
             current = stages[index][1]
             index += 1
-        if stages and evidence.stage and current != evidence.stage:
+        if evidence and stages and evidence.stage and current != evidence.stage:
             continue
         pos = step.end()
         args = {}
@@ -149,7 +164,8 @@ def matches(text, evidence):
             if not re.compile(r"[ \t]*(?://[^\n]*)?(?:\r?\n|$|;|})").match(text, pos):
                 break
             cred, url = args.get("credentialsId"), args.get("url")
-            if cred and url and cred[3] == evidence.missing and evidence.repo and repository(url[3]) == evidence.repo:
+            if cred and url and (evidence is None or (
+                    cred[3] == evidence.missing and evidence.repo and repository(url[3]) == evidence.repo)):
                 yield cred, url
             break
 
@@ -180,7 +196,7 @@ def preview(report):
     path, text, cred, url = candidates[0]
     print("Proposed change | credentialsId:", evidence.missing, "->", new)
     edits = [(cred.start(3), cred.end(3), new)]
-    if "@" in url[3]:
+    if url[3].startswith("https://") and "@" in url[3]:
         print("Remove embedded Git login. Keep branch, repository and Docker image unchanged.")
         edits.append((url.start(3), url.end(3), "https://" + url[3].split("@", 1)[1]))
     for start, end, value in sorted(edits, reverse=True):

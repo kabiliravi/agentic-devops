@@ -114,6 +114,16 @@ class Link(unittest.TestCase):
                              ("ssh://git@bitbucket.org/team/demo.git","jenkins-creds"))
         self.assertEqual(cloud.request.call_args.args[1]["key"],self.public)
 
+    def test_pipeline_label_used_without_prompt(self):
+        self.ui.ask.side_effect = ["vm", "22", "8080", "", ""]
+        with patch("sys.stdin.isatty", return_value=True), patch.object(self.out, "isatty", return_value=True), patch(
+                "shutil.which", return_value="ssh"), patch.object(bridge, "select_login", return_value=("vm", "operator")), patch.object(
+                bridge, "receive", return_value=self.public), patch.object(bridge, "remote_command", return_value="cmd") as remote:
+            bridge.setup(self.c, self.api, self.ui, "ssh://git@bitbucket.org/team/demo.git", "job/team/", "bitbucket_nasim")
+        args = remote.call_args.args[0]
+        self.assertEqual(args[:2], ["team/demo", "bitbucket_nasim"])
+        self.assertIn("/job/team/credentials/store/folder/", args[2])
+
     def test_remote_storage(self):
         user = Mock(pw_name="jenkins",pw_uid=1001,pw_dir="/var/lib/jenkins")
         mark = self.api.fingerprint(self.public)

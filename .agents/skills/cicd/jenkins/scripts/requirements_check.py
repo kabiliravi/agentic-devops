@@ -75,6 +75,7 @@ class Report:
     source: bool = False
     status: str = ""
     checkout: checkout_review.Evidence = field(default_factory=checkout_review.Evidence)
+    remotes: set = field(default_factory=set, repr=False)
     groovy: list = field(default_factory=list, repr=False)
 
 
@@ -250,6 +251,8 @@ def config(report, data):
         report.notes.add("Unrecognized job type or sign-in page. Verify config.xml access.")
     if root.tag == "flow-definition":
         report.plugins.update(("workflow-job", "workflow-cps"))
+    for remote in root.findall(".//hudson.plugins.git.UserRemoteConfig"):
+        report.remotes.add((remote.findtext("credentialsId", ""), checkout_review.repository(remote.findtext("url", ""))))
     if root.find(".//hudson.plugins.git.UserRemoteConfig") is not None:
         report.plugins.update(("git", "git-client", "workflow-scm-step"))
         report.tools.add("git")
@@ -509,10 +512,13 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
                     print("Pending or failed:", name, "| Check Update Center.")
         if missing - KNOWN:
             print("Inspect missing transitive dependencies in Jenkins. Only catalog IDs can be submitted here.")
-        if not standalone and not missing and not inactive and report.source and not report.notes and not report.tools:
+        if (not report.checkout.requests and not report.remotes and not standalone
+                and not missing and not inactive and report.source and not report.notes and not report.tools):
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
+        if report.checkout.requests or report.groovy or report.remotes:
+            options["G"] = "Check HTTPS / SSH checkout credentials and create missing IDs"
         if plan:
             options["A"] = "Review checkout fix and create draft or apply locally"
         if "docker" in report.tools and not report.checkout.docker:
@@ -538,6 +544,10 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         if key in ("D", "J", "Y"):
             open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], c.parts.hostname)
+            continue
+        if key == "G":
+            from credential_repair import repair
+            repair(c, path, report, menu)
             continue
         if key == "A" and plan:
             checkout_review.draft(plan)

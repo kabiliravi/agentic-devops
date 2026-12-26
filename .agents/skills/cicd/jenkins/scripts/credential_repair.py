@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Review Git credential references without running Pipeline source or reading secrets."""
+import re
+from urllib.parse import urlsplit
+
+import checkout_review as checkout
+from controller import Problem
+import scm
+from terminal import ask
+
+
+def references(report):
+    pairs = report.checkout.requests | report.remotes
+    for _, text, _ in report.groovy:
+        for key, url in checkout.matches(text):
+            pairs.add((key[3], checkout.repository(url[3])))
+        # Only parse simple literal entries inside userRemoteConfigs lists.
+        masked = checkout.TOKEN.sub(lambda m: " " * len(m[0]), text)
+        for group in re.finditer(r"\buserRemoteConfigs\s*:\s*\[", masked):
+            pos = group.end()
+            while True:
+                entry = re.compile(r"\s*\[([^\[\]]*)\]\s*,?").match(masked, pos)
+                if not entry:
+                    break
+                args = text[entry.start(1):entry.end(1)]
+                for key, url in checkout.matches("git " + args.strip()):
+                    pairs.add((key[3], checkout.repository(url[3])))
+                pos = entry.end()
+    return {(key, repo) for key, repo in pairs if repo and re.fullmatch(checkout.ID, key)}
+
+
+def parent(path):
+    # Each Jenkins path component is job/<encoded name>/, including names like "job".
+    return path.rstrip("/").rsplit("/", 2)[0] + "/" if path.count("/") > 2 else ""
+
+
+def inspect_ids(c, folder):
+    ids = set()
+    while True:
+        domain = folder + "credentials/store/" + ("folder" if folder else "system") + "/domain/_/"
+        ids.update(scm.ids(c, domain))
+        if not folder:
+            return ids
+        folder = parent(folder)
+
+
+def repair(c, path, report, menu):
+    try:
+        return review(c, path, report, menu)
+    except Problem as exc:
+        print("Git credential check incomplete |", exc)
+        print("Check permissions and credential scope before retrying. No build was submitted.")
+
+
+def review(c, path, report, menu):
+    if not c.auth or not c.allows_token:
+        raise Problem("Sign in to the trusted Jenkins controller first.")
+    if not re.fullmatch(r"(?:job/[A-Za-z0-9_](?:[A-Za-z0-9_.-]|%20)*/)+", path):
+        raise Problem("Select a Jenkins job or folder/job first.")
+    folder = parent(path)
+    pairs = references(report)
+    if report.checkout.replacement():
+        print("Earlier checkout succeeded with", report.checkout.replacement(),
+              "| Prefer reusing it if the intended repository and permissions match.")
+    if not pairs:
+        print("No literal Git credential and URL pair. Scan the Jenkinsfile with S or W.")
+        return
+    known = inspect_ids(c, folder)
+    choices = []
+    print("Check the trusted Jenkinsfile revision and repository before granting access.")
+    print("Inventory covers visible default domains only. Check custom domains and inherited access.")
+    for key, repo in sorted(pairs):
+        protocol = "SSH" if repo.startswith("ssh://") else "HTTPS"
+        print(protocol, repo, "| credentialsId", key)
+        if key in known:
+            print("Present. Check type, folder visibility and repository permissions. No overwrite.")
+        elif any(other == key and url != repo for other, url in pairs):
+            print("Multiple destinations for one ID. Review the Jenkinsfile before provisioning.")
+        elif (key, repo) in report.checkout.requests and report.checkout.ambiguous:
+            print("Ambiguous build output. Review the source and individual checkout failures.")
+        else:
+            choices.append((key, repo))
+            print("Missing from visible stores |", len(choices))
+    if not choices:
+        return
+    if len(choices) == 1:
+        key, repo = choices[0]
+    else:
+        number = ask("Missing credential number (Enter cancels) > ").strip()
+        if not re.fullmatch(r"[1-9][0-9]{0,4}", number) or int(number) > len(choices):
+            return
+        key, repo = choices[int(number)-1]
+    print("Target", c.url, "| scope", folder or "controller-wide", "|", repo, "| ID", key)
+    if report.checkout.missing == key and report.checkout.replacement():
+        print("Alternative: reuse", report.checkout.replacement(), "in the Jenkinsfile. S scans local source for a draft.")
+    if repo.startswith("https://"):
+        if menu("HTTPS checkout", {"H": "Create username and token credential " + key, "0": "Cancel"}) != "H":
+            return
+        print("Use a clean clone URL without embedded login names. Private Git checkout needs a provider token.")
+        scm.store_credential(c, folder, repo + ".git", key)
+    else:
+        if urlsplit(repo).netloc not in ("git@bitbucket.org", "git@ssh.bitbucket.org"):
+            print("Use Git access > U or M to provision an SSH Username with private key for git using ID", key)
+            return
+        if menu("SSH checkout", {"B": "Generate or reuse Bitbucket deploy key " + key, "0": "Cancel"}) != "B":
+            return
+        from bitbucket_link import link
+        if not link(c, repo + ".git", folder, credential_id=key):
+            print("Automatic registration not confirmed. Check manual registration before building.")
+            return
+        if key not in inspect_ids(c, folder):
+            print("SSH credential unverified. Check registration and the Jenkins store.")
+            return
+        print("SSH credential ID visible. Confirm the public key is registered for this repository.")
+    print("Review the checkout URL and start a new build when ready. No job or source changes made.")

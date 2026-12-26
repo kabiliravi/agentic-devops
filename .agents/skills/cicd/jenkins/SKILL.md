@@ -272,3 +272,27 @@ keys. To undo, remove only the matching rule after reviewing the file.
 Choose V after registration to test the nested identity with git ls-remote,
 independent of any default key. Verify host fingerprints separately for each name.
 Set the job checkout SSH URL and credentialsId and run a build on the actual agent.
+
+## Repair checkout credentials
+
+Choose J for the job and build, then G in Prerequisites, or G after a failed checkout.
+Use W to read the workspace or S to scan a trusted local checkout at the build revision.
+Compare the detected repository and credential ID against the intended Jenkinsfile.
+The scanner handles literal git steps, simple userRemoteConfigs lists, job Git XML and
+missing credential warnings with clone URLs. Inspect dynamic values and shared libraries manually.
+
+G checks visible default-domain IDs in the job folder and its parents. Inspect custom
+domains and permissions separately. Existing IDs are never replaced. Reuse a proven
+credential via a reviewed local draft (S then A) when appropriate.
+
+- HTTPS. H opens credential creation. For Bitbucket use P for a scoped API token or
+  R for a repository token. Enter STORE followed by the exact ID and paste the provider
+  token only into the hidden prompt over a trusted Jenkins connection. Use a clean URL
+  without a hardcoded login. Jenkins verifies ID visibility. A checkout tests actual access.
+- SSH. B starts the Jenkins host helper for Bitbucket Cloud with the selected ID and
+  repository. Confirm key generation and public key registration separately. Use V to
+  test repository access. For other Git hosts use the manual or Unix Git access workflow.
+
+A new credential is available to trusted jobs in its scope. A root job uses the controller
+store. No build runs automatically. Review the job before retrying, especially deployment steps.
+To undo, check consumers before removing a newly created ID and revoke unused provider access.

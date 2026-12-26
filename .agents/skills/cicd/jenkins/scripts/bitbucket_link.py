@@ -203,7 +203,7 @@ def verify_repo(ui, host, port, login, name, repo, label, site="bitbucket.org"):
         print("Verified repository read access with the managed key for", repo)
 
 
-def setup(c, api, ui, repo="", folder=None):
+def setup(c, api, ui, repo="", folder=None, credential_id=None):
     from workflow import job_path
     if not sys.stdin.isatty() or not sys.stdout.isatty() or not shutil.which("ssh"):
         raise Problem("Open an interactive terminal with the OpenSSH client installed.")
@@ -232,7 +232,10 @@ def setup(c, api, ui, repo="", folder=None):
     site = "ssh.bitbucket.org" if source.startswith(("git@ssh.bitbucket.org:", "ssh://git@ssh.bitbucket.org/")) else "bitbucket.org"
     url = "ssh://git@" + site + "/" + repo + ".git"
     ui.remember("repository", url if site == "ssh.bitbucket.org" else repo)
-    label = api.label_for(ui)
+    label = credential_id or api.label_for(ui)
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", label):
+        raise Problem("Unsupported deploy key credential ID.")
+    print("Bitbucket repository", repo, "| Jenkins credential ID", label)
     if folder is None:
         scope = ui.ask("Jenkins folder (blank for controller-wide credentials)")
         folder = job_path(scope) if scope else ""
@@ -265,11 +268,11 @@ def setup(c, api, ui, repo="", folder=None):
         return url, label
 
 
-def link(c=None, repo="", folder=None, ui=None):
+def link(c=None, repo="", folder=None, ui=None, credential_id=None):
     api = provider()
     ui = ui or UI("bitbucket")
     try:
-        return setup(c, api, ui, repo, folder)
+        return setup(c, api, ui, repo, folder, credential_id)
     except api.KeyProblem as exc:
         raise Problem(str(exc)) from None
     except (OSError, ValueError, subprocess.SubprocessError):

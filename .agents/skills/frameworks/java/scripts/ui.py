@@ -145,6 +145,11 @@ class UI(Defaults):
                 c = key()
                 if c == 'ENTER':
                     print()
+                    if not secret and buf == '/ai':
+                        from skill_ai import help_session
+                        help_session(self.slug)
+                        buf = ''
+                        c = ''
                     break
                 if c in ('LOG', 'API', 'BACK', 'SERVICE', 'MAIN'):
                     print()
@@ -194,6 +199,7 @@ class UI(Defaults):
         rows += [('V','🔎','Toggle concise trace')]
         if self.api:
             rows.append(('Ctrl+R','🧭','API explorer'))
+        rows.append(('@','?','AI help / customize (LangChain)'))
         rows.append(('Z','📜','Logs (Ctrl+G)'))
         if not root:
             rows.append(('Esc','↩','Back (Ctrl+K)'))
@@ -211,6 +217,10 @@ class UI(Defaults):
             k = key().upper()
             if k == 'X':
                 raise SystemExit
+            if k == '@':
+                from skill_ai import help_session
+                help_session(self.slug)
+                continue
             if k == 'V':
                 self.trace = not self.trace
                 print('Trace', self.trace)

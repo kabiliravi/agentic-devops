@@ -281,3 +281,31 @@ Native SSH, sudo, provisioning passwords and external CLI logins remain separate
 In the shared target menu choose S for normal SSH or K to select an existing local
 login key, including one in a subdirectory. The CLI passes the path to OpenSSH
 for this connection and asks again on resume. Keep repository deploy keys separate.
+
+## Optional LangChain assistant
+
+Press @ in the catalog or a skill menu. Use /ai at a nonsecret shared UI text
+prompt. For direct use run python scripts/skill_ai.py inside the skill directory.
+Normal workflows require no provider packages or AI credentials.
+
+1. Choose O OpenAI, C Claude, G Gemini, Q Groq, H GitHub Copilot or A Google
+   Antigravity. Use an API account with model access. Select a model ID available
+   to you. Copilot needs a fine-grained token with Copilot Requests permission
+   and the Copilot runtime. Antigravity uses a Gemini API key. SDK support varies
+   by platform. Use Python 3.12 for the widest compatibility.
+2. If dependencies are missing, INSTALL uses pip and an isolated provider
+   environment under ~/.local/share/skill-cli-ai on the displayed host. Use a
+   trusted workstation and a nonprivileged account. To run locally for an SSH
+   target, open help before connecting. Enter a hidden API token when prompted.
+   After a successful call SAVE offers encrypted reuse through the OS vault.
+   U reuses, N replaces, O uses a one-time token and F forgets the saved entry.
+3. H troubleshoots a typed question with optional pasted diagnostic lines.
+   C proposes a script change or skill customization. Choose a numbered file or
+   skip it. Review the preview including any prior exchange. Redaction is best
+   effort. Never send credentials, private data or proprietary code without permission.
+   SEND submits one request to the chosen provider and may incur charges.
+4. DRAFT saves a customization response as Markdown under ~/.local/share/skill-cli-ai/drafts.
+   Review changes on a branch, test locally and revert the branch if needed.
+   Suggestions do not execute commands or modify source files. X returns to the skill.
+   To uninstall, remove only the provider environment you installed after verifying its
+   path. Forget tokens separately in the provider prompt and revoke them at the issuer.

@@ -326,9 +326,13 @@ def operate(c, pending=""):
                 key, pending = pending, ""
                 print("Resuming", choices[key])
             elif compact:
-                answer = input("Choose > (? menu, Z logs, Esc disconnect, X exit) ", single=True).strip().upper() or "0"
+                answer = input("Choose > (? menu, @ AI help, Z logs, Esc disconnect, X exit) ", single=True).strip().upper() or "0"
                 if answer == "X":
                     raise ExitCLI
+                if answer == "@":
+                    from skill_ai import help_session
+                    help_session("jenkins")
+                    continue
                 if answer == "Z":
                     logbook.view()
                     continue

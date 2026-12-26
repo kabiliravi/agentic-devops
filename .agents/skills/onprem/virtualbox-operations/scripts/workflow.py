@@ -321,7 +321,12 @@ def run(role, initial=None, home_menu=False, selected=None):
             print("B  Back to role selection", icon="🔙")
             print("M  Main menu", icon="🏠")
             print("0  Exit and keep checkpoint")
+            print("@ AI help / customize")
             selection = input("Choose step: ").strip().lower()
+            if selection == "@":
+                from skill_ai import help_session
+                help_session("virtualbox-operations")
+                continue
             if selection == "0":
                 return False
             if selection in ("b", "m"):
@@ -452,7 +457,12 @@ def main():
         print("F Forget saved role and input defaults")
         print("Z Read-only session logs")
         print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
+        print("@ AI help / customize")
         key = input("Choose your role or setup: ").strip().lower()
+        if key == "@":
+            from skill_ai import help_session
+            help_session("virtualbox-operations")
+            continue
         if key in ("0", "x"):
             return
         if key == "f":

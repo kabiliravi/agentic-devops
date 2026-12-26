@@ -30,7 +30,7 @@ class ExitCLI(Exception):
 
 
 def footer(level, back):
-    rows = [("Z / Ctrl+G", "Open log viewer", "\U0001f4dc")]
+    rows = [("@", "AI help / customize (LangChain)", "?"), ("Z / Ctrl+G", "Open log viewer", "\U0001f4dc")]
     if level != "home":
         rows.append(("Esc / Ctrl+K", back, "\u21a9"))
         if level == "connected":
@@ -92,6 +92,10 @@ def menu(title, choices, *, level="connected"):
             if level == "home":
                 continue
             return "0"
+        if answer == "@":
+            from skill_ai import help_session
+            help_session("jenkins")
+            continue
         if answer == "Z":
             if field and ui.history:
                 ui.history.pop()

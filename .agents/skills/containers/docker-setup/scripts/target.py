@@ -135,10 +135,10 @@ def bundle(folder):
         plan = folder/'references/plan.md'
         if plan.is_file():
             sources.append(plan)
-        if (folder/'scripts/phase.py').is_file():
+        if (folder/'SKILL.md').is_file():
             sources.append(folder/'SKILL.md')
-            if folder.name == 'apache-php-cgi-setup':
-                sources.extend([folder/'scripts/install-php-cgi.sh', folder/'templates/php-cgi.conf'])
+        if folder.name == 'apache-php-cgi-setup' and (folder/'scripts/phase.py').is_file():
+            sources.extend([folder/'scripts/install-php-cgi.sh', folder/'templates/php-cgi.conf'])
         for path in sources:
             if path.resolve() != path or not path.is_file():
                 raise ValueError('Refusing linked skill files.')
@@ -340,6 +340,7 @@ def select_target(entry, local, dependencies=None, launch=None):
         if hint:
             print('Jenkins URL host:', hint, '| Verify the actual executor. Override proxies or tunnel aliases.')
         rows = [('S', 'SSH Linux / Windows'), ('K', 'SSH with a specific login key'), ('L', 'This machine ' + platform.node())]
+        rows.append(('@', 'AI help / customize'))
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)
         if last:
@@ -360,6 +361,10 @@ def select_target(entry, local, dependencies=None, launch=None):
             choice = console.key().upper()
         else:
             choice = input('Target > ').strip().upper()
+        if choice == '@':
+            from skill_ai import help_session
+            help_session(folder.name, folder)
+            continue
         if dependencies and choice in dependencies:
             launch(dependencies[choice], hint)
             continue

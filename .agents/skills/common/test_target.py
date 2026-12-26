@@ -133,6 +133,9 @@ class TargetTests(unittest.TestCase):
             for leaf in (JAVA, DOCKER):
                 with zipfile.ZipFile(io.BytesIO(target.bundle(leaf))) as archive:
                     self.assertIn('scripts/cli.py', archive.namelist())
+                    self.assertIn('scripts/skill_ai.py', archive.namelist())
+                    self.assertIn('scripts/skill_vault.py', archive.namelist())
+                    self.assertIn('SKILL.md', archive.namelist())
                     self.assertFalse(any('test_' in path for path in archive.namelist()))
                 with patch('target.probe', side_effect=simulate), patch('target.interactive', side_effect=simulate):
                     target.transfer([], 'python', socket.gethostname(), leaf)

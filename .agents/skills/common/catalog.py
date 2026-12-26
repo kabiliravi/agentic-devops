@@ -63,10 +63,10 @@ def choose(items, cursor):
                     ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))
     if ui.VT:
         ui.frame(f'Skills / {len(items)}', rows, 'Up/Down  PgUp/PgDn  |  Select by letter or Enter',
-                 ['Enter Open','Z Logs','X Exit'], cursor, len(items))
+                 ['Enter Open','@ AI help', 'Z Logs','X Exit'], cursor, len(items))
         answer = ui.key().upper()
     else:
-        print(f'Skills / {len(items)}', *rows, '[Z] Logs  [X] Exit  PGUP/PGDN pages', sep='\n', flush=True)
+        print(f'Skills / {len(items)}', *rows, '[@] AI help  [Z] Logs  [X] Exit  PGUP/PGDN pages', sep='\n', flush=True)
         # Leave following input for a launched child process.
         raw = bytearray()
         while True:
@@ -79,6 +79,8 @@ def choose(items, cursor):
         answer = raw.decode('ascii', 'ignore').strip().upper()
     if answer in ('X','BACK'):
         return cursor, 'exit'
+    if answer == '@':
+        return cursor, 'ai'
     if answer in ('Z','LOG'):
         return cursor, 'logs'
     if answer == 'ENTER':
@@ -106,7 +108,10 @@ def main():
                     cursor, action = choose(items, cursor)
             if action == 'exit':
                 return
-            if action == 'logs':
+            if action == 'ai':
+                from skill_ai import help_session
+                help_session(items[cursor].name, items[cursor])
+            elif action == 'logs':
                 ui.view_logs([p.name for p in items])
             else:
                 state.remember('skill', items[cursor].name)

@@ -17,7 +17,12 @@ def location(*trail):
 def read(label, parent="parent menu", *, lowercase_b=False):
     say("B Back to " + parent, icon="🔙")
     say("M Main menu", icon="🏠")
+    say("@ AI help / customize")
     reply = ask(label).strip()
+    while reply == "@":
+        from skill_ai import help_session
+        help_session("virtualbox-operations")
+        reply = ask(label).strip()
     if reply == "B" or (not lowercase_b and reply == "b"):
         raise Jump(PARENT)
     if reply.lower() == "m":

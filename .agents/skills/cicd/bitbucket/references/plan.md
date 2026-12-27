@@ -1,5 +1,7 @@
 # Setup and recovery
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 Use a repository access key in Bitbucket Cloud, under Repository settings,
 Access keys. A personal SSH key has a different scope. Choose a dedicated
 Jenkins folder whenever possible. Check both inventories before changes.
@@ -39,3 +41,7 @@ See [Bitbucket repository keys](https://developer.atlassian.com/cloud/bitbucket/
 and [Jenkins Git checkout](https://www.jenkins.io/doc/pipeline/steps/git/).
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

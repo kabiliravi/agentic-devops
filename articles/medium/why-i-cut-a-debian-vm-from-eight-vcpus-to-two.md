@@ -1,5 +1,7 @@
 # Why I cut a Debian VM from eight vCPUs to two
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 *SSH took seconds to say hello. The most useful test I ran was a program that does nothing.*
 
 I had already tried giving my slow Debian server more CPU. It had four virtual CPUs, and I bumped it up to eight, one for every physical core in the host. Webmin still stalled. Sometimes I could open an SSH connection and wait long enough to wonder whether I’d typed the wrong address.
@@ -310,3 +312,7 @@ For the next approved reboot, I’ll choose **Debian pre-reboot readiness and gr
 ## The two checks I’d keep
 
 If I had to troubleshoot this again, I’d run the loopback check and the 30-process test before changing a single setting. Those two measurements saved me from redesigning the network to fix a delay I could reproduce entirely inside the guest.
+
+---
+
+[LGPL v3 or later](../../LICENSE) · [Incorporated GPL v3 terms](../../COPYING)

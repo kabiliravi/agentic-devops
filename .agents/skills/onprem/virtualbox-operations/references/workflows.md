@@ -1,5 +1,7 @@
 # Extended checks and recovery
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 Use the launcher as the VM owner. Action `g` is for guests with a bridged first NIC. Choose the workflow before entering the guest details. Supply the short hostname, SSH username, guest IPv4 with prefix length, guest interface, loopback and absolute path to the disk on the host. Use ordinary identifiers and paths without shell metacharacters. This session uses private temporary scripts. Run the launcher again for another session.
 
 | Choice | Purpose | Effect |
@@ -53,3 +55,7 @@ For the guided path, use [the rehearsal menu](../README.md#rehearse-a-restore-wi
 5. For real recovery get separate downtime approval. Preserve the current VM, stop the guest and verify disk release before any replacement. Review the intended owner, paths and permissions. Never extract over the live VM or automatically start the restored copy. Keep the original until the restored guest and external dependencies are verified.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

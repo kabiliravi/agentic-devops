@@ -1,5 +1,7 @@
 # secrets-management remote checks
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Interactive CLI
 
 Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
@@ -32,3 +34,7 @@ against the verification steps below before any changes.
 - If a secret was exposed, rotate/revoke it and follow incident procedures; deleting a file or rewriting history alone does not invalidate it.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

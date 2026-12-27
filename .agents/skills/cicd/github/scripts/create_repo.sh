@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Create a GitHub repository from a scaffolded local folder and push it.
 # Without --yes this only prints the plan (preview); nothing is changed.
 #
@@ -41,7 +41,7 @@ owner="${owner#github.com/}"; owner="${owner%%/*}"
 [[ "$owner" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]] || { echo "error: invalid owner '$owner'" >&2; exit 1; }
 [[ "$name" =~ ^[A-Za-z0-9._-]{1,100}$ && "$name" != "." && "$name" != ".." ]] || { echo "error: invalid repository name '$name'" >&2; exit 1; }
 case "$visibility" in private|internal|public) ;; *) echo "error: visibility must be private, internal or public" >&2; exit 1 ;; esac
-[[ -z "$license" || "$license" =~ ^[a-z0-9.-]+$ ]] || { echo "error: license must be an SPDX key such as gpl-3.0" >&2; exit 1; }
+[[ -z "$license" || "$license" =~ ^[a-z0-9.-]+$ ]] || { echo "error: license must be an SPDX key such as lgpl-3.0" >&2; exit 1; }
 for t in "${topics[@]+"${topics[@]}"}"; do
   [[ "$t" =~ ^[a-z0-9][a-z0-9-]{0,49}$ ]] || { echo "error: invalid topic '$t' (lowercase, digits, hyphens, max 50)" >&2; exit 1; }
 done

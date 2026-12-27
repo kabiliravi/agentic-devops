@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 import unittest
 from unittest.mock import Mock, patch
 import bitbucket_cloud as api

@@ -1,5 +1,7 @@
 # Managing a Debian guest by physical host
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 Use the account that registered the VM. Run from the copied skill directory with Python 3.8+ and compatible VirtualBox 7.x host drivers. These examples are illustrative. Tests simulate VBoxManage. Check the [host and architecture matrix](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html) before installing or moving a VM.
 
 ## Windows first
@@ -44,3 +46,7 @@ Check `hostname`, `id -un` and `uname -m`. Run `VBoxManage --version`, `VBoxMana
 After an interruption inspect the same UUID before retrying. Check adapter 1 in VirtualBox Manager if uncertain. For a failed boot or lost access use the console, arrange an approved clean shutdown and reapply the recorded value with fresh approval. Verify readback, boot and applications again. Reverting settings cannot recover lost writes. Restore damaged data from a tested independent backup in isolation.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

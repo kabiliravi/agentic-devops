@@ -5,6 +5,8 @@ description: Configure and troubleshoot metrics, dashboards, logs, and traces wi
 
 # Monitoring and logging
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Add service observability, diagnose missing telemetry, tune alerts, or investigate an incident across metrics, logs, and traces.
@@ -76,3 +78,7 @@ Commands in this skill are illustrative and unverified against your environment.
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

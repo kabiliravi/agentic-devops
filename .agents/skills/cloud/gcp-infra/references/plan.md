@@ -1,5 +1,7 @@
 # gcp-infra remote checks
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Interactive CLI
 
 Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
@@ -27,3 +29,7 @@ Revert configuration to the known-good version and produce a fresh plan; obtain 
 - Budget alerts do not cap spending. Avoid enabling services or weakening organization policy without approval.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

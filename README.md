@@ -1,10 +1,12 @@
 # infra-agent-skills
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+
 [Browse illustrated workflows](#illustrated-skill-catalog) | [Enterprise AI and RAG lab](docs/README.md)
 
-[![License: GPL v3 or later](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
+[![License: LGPL v3 or later](https://img.shields.io/badge/License-LGPLv3%2B-blue.svg)](LICENSE)
 
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: LGPL-3.0-or-later
 
 A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps and
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
@@ -304,9 +306,8 @@ vulnerabilities using [SECURITY.md](SECURITY.md), not public issues.
 
 ## License
 
-This project is licensed under the GNU General Public License, version 3 or
-(at your option) any later version (**GPL-3.0-or-later**). See the full, unmodified
-license text in [LICENSE](LICENSE).
+This project is licensed under the GNU Lesser General Public License, version 3 or
+(at your option) any later version (**LGPL-3.0-or-later**). See [LICENSE](LICENSE) and the incorporated [GPL v3 terms](COPYING).
 
 ## Encrypted login
 
@@ -392,3 +393,7 @@ Open a guide to see its workflow, operator decisions and practice question. The 
 | onprem | [VirtualBox recovery workflow](.agents/skills/onprem/virtualbox-operations/README.md) | [PNG](.agents/skills/onprem/virtualbox-operations/assets/workflow.png) / [draw.io](.agents/skills/onprem/virtualbox-operations/assets/workflow.drawio) |
 | security | [Review existing scan reports](.agents/skills/security/infra-security-scanning/README.md) | [PNG](.agents/skills/security/infra-security-scanning/assets/workflow.png) / [draw.io](.agents/skills/security/infra-security-scanning/assets/workflow.drawio) |
 | security | [Secret rotation readiness](.agents/skills/security/secrets-management/README.md) | [PNG](.agents/skills/security/secrets-management/assets/workflow.png) / [draw.io](.agents/skills/security/secrets-management/assets/workflow.drawio) |
+
+---
+
+[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Interactive, read-only diagnostics and explicit export of reviewed summaries."""
 import json
 import os

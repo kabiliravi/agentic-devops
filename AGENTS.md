@@ -1,5 +1,7 @@
 # Agent instructions
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Discovery and format
 
 This repository is the `infra-agent-skills` library. Discover skills by enumerating
@@ -47,3 +49,7 @@ clearly distinguish illustrative commands from commands tested against a real la
 Do not claim live infrastructure tests were performed unless they were.
 Follow `CONTRIBUTING.md` and run the validation checks before proposing changes.
 Never use production credentials or deploy infrastructure just to validate prose.
+
+---
+
+[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)

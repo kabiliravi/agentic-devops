@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Run over an interactive SSH terminal as the Linux Jenkins service user."""
 import base64
 import getpass

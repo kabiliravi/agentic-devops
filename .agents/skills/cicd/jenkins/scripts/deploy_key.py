@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Run on the Unix Jenkins host under its unprivileged service identity."""
 import os
 from pathlib import Path

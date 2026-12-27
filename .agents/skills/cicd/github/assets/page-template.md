@@ -1,5 +1,7 @@
 # Page title
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 <!-- Copy to docs/wiki/Page-Name.md (hyphens, no spaces). Links are relative to
      the page's own folder; add ../ for each folder level below docs/wiki. -->
 
@@ -18,3 +20,7 @@ the wiki can follow.
 ## Related pages
 
 - [Home](Home.md)
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

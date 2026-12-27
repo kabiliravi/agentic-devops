@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Conservative Pipeline evidence. Never evaluate Groovy or replay a logged command."""
 from dataclasses import dataclass, field
 from pathlib import Path

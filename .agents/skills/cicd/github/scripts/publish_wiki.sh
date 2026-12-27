@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Publish the repository's wiki source folder to its GitHub wiki.
 # Without --yes this shows what would change and pushes nothing.
 #

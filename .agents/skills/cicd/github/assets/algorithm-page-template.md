@@ -1,5 +1,7 @@
 # Topic name
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 <!-- Copy to docs/wiki/algorithms/CATEGORY/Topic-Name.md. Relative links below
      assume that depth; replace CATEGORY and TOPIC. -->
 
@@ -37,3 +39,7 @@ Edge cases covered: empty input, single element, duplicates, ...
 ## Related pages
 
 - [Home](../../Home.md)
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

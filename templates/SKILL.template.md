@@ -5,7 +5,9 @@ description: Describe the infrastructure task this skill performs. Use when the 
 
 # Example skill
 
-SPDX-License-Identifier: GPL-3.0-or-later
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
+SPDX-License-Identifier: LGPL-3.0-or-later
 
 ## When to use
 
@@ -52,3 +54,7 @@ reverting configuration. Rollback mutations need the same approval as deployment
 - Never print, log, or commit secrets; redact diagnostics and protect artifacts.
 - Identify the target environment (cloud account, cluster context, or host) before acting.
 - Always provide verification and rollback steps; confirm backups before risky changes.
+
+---
+
+[LGPL v3 or later](../LICENSE) · [Incorporated GPL v3 terms](../COPYING)

@@ -5,7 +5,9 @@ description: Manage GitHub repositories, Actions workflows and wiki synchronizat
 
 # GitHub repositories, Actions, wiki and GitLab CI
 
-SPDX-License-Identifier: GPL-3.0-or-later
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
+SPDX-License-Identifier: LGPL-3.0-or-later
 
 ## When to use
 
@@ -31,7 +33,7 @@ For repository bootstrap (ask the user; never guess the owner):
 
 - **Owner path:** a personal account or organization, given as `octocat`, `github.com/my-org` or `https://github.com/my-org`.
 - **Purpose:** a few sentences on what the repository is for, its main language or tooling, and who uses it.
-- Visibility (default `private`), license (SPDX key such as `gpl-3.0`, `mit`, `apache-2.0`, or none), and optional topics.
+- Visibility (default `private`), license (SPDX key such as `lgpl-3.0`, `mit`, `apache-2.0`, or none), and optional topics.
 
 For pipelines:
 
@@ -72,7 +74,7 @@ Uses the [GitHub CLI](https://cli.github.com/) (`gh`) and Python 3 from [scripts
 3. **Choose a structure.** Pick the closest archetype from `scripts/scaffold_repo.py --list`, or write a custom JSON spec (see [assets/custom-spec.example.json](assets/custom-spec.example.json)). Show the user the proposed tree before writing anything.
 4. **Scaffold locally.** Run `scripts/scaffold_repo.py --name <name> --owner <owner> --purpose "<purpose>" --archetype <archetype> --out <dir>`. It refuses to write into a non-empty directory. Rewrite the generated README overview so it explains the purpose in the user's terms, and remove sections that do not apply.
 5. **Wiki (only if the user wants one).** Ask whether the repository should have a GitHub wiki. If yes, install the wiki source with the [github](wiki-SKILL.md) skill: `python scripts/init_wiki.py --repo-dir <dir> --title "<Title>" --description "<one line>" --template algorithms|generic` (the path is relative to this skill's folder; skills installed side by side in `~/.agents/skills/` work the same way). Write wiki pages only in `docs/wiki/`, following that skill's rules. **Never** create a top-level `wiki/` folder, never link wiki pages with `.md` expecting the wiki to resolve them, and never give `https://github.com/<owner>/<name>.wiki` as a link (it is a 404); the wiki is `https://github.com/<owner>/<name>/wiki`.
-6. **Preview the creation.** Run `scripts/create_repo.sh --owner <owner> --name <name> --source <dir> [--visibility private] [--license gpl-3.0] [--topic t]... [--wiki]` without `--yes`. It prints the exact plan and changes nothing. Add `--wiki` when step 5 installed a wiki.
+6. **Preview the creation.** Run `scripts/create_repo.sh --owner <owner> --name <name> --source <dir> [--visibility private] [--license lgpl-3.0] [--topic t]... [--wiki]` without `--yes`. It prints the exact plan and changes nothing. Add `--wiki` when step 5 installed a wiki.
 7. **Create only after explicit confirmation.** Show the owner, name, visibility, license and wiki choice, and ask the user to confirm. Then rerun the same command with `--yes`. It creates the remote, adds the license if requested, makes the initial commit on `main` and pushes.
 8. **Initialize the wiki (with `--wiki`).** GitHub creates a wiki's git repository only after its first page is saved on the website, and no API can do it. Ask the user to open `https://github.com/<owner>/<name>/wiki`, click **Create the first page** and save, then configure publishing. Set the repository Actions secret `WIKI_TOKEN` to a classic personal access token from an account with wiki write access. Use `public_repo` for public repositories or `repo` for private repositories. Re-run **Wiki sync** from the Actions tab. Private repositories need a paid plan for wikis.
 
@@ -109,3 +111,7 @@ From GitHub instead of a terminal, use the repository's `.github/workflows/creat
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

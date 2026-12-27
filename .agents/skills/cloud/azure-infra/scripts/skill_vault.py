@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """User-bound encrypted CLI credentials. No plaintext persistence or environment secrets."""
 import hashlib
 import json

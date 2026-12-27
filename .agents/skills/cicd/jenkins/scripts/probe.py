@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """An independent, sandboxed, command-discovery Pipeline. No application checkout."""
 import re
 import xml.etree.ElementTree as ET

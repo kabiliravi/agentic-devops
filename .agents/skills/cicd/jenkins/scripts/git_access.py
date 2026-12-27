@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Keep workstation SSH, Jenkins authentication and repository checkout separate."""
 import re
 import ipaddress

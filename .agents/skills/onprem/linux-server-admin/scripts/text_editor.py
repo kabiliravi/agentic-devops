@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Private in-memory multiline input. No files, shell commands or system clipboard."""
 from contextlib import contextmanager
 import os

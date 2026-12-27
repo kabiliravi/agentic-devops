@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 $ErrorActionPreference = 'Stop'
 if (Get-Command python.exe -ErrorAction SilentlyContinue) {
     python.exe -c 'import sys; sys.exit(sys.version_info < (3, 10))'

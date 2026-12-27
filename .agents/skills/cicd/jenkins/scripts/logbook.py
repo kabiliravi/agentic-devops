@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Only call event() with fixed labels, numeric status and catalog identifiers."""
 from datetime import datetime, timezone
 import os

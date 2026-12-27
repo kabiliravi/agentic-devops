@@ -1,5 +1,7 @@
 # Java verification plan
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 Run H twice and check the versions agree. If javac is missing, locate a full JDK
 and check PATH in a new terminal. Review JAVA_HOME independently if using shims.
 
@@ -21,3 +23,7 @@ installer and reopen the terminal. Confirm D detects the target and H and T use 
 Package transactions are mocked in tests. No package installation is required for a probe.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

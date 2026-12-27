@@ -5,6 +5,8 @@ description: Explore Bitbucket Cloud REST APIs with a scoped token and verify re
 
 # Bitbucket Cloud
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Use repository access keys for read-only Jenkins checkouts. Use the separate REST explorer for account, repository and pipeline operations.
@@ -90,3 +92,7 @@ Native SSH, sudo, provisioning passwords and external CLI logins remain separate
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

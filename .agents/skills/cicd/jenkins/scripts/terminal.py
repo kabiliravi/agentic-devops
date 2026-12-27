@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Windows console and POSIX terminal controls. Redirected input stays line based."""
 import builtins
 import subprocess

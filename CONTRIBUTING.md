@@ -1,5 +1,7 @@
 # Contributing
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Add a skill
 
 1. Open a new skill request to discuss scope and overlap.
@@ -57,6 +59,10 @@ and compatibility. Keep unrelated refactors out of the PR. Maintainers review
 portability, command safety, and documentation before merging; address feedback
 and rerun validation. Do not attach real credentials or raw sensitive diagnostics.
 
-Contributions are provided under GPL-3.0-or-later, the project's license.
+Contributions are provided under LGPL-3.0-or-later, the project's license.
 Follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and report vulnerabilities privately
 as described in [SECURITY.md](SECURITY.md).
+
+---
+
+[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)

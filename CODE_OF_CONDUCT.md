@@ -1,5 +1,7 @@
 # Contributor Covenant Code of Conduct
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Our Pledge
 
 We as members, contributors, and leaders pledge to make participation in our
@@ -133,3 +135,7 @@ For answers to common questions about this code of conduct, see the FAQ at
 [Mozilla CoC]: https://github.com/mozilla/diversity
 [FAQ]: https://www.contributor-covenant.org/faq
 [translations]: https://www.contributor-covenant.org/translations
+
+---
+
+[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)

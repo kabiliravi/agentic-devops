@@ -1,6 +1,8 @@
 # Repository bootstrap
 
-SPDX-License-Identifier: GPL-3.0-or-later
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
+SPDX-License-Identifier: LGPL-3.0-or-later
 
 Detailed procedure for the repository bootstrap workflow in [SKILL.md](../SKILL.md). Scripts live in [../scripts/](../scripts/).
 
@@ -10,7 +12,7 @@ Ask, in one message where possible:
 
 1. **Where should the repository live?** Accept `octocat`, `github.com/my-org` or a full URL. The scripts normalize all three. Never infer the owner from the current directory or Git remote without asking.
 2. **What is it for?** Two to five sentences: the problem it solves, the main language or tooling (Terraform, Python, Helm, Ansible...), the environment (cloud, local/desktop, on-prem), and who uses it.
-3. **Visibility** (`private` by default), **license** (SPDX key, for example `gpl-3.0`) and optional **topics**.
+3. **Visibility** (`private` by default), **license** (SPDX key, for example `lgpl-3.0`) and optional **topics**.
 
 ## 2. Check the owner (read-only)
 
@@ -58,7 +60,7 @@ scripts/check_names.sh my-org payments-api payments-service card-payments
 scripts/scaffold_repo.py --list
 scripts/scaffold_repo.py --name payments-api --owner my-org \
   --purpose "REST API that authorizes and settles card payments for the web shop. Python, deployed to Kubernetes." \
-  --archetype python-service --license gpl-3.0 --dry-run
+  --archetype python-service --license lgpl-3.0 --dry-run
 ```
 
 Map the purpose to an archetype:
@@ -86,7 +88,7 @@ Show the user the tree from `--dry-run` and adjust before writing.
 
 ```bash
 scripts/scaffold_repo.py --name payments-api --owner my-org --purpose "..." \
-  --archetype python-service --license gpl-3.0 --out ./payments-api
+  --archetype python-service --license lgpl-3.0 --out ./payments-api
 ```
 
 The generated `README.md` contains: title, one-line description, overview (the purpose), a structure tree and table explaining each folder, getting-started commands, contributing steps, and license. Edit the overview so it reads naturally: who it is for, what it does, how it fits with related systems. Remove the `TODO` comment when done.
@@ -117,7 +119,7 @@ GitHub creates the wiki repository only after the first page is saved on the web
 
 ```bash
 scripts/create_repo.sh --owner my-org --name payments-api --source ./payments-api \
-  --visibility private --license gpl-3.0 --topic python --topic payments
+  --visibility private --license lgpl-3.0 --topic python --topic payments
 ```
 
 This prints the plan and exits. It also refuses to continue if the folder contains files that commonly hold secrets (`.env`, `*.pem`, `*.tfstate`, `*.tfvars`, kubeconfigs, SSH keys).
@@ -164,3 +166,7 @@ Then: Actions → **Create GitHub repository** → Run workflow. Leave **create*
 | `internal` visibility rejected | Only available in GitHub Enterprise Cloud organizations | Use `private` |
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

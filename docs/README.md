@@ -1,5 +1,7 @@
 # Enterprise AI lab and interview guide
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+
 Use the same small corpus to compare implementations. The default search runs entirely on your machine. The agent and cloud exercises are optional. They need appropriate packages, model access and a trusted environment. The diagrams show both executable steps and operator decisions. [Open the editable 15-page draw.io book](diagrams/platform.drawio).
 
 ## Developer execution paths
@@ -239,3 +241,7 @@ These are development listeners. Never expose them directly. A shared service re
 **Release procedure.** Validate the catalog, run the retrieval gate and compare the diagrams with the reviewed workflow inventory. Review infrastructure changes separately using a saved plan, private state and a non-production target. Scale retrieval readers independently from ingestion. Publish an immutable index revision and shift a small share of traffic before full rollout. Restore the previous revision when quality or authorization checks regress.
 
 The editable workflow inventory is docs/workflows.json. Run python scripts/diagrams.py to regenerate draw.io files. On Windows run scripts/render-diagrams.ps1 with PowerShell and System.Drawing to export PNGs. Review changes to both formats together. The wiki links to these exact files. To publish, initialize the repository wiki once and configure WIKI_TOKEN for a trusted GitHub Actions workflow. The sync job changes only a marked links block in Home.md. Preview it locally with python scripts/wiki_links.py --repo kabiliravi/agentic-devops. [GitHub wiki publishing](https://docs.github.com/en/communities/documenting-your-project-with-wikis/adding-or-editing-wiki-pages)
+
+---
+
+[LGPL v3 or later](../LICENSE) · [Incorporated GPL v3 terms](../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)

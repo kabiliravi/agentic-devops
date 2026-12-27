@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Read-only: validate candidate repository names and check whether each is free
 # under the owner. A private repository you cannot see may still hold a name,
 # so "available" means "not visible to you"; creation is the final check.

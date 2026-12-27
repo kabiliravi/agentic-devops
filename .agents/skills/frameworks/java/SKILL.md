@@ -5,7 +5,9 @@ description: Discover and install a Java JDK locally or over SSH, identify Maven
 
 # Java development checks
 
-SPDX-License-Identifier: GPL-3.0-or-later
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
+SPDX-License-Identifier: LGPL-3.0-or-later
 
 ## When to use
 
@@ -59,3 +61,7 @@ Obtain explicit confirmation before any destructive or production-affecting acti
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

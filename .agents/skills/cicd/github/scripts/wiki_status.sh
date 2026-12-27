@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Read-only: report whether a repository's wiki is enabled and initialized,
 # and print its correct URLs. With --enable (after the user agrees), turn the
 # Wikis feature on.

@@ -1,5 +1,7 @@
 # Security policy
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Responsible disclosure
 
 Report vulnerabilities privately through
@@ -29,3 +31,7 @@ does not invalidate the credential or remove copies already made.
 Skills are instructions, not a security sandbox. Review all scripts and proposed
 commands, verify the target environment, start read-only, and require explicit
 approval for destructive or production-affecting changes.
+
+---
+
+[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)

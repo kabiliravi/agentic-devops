@@ -1,5 +1,7 @@
 # Disposable lab and recovery
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 Illustrative Linux procedure. Live changes have not been tested.
 
 1. Snapshot a disposable Ubuntu systemd VM. Check snapshot restoration, available
@@ -35,3 +37,7 @@ See [Docker Linux guidance](https://docs.docker.com/engine/install/linux-postins
 and [installation options](https://docs.docker.com/engine/install/).
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

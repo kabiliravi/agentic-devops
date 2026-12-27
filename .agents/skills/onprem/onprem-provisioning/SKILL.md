@@ -5,6 +5,8 @@ description: Plan and provision on-premises bare-metal or virtual infrastructure
 
 # On-premises provisioning
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Prepare physical servers, create approved VMs, or automate OS installation and post-install configuration in a datacenter or lab.
@@ -79,3 +81,7 @@ Commands in this skill are illustrative and unverified against your environment.
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

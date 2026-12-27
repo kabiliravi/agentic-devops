@@ -1,5 +1,7 @@
 # AI provider setup and menu help
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+
 Use **@** to open AI help. Highlight a provider and press **?** before choosing it.
 In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
@@ -245,3 +247,7 @@ In line mode enter **?** for the menu or **?B** for option B.
 - `Repository access keys` - List registered deploy keys. Check the existing public key before adding another.
 - `Webhooks` - Review configured event destinations before adding or modifying integrations.
 - `Projects` - List project groupings for the workspace. Verify access before investigating missing repositories.
+
+---
+
+[LGPL v3 or later](../../../LICENSE) · [Incorporated GPL v3 terms](../../../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)

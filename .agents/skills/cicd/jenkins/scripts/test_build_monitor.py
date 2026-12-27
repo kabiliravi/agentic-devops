@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Offline queue, build verification and console tests."""
 from contextlib import redirect_stdout
 import io

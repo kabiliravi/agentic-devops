@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Build a disabled Pipeline from SCM without fetching or running repository code."""
 import getpass
 import re

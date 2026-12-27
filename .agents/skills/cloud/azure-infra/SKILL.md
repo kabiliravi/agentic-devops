@@ -5,6 +5,8 @@ description: Plan and provision Azure resources with scoped identities, private 
 
 # Azure infrastructure
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 All commands below are illustrative and unverified; adapt them to the approved target before use.
 
 ## When to use
@@ -87,3 +89,7 @@ Re-preview and redeploy a known-good template only after reviewing live drift an
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Match a failed HTTPS or SSH checkout to literal Groovy arguments. Never run build code."""
 from dataclasses import dataclass, field
 import os

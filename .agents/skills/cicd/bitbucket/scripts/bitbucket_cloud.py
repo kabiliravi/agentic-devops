@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Bitbucket Cloud repository deploy keys. No redirects or arbitrary API origins."""
 import base64
 import hashlib

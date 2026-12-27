@@ -1,5 +1,7 @@
 # docker-build remote checks
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## Interactive CLI
 
 Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
@@ -27,3 +29,7 @@ Redeploy the prior verified digest through the approved deployment workflow, wit
 - Docker daemon access is highly privileged. Avoid `--privileged`, host networking, and broad host mounts.
 
 [Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).
+
+---
+
+[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)

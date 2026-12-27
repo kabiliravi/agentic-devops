@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 from runtime import UI
 from operations import launch, require, field, location, read, document, run, output, data, count_rows
 

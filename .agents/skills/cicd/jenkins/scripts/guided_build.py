@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """One receipt per guided run. Revisiting a step never replays the build."""
 from pathlib import Path
 import build_monitor as monitor

@@ -5,6 +5,8 @@ description: Diagnose and maintain Linux servers through targeted systemd, netwo
 
 # Linux server administration
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Investigate unhealthy services, network failures, disk pressure, or patching needs on an authorized Linux server.
@@ -80,3 +82,7 @@ Commands in this skill are illustrative and unverified against your environment.
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

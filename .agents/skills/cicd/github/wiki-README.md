@@ -1,5 +1,7 @@
 # Wiki publication review
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+
 ![Wiki publication review workflow](assets/wiki_workflow.png)
 
 [Editable draw.io source](assets/wiki_workflow.drawio) | [Skill instructions](wiki-SKILL.md)
@@ -44,3 +46,7 @@ The checklist is local and does not execute the step automatically.
   ?Publish only approved pages.?, then choose **L** at the retrieval prompt. The graph in
   [enterprise_ai.py](scripts/enterprise_ai.py) runs `retrieve ? rank_and_bound ? ground`.
   Enter uses the same steps without LangGraph. Check the cited guide before acting.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)

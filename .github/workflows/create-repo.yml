@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Create a new GitHub repository using the github skill's
 # bootstrap scripts. Runs a preview by default; set "create" to true to make
 # the repository. Creation needs:
@@ -48,9 +48,9 @@ on:
         type: choice
         options: [private, internal, public]
       license:
-        description: "SPDX license key (e.g. gpl-3.0, mit, apache-2.0); empty for none"
+        description: "SPDX license key (e.g. lgpl-3.0, mit, apache-2.0); empty for none"
         required: false
-        default: gpl-3.0
+        default: lgpl-3.0
         type: string
       topics:
         description: "Comma-separated topics (optional)"

@@ -5,6 +5,8 @@ description: Manage secret storage, delivery, and rotation with Vault, SOPS, and
 
 # Secrets management
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Migrate plaintext credentials, design application secret delivery, rotate a credential, or investigate secret-access failures.
@@ -69,3 +71,7 @@ Commands in this skill are illustrative and unverified against your environment.
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

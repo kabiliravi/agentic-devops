@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Scaffold a new repository folder structure and README from a purpose.
 
 Local only: writes files into an empty or new directory and never touches
@@ -458,7 +458,7 @@ def main():
     parser.add_argument("--description", help="one-line description (defaults to the first sentence of --purpose)")
     parser.add_argument("--archetype", default="generic", help="built-in structure (see --list)")
     parser.add_argument("--spec", help="custom JSON spec; overrides --archetype")
-    parser.add_argument("--license", default="", help="SPDX key such as gpl-3.0, used for README wording")
+    parser.add_argument("--license", default="", help="SPDX key such as lgpl-3.0, used for README wording")
     parser.add_argument("--out", help="output directory (must be new or empty)")
     parser.add_argument("--no-ci", action="store_true", help="do not add a starter CI workflow")
     parser.add_argument("--dry-run", action="store_true", help="print the tree and README without writing")

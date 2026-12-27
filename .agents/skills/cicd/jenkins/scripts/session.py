@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Local, allowlisted operator defaults. Never record a prompt transcript."""
 import ipaddress
 import json

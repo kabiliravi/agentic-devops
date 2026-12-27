@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Read-only: confirm the signed-in GitHub account and whether it can create
 # repositories under the given owner (personal account or organization).
 #

@@ -1,5 +1,7 @@
 # How I plan a VirtualBox CPU change from the terminal
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 *I want to try four vCPUs on a Debian guest that runs well with two. Before I touch the CPU count, I want to know which VM will stop, what I can recover and how I’ll judge the result.*
 
 I inspected the same VirtualBox guest twice. Each time I got a line like this, with the identifying details changed.
@@ -214,3 +216,7 @@ Then I’d repeat the 30-process benchmark from the original investigation under
 If responsiveness regressed, I’d reopen the same resource menu and choose **9 Undo last CPU, RAM or network change**. I’d check that the proposal returns the guest to two vCPUs before approving another maintenance cycle. Undo covers the latest matching settings change. Disk recovery has its own reattach and restore paths.
 
 I’ve verified the two-vCPU inventory on the running server. The earlier standalone production backup also passed its archive comparison and checksum check. The integrated change workflow has been exercised with simulated VirtualBox and SSH calls, and a disposable ext4 image was converted to a VDI. The four-vCPU production trial and an isolated restore are still ahead.
+
+---
+
+[LGPL v3 or later](../../LICENSE) · [Incorporated GPL v3 terms](../../COPYING)

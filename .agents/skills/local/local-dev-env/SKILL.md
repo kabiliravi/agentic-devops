@@ -5,6 +5,8 @@ description: Set up and troubleshoot reproducible local development with Compose
 
 # Local development environment
 
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
+
 ## When to use
 
 Start a project's existing local stack, diagnose container networking or file-sharing issues, or validate Kubernetes manifests on an isolated local cluster.
@@ -90,3 +92,7 @@ Commands in this skill are illustrative and unverified against your environment.
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.
+
+---
+
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)

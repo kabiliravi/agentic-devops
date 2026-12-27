@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Interactive Bitbucket Cloud repository access management."""
 from pathlib import Path
 import sys

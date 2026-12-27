@@ -67,7 +67,7 @@ def render_rows(rows, columns):
 
 def menu(title, choices, *, level="connected"):
     display = letters(title, choices)
-    print("\n" + ui.paint(title))
+    live = ui.LIVE and sys.stdout.isatty()
     rows = [(display[key], label, ICONS.get(display[key], "\U0001f539"), "1;32")
             for key, label in choices.items() if key not in ("0", "Z")]
     if level == "connected" and title != "REST API":
@@ -75,14 +75,40 @@ def menu(title, choices, *, level="connected"):
     rows.append(None)
     for shortcut, label, icon in footer(level, choices.get("0", "Back")):
         rows.append((shortcut, label, icon, "1;31" if shortcut == "X" else "1;36"))
-    render_rows(rows, shutil.get_terminal_size().columns)
+    if live:
+        from runtime import ui as controls
+        options = [(r[0].partition(" / ")[0], r[2], r[1]) for r in rows if r]
+    else:
+        print("\n" + ui.paint(title))
+        render_rows(rows, shutil.get_terminal_size().columns)
     field = {"REST API": "api", "Guided requests": "guided", "Request body": "body_kind",
              "Bitbucket token": "token_kind", "Git checkout authentication": "checkout"}.get(title)
     if title.startswith("Git access"):
         field = "guide"
     while True:
         try:
-            if field:
+            if live and not (field and (field in session.restore or ui.pending)):
+                default = (session.scope or {}).get(field, "") if field else ""
+                def read_shortcut():
+                    key = ui.key()
+                    if key.upper() == "H" and "HTTP" in choices:
+                        typed = "H" + ui.ask("Choose > H").strip().upper()
+                        return "HTTP_CONFIRMED" if typed == "HTTP" else typed
+                    return key
+
+                answer = controls.menu_key(title, options, read_shortcut, display.get(default, ""), ui.paint)
+                if answer == "HTTP":
+                    if ui.ask("Type HTTP to accept the risk > ").strip().upper() != "HTTP":
+                        continue
+                elif answer == "HTTP_CONFIRMED":
+                    answer = "HTTP"
+                nav = {"ESC": "back", "CTRL+R": "api", "CTRL+U": "home", "CTRL+O": "jobs"}
+                if answer in nav or answer in ui.SHORTCUTS:
+                    ui.command(nav.get(answer) or ui.SHORTCUTS[answer])
+                    continue
+                if field:
+                    ui.history.append(("Choose > ", answer))
+            elif field:
                 answer = session.choice(field, choices, display)
             else:
                 answer = ui.ask("Choose > ", single="HTTP" not in choices).strip().upper() or "0"
@@ -105,7 +131,7 @@ def menu(title, choices, *, level="connected"):
             raise ExitCLI
         key = next((k for k, letter in display.items() if letter == answer), answer)
         if key in choices:
-            if field and key.isdigit() and key != "0":
+            if field and key != "0" and (key.isdigit() or field == "guide"):
                 session.remember(field, key)
             logbook.event("MENU", "selected " + display[key])
             return key

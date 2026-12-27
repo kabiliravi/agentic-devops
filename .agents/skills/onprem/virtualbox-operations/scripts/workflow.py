@@ -303,26 +303,36 @@ def run(role, initial=None, home_menu=False, selected=None):
             action, initial = initial, None
         else:
             nav.location(ROLES[role])
-            for i, key in enumerate(actions, 1):
-                if key == "configure":
-                    heading("Portable settings", "cpu")
-                elif key == "audit":
-                    heading("Debian maintenance", "cpu")
-                elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
-                    heading("Tests and tools", "info")
-                print(i, LABELS[key], icon=ACTION_ICONS[key])
-            if last:
-                print("Last step", LABELS[last], "|", status)
-            if last and status != "complete":
-                print("R  Reopen", LABELS[last], "with fresh prompts")
-            print("H  Job history, search and resume", icon="\U0001f4da")
-            print("T  Check software and install missing tools")
-            print("G  Git clone, status, update or publish")
-            print("B  Back to role selection", icon="🔙")
-            print("M  Main menu", icon="🏠")
-            print("0  Exit and keep checkpoint")
-            print("@ AI help / customize")
-            selection = input("Choose step: ").strip().lower()
+            from runtime import ui as controls
+            if controls.TTY:
+                rows = [(str(i), ACTION_ICONS[k], LABELS[k]) for i, k in enumerate(actions, 1)]
+                if last and status != "complete":
+                    rows.append(("R", ">", "Reopen " + LABELS[last]))
+                rows.extend([("H", ">", "Job history, search and resume"), ("T", ">", "Check software and install missing tools"),
+                             ("G", ">", "Git clone, status, update or publish"), ("B", ">", "Role selection"),
+                             ("M", ">", "Main menu"), ("0", ">", "Exit and keep checkpoint"), ("@", "?", "AI help")])
+                selection = pick(controls, ROLES[role], rows, "b")
+            else:
+                for i, key in enumerate(actions, 1):
+                    if key == "configure":
+                        heading("Portable settings", "cpu")
+                    elif key == "audit":
+                        heading("Debian maintenance", "cpu")
+                    elif key in ("suite", "test") and (key == "suite" or "suite" not in actions):
+                        heading("Tests and tools", "info")
+                    print(i, LABELS[key], icon=ACTION_ICONS[key])
+                if last:
+                    print("Last step", LABELS[last], "|", status)
+                if last and status != "complete":
+                    print("R  Reopen", LABELS[last], "with fresh prompts")
+                print("H  Job history, search and resume", icon="\U0001f4da")
+                print("T  Check software and install missing tools")
+                print("G  Git clone, status, update or publish")
+                print("B  Back to role selection", icon="🔙")
+                print("M  Main menu", icon="🏠")
+                print("0  Exit and keep checkpoint")
+                print("@ AI help / customize")
+                selection = input("Choose step: ").strip().lower()
             if selection == "@":
                 from skill_ai import help_session
                 help_session("virtualbox-operations")
@@ -419,6 +429,16 @@ def run(role, initial=None, home_menu=False, selected=None):
         print("Step", status, "— always verify the actual outcome before making changes.")
 
 
+def pick(controls, title, rows, back):
+    def read():
+        key = controls.key()
+        if key.isdigit() and any(row[0].startswith(key) and row[0] != key for row in rows):
+            return key + input("Step " + key + " (remaining digits or Enter): ").strip()
+        return key
+    selected = controls.menu_key(title, rows, read).lower()
+    return {"back": back, "main": back, "log": "z"}.get(selected, selected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=ROLES, nargs="?")
@@ -442,23 +462,34 @@ def main():
     elif args.role and not run(args.role):
         return
     while True:
-        print("\nVirtualBox Operations")
-        for number, role in enumerate(ROLES, 1):
-            print(number, ROLES[role], icon=ROLE_ICONS[role])
-        print("4 Remote physical host over SSH / SCP", icon="🌐")
-        print("5 Remote guest VM health over SSH / SCP", icon="🩺")
-        if remote_role in ("4", "5"):
-            print("R Return to remote", "guest" if remote_role == "5" else "physical host")
-        elif last_role:
-            print("R Return to", ROLES[last_role], icon="🔄")
-        print("H Job history, search and resume", icon="\U0001f4da")
-        print("T Check software and install missing tools on this machine")
-        print("G Git clone, status, update or publish")
-        print("F Forget saved role and input defaults")
-        print("Z Read-only session logs")
-        print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
-        print("@ AI help / customize")
-        key = input("Choose your role or setup: ").strip().lower()
+        from runtime import ui as controls
+        if controls.TTY:
+            rows = [(str(i), ROLE_ICONS[k], ROLES[k]) for i, k in enumerate(ROLES, 1)]
+            rows.extend([("4", ">", "Remote physical host over SSH / SCP"), ("5", ">", "Remote guest VM over SSH / SCP")])
+            if remote_role in ("4", "5") or last_role:
+                rows.append(("R", ">", "Return to previous role"))
+            rows.extend([("H", ">", "Job history, search and resume"), ("T", ">", "Check software and install missing tools"),
+                         ("G", ">", "Git clone, status, update or publish"), ("F", ">", "Forget saved role and defaults"),
+                         ("Z", ">", "Session logs"), ("X", ">", "Exit (0 also exits)"), ("@", "?", "AI help")])
+            key = pick(controls, "VirtualBox Operations", rows, "x")
+        else:
+            print("\nVirtualBox Operations")
+            for number, role in enumerate(ROLES, 1):
+                print(number, ROLES[role], icon=ROLE_ICONS[role])
+            print("4 Remote physical host over SSH / SCP", icon="🌐")
+            print("5 Remote guest VM health over SSH / SCP", icon="🩺")
+            if remote_role in ("4", "5"):
+                print("R Return to remote", "guest" if remote_role == "5" else "physical host")
+            elif last_role:
+                print("R Return to", ROLES[last_role], icon="🔄")
+            print("H Job history, search and resume", icon="\U0001f4da")
+            print("T Check software and install missing tools on this machine")
+            print("G Git clone, status, update or publish")
+            print("F Forget saved role and input defaults")
+            print("Z Read-only session logs")
+            print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
+            print("@ AI help / customize")
+            key = input("Choose your role or setup: ").strip().lower()
         if key == "@":
             from skill_ai import help_session
             help_session("virtualbox-operations")

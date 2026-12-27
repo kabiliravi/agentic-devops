@@ -89,9 +89,12 @@ def select(ui, catalog):
         return
     for start in range(0, len(hits), 12):
         page = hits[start:start+12]
-        for i, (method, path, op, _) in enumerate(page):
-            print(f"[{chr(65+i)}]", method, path, ascii(op.get("summary", ""))[:100])
-        key = ui.ask("Letter to select, N next page, Enter returns").upper()
+        rows = [(chr(65+i), ">", method + " " + path + " " + ascii(op.get("summary", ""))[:100])
+                for i, (method, path, op, _) in enumerate(page)]
+        if start + len(page) < len(hits):
+            rows.append(("N", ">", "Next page"))
+        rows.append(("T", ">", "Return to explorer"))
+        key = ui.menu(f"REST results {start+1}-{start+len(page)} of {len(hits)}", rows)
         if key != "N":
             if len(key) == 1 and "A" <= key < chr(65+len(page)):
                 return page[ord(key)-65]

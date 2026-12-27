@@ -17,6 +17,15 @@ class GitAccessTests(unittest.TestCase):
         self.out = io.StringIO()
         self.enterContext(redirect_stdout(self.out))
 
+    def test_live_git_access_arrow_navigation(self):
+        import menus
+        with patch.object(self.out, "isatty", return_value=True), patch.object(
+                menus.ui, "LIVE", True), patch.object(menus.ui, "key", side_effect=["down", "enter"]), patch.object(
+                menus, "session", restore={}, scope={}), patch.object(menus.ui, "history", []), patch.object(
+                menus.ui, "pending", []), patch.object(menus.logbook, "event"):
+            result = menus.menu("Git access", {"E": "Explorer", "B": "Bitbucket", "0": "Back"})
+            self.assertEqual(result, "B")
+
     def test_explorer_returns_to_git_access(self):
         menu = Mock(side_effect=["E", "0"])
         with patch.object(git_access.terminal, "run_external", return_value=Mock(returncode=0)) as run:

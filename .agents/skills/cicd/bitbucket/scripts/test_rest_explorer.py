@@ -23,7 +23,8 @@ class ExplorerTests(unittest.TestCase):
             "delete": {"deprecated": True}}}}
         routes = list(api.operations(doc))
         self.assertEqual(len(routes), 1)
-        self.ui.ask.side_effect = ["repositories", "A", "team", '{"pagelen":10}']
+        self.ui.menu.return_value = "A"
+        self.ui.ask.side_effect = ["repositories", "team", '{"pagelen":10}']
         route = api.select(self.ui, routes)
         self.assertEqual(api.build_path(self.ui, route[1], {}, []), "/2.0/repositories/team?pagelen=10")
 

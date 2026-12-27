@@ -325,7 +325,7 @@ def operate(c, pending=""):
             if pending:
                 key, pending = pending, ""
                 print("Resuming", choices[key])
-            elif compact:
+            elif compact and not ui.LIVE:
                 answer = input("Choose > (? menu, @ AI help, Z logs, Esc disconnect, X exit) ", single=True).strip().upper() or "0"
                 if answer == "X":
                     raise ExitCLI

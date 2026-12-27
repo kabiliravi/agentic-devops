@@ -72,6 +72,42 @@ def clear():
     print('\033[2J\033[H' if VT else '\n', end='')
 
 
+def menu_key(title, rows, read, initial='', formatter=paint):
+    """Return the same shortcut for a key press or a highlighted selection."""
+    selected = next((i for i, row in enumerate(rows) if row[0] == initial), 0)
+    previous = 0
+    while True:
+        cols, lines = shutil.get_terminal_size()
+        width = max(12, cols-2)
+        height = min(len(rows), max(1, lines-5))
+        start = max(0, min(selected-height//2, len(rows)-height))
+        if previous:
+            print(f'\033[{previous}A', end='')
+        output = [formatter(title[:width], '1;36')]
+        for i in range(start, start+height):
+            shortcut, icon, label = rows[i]
+            mark = '> ' if i == selected else '  '
+            if VT and 'utf' in (sys.stdout.encoding or '').lower() and cols >= 40:
+                mark += icon + '\033[7G'
+            else:
+                mark += '    '
+            badge = formatter(f'[{shortcut}]'.ljust(9), '30;106')
+            text = ' '.join(label.split())[:max(1, width-16)]
+            output.append(mark + badge + ' ' + (formatter(text, '97;44') if i == selected else text))
+        output.append(f'{selected+1}/{len(rows)}  Up/Down  Enter select  |  Shortcut key'[:width])
+        if VT:
+            print(''.join('\r\033[2K' + line + '\n' for line in output), end='', flush=True)
+            previous = len(output)
+        else:
+            print(*output, sep='\n', flush=True)
+        pressed = read().upper()
+        if pressed == 'ENTER':
+            return rows[selected][0].upper()
+        if pressed not in ('UP', 'DOWN', 'HOME', 'END', 'PGUP', 'PGDN'):
+            return pressed
+        selected = move(pressed, selected, height, len(rows))
+
+
 class Defaults:
     def __init__(self, slug):
         self.home = Path.home() / '.local' / 'state' / 'skill-cli' / slug
@@ -210,11 +246,15 @@ class UI(Defaults):
         caption = 'Back to ' + caller if re.fullmatch('[a-z0-9-]+', caller) else 'Exit'
         rows.append(('X','🚪',caption))
         while True:
-            print(paint('\n' + title, '1;36'))
-            for shortcut, icon, label in rows:
-                prefix = '  ' + icon + '\033[7G' if VT and 'utf' in sys.stdout.encoding.lower() else '  *   '
-                print(prefix + paint(('[' + shortcut + ']').ljust(11), '30;106') + ' ' + label)
-            k = key().upper()
+            if TTY:
+                k = menu_key(title, rows, key)
+                k = {'ESC':'BACK', 'CTRL+R':'API', 'CTRL+O':'SERVICE', 'CTRL+U':'MAIN'}.get(k, k)
+            else:
+                print(paint('\n' + title, '1;36'))
+                for shortcut, icon, label in rows:
+                    prefix = '  ' + icon + '\033[7G' if VT and 'utf' in sys.stdout.encoding.lower() else '  *   '
+                    print(prefix + paint(('[' + shortcut + ']').ljust(11), '30;106') + ' ' + label)
+                k = key().upper()
             if k == 'X':
                 raise SystemExit
             if k == '@':

@@ -355,15 +355,13 @@ def select_target(entry, local, dependencies=None, launch=None):
         if console:
             rows.append(('Z', 'Local logs'))
         rows.append(('X', 'Back'))
-        print(folder.name + ' / Select target')
-        for key, label in rows:
-            badge = '[' + key + ']'
-            if terminal and console:
-                badge = console.paint(badge, '30;106')
-            print('  ' + badge + ' ' + label)
-        if terminal and console and console.VT:
-            choice = console.key().upper()
+        if terminal and console and hasattr(console, 'menu_key'):
+            choice = console.menu_key(folder.name + ' / Select target',
+                                      [(key, '>', label) for key, label in rows], console.key)
         else:
+            print(folder.name + ' / Select target')
+            for key, label in rows:
+                print('  [' + key + '] ' + label)
             choice = input('Target > ').strip().upper()
         if choice == '@':
             from skill_ai import help_session

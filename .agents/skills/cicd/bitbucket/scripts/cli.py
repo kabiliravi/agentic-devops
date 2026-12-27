@@ -6,6 +6,7 @@ import sys
 from runtime import UI, Jump
 from preflight import discover
 import bitbucket_cloud as api
+from rest_explorer import launch
 
 HERE = Path(__file__).resolve().parent
 
@@ -28,17 +29,26 @@ def jenkins(ui):
 
 def main():
     ui = UI("bitbucket")
+    ui.api = lambda: launch(ui)
+    if sys.argv[1:] == ["--api"]:
+        launch(ui)
+        return
     while True:
         try:
             if ui.data.get("pending"):
                 print("Previous change pending. Use J with the same target or L to inspect existing keys.")
+            if ui.data.get("rest_pending"):
+                print("Unresolved REST write. Choose E to inspect and reconcile before clearing defaults.")
             choice = ui.workflow("Bitbucket Cloud / Repository access", [
+                ("E", ">", "Bitbucket REST API explorer / scoped API token"),
                 ("J", ">", "SSH to Jenkins, generate host key pair and link Bitbucket"),
                 ("L", ">", "List repository SSH key fingerprints"),
                 ("A", ">", "Register an existing Ed25519 public key file"),
                 ("D", ">", "Check local prerequisites"),
                 ("P", ">", "Setup and recovery guide")])
-            if choice == "J":
+            if choice == "E":
+                launch(ui)
+            elif choice == "J":
                 jenkins(ui)
             elif choice == "D":
                 discover()

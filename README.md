@@ -145,7 +145,7 @@ copies in sync when updating the shared module for standalone exports.
 | [gitlab-ci-pipelines](.agents/skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
 | [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover, install and test a JDK locally or over SSH. |
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
-| [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Link Jenkins SSH credentials to read-only Bitbucket Cloud repository access keys. |
+| [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Explore Bitbucket Cloud REST APIs with a scoped token and link Jenkins SSH credentials to repository access keys. |
 | [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
 | [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-operations](.agents/skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |

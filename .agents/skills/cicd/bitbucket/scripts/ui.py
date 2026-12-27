@@ -180,7 +180,7 @@ class UI(Defaults):
         rows.append(('F', '-', 'Forget action and saved inputs'))
         choice = self.menu(title, rows, root=True)
         if choice == 'F':
-            if self.data.get('pending'):
+            if self.data.get('pending') or self.data.get('rest_pending'):
                 print('Resolve the pending change before clearing defaults.')
                 raise Jump('BACK')
             self.data.clear()

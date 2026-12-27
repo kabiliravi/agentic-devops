@@ -17,6 +17,15 @@ class GitAccessTests(unittest.TestCase):
         self.out = io.StringIO()
         self.enterContext(redirect_stdout(self.out))
 
+    def test_explorer_returns_to_git_access(self):
+        menu = Mock(side_effect=["E", "0"])
+        with patch.object(git_access.terminal, "run_external", return_value=Mock(returncode=0)) as run:
+            git_access.guide(menu)
+        self.assertEqual(menu.call_count, 2)
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[-1], "--api")
+        self.assertEqual(Path(cmd[-2]).parts[-3:], ("bitbucket", "scripts", "cli.py"))
+
     def test_link_to_ssh(self):
         url = "https://bitbucket.org/example/demo/src/master/ci/build.Jenkinsfile"
         with patch("builtins.input", side_effect=["", "", "G", "1", "0", "4", "", "demo-read"]):

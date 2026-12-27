@@ -1,4 +1,33 @@
-# SSH access for one repository
+# Bitbucket Cloud
+
+## REST explorer
+
+Open **E** in Bitbucket or in Jenkins Git access. Ctrl+R also opens the explorer from Bitbucket.
+Run `python scripts/cli.py --api` from this folder for direct access.
+Use an [Atlassian account API token](https://id.atlassian.com/manage-profile/security/api-tokens)
+and account email. Grant the minimum required scopes, set an expiry and revoke unused tokens.
+Use the same repository default to reuse its encrypted login or enter `-` for account-only defaults.
+The default pre-fills prompts. The token's grants determine actual access.
+Use U to change login. A successful read enables the encrypted save offer.
+
+Try this read-only example with a disposable repository. Choose D, confirm workspace and slug,
+leave the query blank, then choose B for branches. Use N for more results.
+K checks access key metadata. The main menu L shows key fingerprints.
+Use S to search [Atlassian's OpenAPI catalog](https://developer.atlassian.com/cloud/bitbucket/rest/intro/)
+by group, method or path. M accepts a documented path after `/2.0` if the catalog is offline.
+For example, enter GET and `/repositories/{workspace}/{repo_slug}/pullrequests`.
+Use an optional query such as `{"pagelen":10}`. Keep secrets out of paths and queries.
+
+Only JSON and empty bodies are supported. Binary downloads, raw logs, redirects and multipart
+uploads are outside this interface. Output is a limited field summary. Treat it as private.
+A successful GET is required before writes. Confirm the method and path after checking inputs,
+permissions, cost, backups and rollback. After a write, read the affected resource and use Y
+to acknowledge the result. This is operator verification. A response alone cannot confirm
+a completed build or deployment. Never retry an interrupted write without inspection.
+Restore from a verified backup or use a documented inverse operation where available.
+Deletion and external effects may be irreversible. T returns to the caller.
+
+## SSH access for one repository
 
 ![SSH access for one repository workflow](assets/workflow.png)
 

@@ -2,6 +2,7 @@
 """Keep workstation SSH, Jenkins authentication and repository checkout separate."""
 import re
 import ipaddress
+import sys
 from terminal import ask as input
 import shlex
 import terminal
@@ -201,12 +202,20 @@ def remote_setup(hint=""):
 def guide(menu, client=None):
     while True:
         key = menu("Git access | independent of your Jenkins API login", {
+            "E": "Bitbucket REST API explorer / scoped API token",
             "B": "Bitbucket Cloud - generate a new deploy key via SSH (no existing deploy key needed)",
             "1": "Windows / any OS - add credentials manually without machine login",
             "2": "Unix - connect as operator and generate deploy key as jenkins",
             "0": "Return"})
         if key == "0":
             return
+        if key == "E":
+            script = Path(__file__).resolve().parents[2]/"bitbucket/scripts/cli.py"
+            if not script.is_file() or script.resolve() != script:
+                raise Problem("Install the sibling Bitbucket skill for API access.")
+            if terminal.run_external([sys.executable, "-B", str(script), "--api"]).returncode:
+                print("Bitbucket explorer stopped. Inspect pending changes before retrying.")
+            continue
         if key == "2":
             result = remote_setup(client.parts.hostname if client else "")
             if result is True:

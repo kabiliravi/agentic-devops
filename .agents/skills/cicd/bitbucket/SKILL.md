@@ -1,14 +1,13 @@
 ---
 name: bitbucket
-description: Register and verify read-only Bitbucket Cloud repository SSH access keys. Use to create a Jenkins SSH credential for a Git checkout or register an existing Ed25519 public key.
+description: Explore Bitbucket Cloud REST APIs with a scoped token and verify repository SSH access keys. Use to create a Jenkins SSH credential for a Git checkout or register an existing Ed25519 public key.
 ---
 
 # Bitbucket Cloud
 
 ## When to use
 
-Use repository access keys for read-only Jenkins checkouts. Personal account
-keys and write access are outside this workflow.
+Use repository access keys for read-only Jenkins checkouts. Use the separate REST explorer for account, repository and pipeline operations.
 
 ## Prerequisites
 
@@ -29,6 +28,7 @@ The Jenkins API token is separate.
 
 ## Steps
 
+Choose E or Ctrl+R for the [REST explorer](README.md#rest-explorer). Use only scopes necessary for the operation.
 Launch sh start.sh or start.bat. J links Jenkins, L lists key fingerprints,
 A registers a public .pub file, D checks local tools and P shows recovery.
 From Jenkins home choose B, or G then B while connected. During new Pipeline creation B

@@ -24,6 +24,8 @@ def safe(field, value):
         return bool(re.fullmatch(r"(?:(?:job|view)/[A-Za-z0-9_. -]+/)*(?:lastBuild|lastSuccessfulBuild|[0-9]+|queue|computer|pluginManager)?/?", value.rstrip("/") + ("/" if value else "")))
     if field == "diagnostic_build":
         return value == "lastBuild" or bool(re.fullmatch("[0-9]+", value))
+    if field == "guide" and value in ("E", "B"):
+        return True
     if field in ("port", "ssh_port", "number", "api", "guided", "checkout", "guide", "token_kind", "body_kind"):
         return bool(re.fullmatch("[0-9]+", value))
     if field == "method":

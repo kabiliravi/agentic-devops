@@ -82,3 +82,7 @@ Revert configuration to the known-good version and produce a fresh plan; obtain 
 - Never print, log, or commit secrets; do not print access tokens, secret versions, service-account keys, or full state. Disable shell tracing.
 - Begin read-only or with a supported plan. `gcloud` has no universal dry-run flag; `--quiet` suppresses prompts and is not a preview.
 - Budget alerts do not cap spending. Avoid enabling services or weakening organization policy without approval.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

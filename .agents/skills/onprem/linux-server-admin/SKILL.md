@@ -76,3 +76,7 @@ Commands in this skill are illustrative and unverified against your environment.
 - Never print, log, or commit secrets. Avoid shell tracing, environment dumps, credential-bearing process arguments, and public raw journal output.
 - Do not disable SSH authentication safeguards, SELinux/AppArmor, or firewalls as a blanket diagnostic step.
 - There is no universal dry run for `systemctl`, network changes, or disk operations. Inspect first and use only documented tool-specific preview modes.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

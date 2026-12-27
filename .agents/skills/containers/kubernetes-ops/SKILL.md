@@ -90,3 +90,7 @@ For compatible stateless changes, preview the known-good manifest or inspect ava
 - Never print, log, or commit secrets; avoid raw kubeconfig, `get secret -o yaml`, unredacted logs, and debug output.
 - Always start read-only/dry-run. Dry-run cannot prove capacity, application correctness, or migration safety.
 - Treat drains, CRD updates, RBAC/network changes, and namespace deletion as high-impact operations requiring explicit confirmation when destructive or production-affecting.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

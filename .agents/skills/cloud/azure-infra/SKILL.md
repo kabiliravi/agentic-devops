@@ -83,3 +83,7 @@ Re-preview and redeploy a known-good template only after reviewing live drift an
 - Never print, log, or commit secrets. Avoid `az account get-access-token`, storage-key listing, secret-value reads, shell tracing, and debug logs in shared diagnostics.
 - Start read-only and use supported `what-if`/validation, not invented universal dry-run flags.
 - RBAC changes may propagate slowly; do not widen permissions to work around transient authorization errors. Cost budgets alert rather than enforce a hard limit.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

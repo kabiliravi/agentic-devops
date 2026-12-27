@@ -86,3 +86,7 @@ access. SAVE remembers the login for that exact URL. Local encryption leaves the
 network connection exposed. Prefer HTTPS or a verified SSH tunnel.
 The OS manages key protection. No application key pair or token belongs in Git.
 Native SSH, sudo, provisioning passwords and external CLI logins remain separate.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

@@ -37,3 +37,5 @@ tokens when finished. Never disable SSH host key verification.
 
 See [Bitbucket repository keys](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-deployments/)
 and [Jenkins Git checkout](https://www.jenkins.io/doc/pipeline/steps/git/).
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

@@ -29,3 +29,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets. Do not use `env`, `printenv`, shell tracing, or verbose HTTP output in credential-bearing jobs.
 - Masked variables can still be exfiltrated by malicious scripts; do not expose them to untrusted pipeline code.
 - CI Lint and pipeline previews are not universal dry runs. Review scripts and validate in non-production before applying changes.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

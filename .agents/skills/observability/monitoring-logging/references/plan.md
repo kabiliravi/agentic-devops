@@ -30,3 +30,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets, exporter tokens, or credential-bearing telemetry. Keep incident examples redacted.
 - Restrict monitoring endpoints and dashboards; they can expose infrastructure inventory and application data.
 - Do not solve volume issues by silently dropping security/audit logs or disabling critical alerts.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

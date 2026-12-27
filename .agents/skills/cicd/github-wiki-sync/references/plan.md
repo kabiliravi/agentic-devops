@@ -27,3 +27,5 @@ against the verification steps below before any changes.
 - Publishing replaces every wiki page with the source folder. `publish_wiki.sh` stops (exit 4) when the wiki was edited on the website since the last sync; copy those edits into the source before using `--force`, and only with the user's agreement.
 - Publishing is visible to everyone who can see the repository (anyone, for a public repo). Get explicit confirmation before running with `--yes`, and keep secrets, internal hostnames and credentials out of pages.
 - Only the publish step receives `WIKI_TOKEN`. Pull requests use read-only checks. Never paste tokens into pages, commands or logs.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

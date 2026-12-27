@@ -10,6 +10,26 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Guided operations and AI
+
+From the repository root run `bash .agents/skills/start.sh` or `.agents\skills\start.bat`.
+Highlight a skill with the arrow keys and press **!** to follow its README one step at a time.
+Open a phase first if the catalog groups skills. **O** opens the actual tool and returns to the
+same step when you exit. **D** records your review and advances. **P** goes back and **N**
+revisits an unlocked step. **Z** opens logs, **A** asks for help and **X** leaves the walkthrough.
+Review marks live only for this walkthrough. They never execute a command or certify its result.
+
+| Developer task | Controls | Code |
+|---|---|---|
+| Follow a procedure without a model | Highlight a skill, press **!** | [Catalog walkthrough](.agents/skills/common/catalog.py) |
+| Diagnose a step with LangChain | **A**, provider, **H**, question, preview, **SEND** | [Provider invocation](.agents/skills/common/skill_ai.py) |
+| Run guide retrieval with LangGraph | **@**, provider, **R**, question, **L** | [Retrieval graph](.agents/skills/common/enterprise_ai.py) |
+| Propose a script improvement | **@**, provider, **C**, select a file, review, **SEND**, optional **DRAFT** | [Assistant](.agents/skills/common/skill_ai.py) |
+
+[Trace a request from the menu to the model](docs/README.md#developer-execution-paths).
+
+For Jenkins choose **R** after connecting. [Browse, submit, track, and diagnose a build](.agents/skills/cicd/jenkins/README.md#guided-jenkins-build).
+
 ## Resume an interrupted CLI
 
 The catalog highlights the last skill or phase. Select R in the target menu

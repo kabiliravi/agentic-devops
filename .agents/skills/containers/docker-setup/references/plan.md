@@ -33,3 +33,5 @@ Illustrative Linux procedure. Live changes have not been tested.
 
 See [Docker Linux guidance](https://docs.docker.com/engine/install/linux-postinstall/)
 and [installation options](https://docs.docker.com/engine/install/).
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

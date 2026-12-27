@@ -29,3 +29,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets, registry credentials, raw secret findings, or secret-bearing Terraform plans/state.
 - Do not claim universal dry-run support or auto-fix live infrastructure based solely on a scanner finding.
 - Use least-privilege read-only identities for authorized remote assessment; never broaden access simply to make a scan pass.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

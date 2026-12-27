@@ -28,3 +28,54 @@ Press **@**, choose a provider, then use **R** for an answer grounded in the ski
 > For jenkins, what evidence should I gather before I proceed from "Match URL and credential ID" to "Check folder and parent stores"? How can I verify the result of "Verify on a new build"?
 
 Use **H** to diagnose a sanitized error or **C** to propose a change. Review the entire preview before **SEND**. Compare the recommendation to the source code and stop if the target, authority or evidence is unclear.
+
+## Guided Jenkins build
+
+Connect to the intended controller, use **L** to sign in if needed, then press **R** in the
+connected menu. On the home screen **R** resumes a session. The existing **B** and **P**
+shortcuts on the connected menu still open direct build prompts.
+
+```mermaid
+flowchart TD
+    A[Select job] --> B[Browse folders and pages]
+    A --> C[Type full job name]
+    B --> D[Review job and parameters]
+    C --> D
+    D -->|Explicit confirmation| E[Submit once and record queue ID]
+    E --> F[Poll queue and verify build identity]
+    F -->|Still running| F
+    F -->|Timeout| G[Continue tracking with Q]
+    G --> F
+    F -->|Final result| H[Open filtered console for this build]
+    H --> I[Review findings or ask AI]
+    I -->|Revisit without submitting| H
+```
+
+| Step | Keys and expected result |
+|---|---|
+| Select | **B** lists ten children at a time. Select a folder or job with arrows and Enter. **N/P** page forward/back. Esc goes up a folder. **T** accepts a full item name such as `team/qa-api`. A numeric build number or queue ID identifies a run, not the job. |
+| Review | **B** selects a standard build. **P** collects public parameters. Check the controller, job and deployment impact. For this example type `BUILD team/qa-api` only if authorized. Enter cancels. |
+| Track | [The monitor](scripts/build_monitor.py) checks the returned queue ID against the assigned build. Watch queue state, build number and elapsed time. **Q** continues polling after a timeout. If the session ends, use connected **Q** with the receipt. Check queue and history before retrying an uncertain submission. |
+| Inspect | The exact build opens in a read-only viewer. Use arrows, Page Up/Down and **/** to search. **Q** closes the viewer. **L** reopens the filtered log. Commands, credentials and arbitrary console text are omitted. If capture fails, check Job/Read permission and use **L** again. |
+| Investigate | **J** runs diagnostics for this build. **A** opens the assistant. Choose **H** to use the filtered evidence or **C** to include a selected skill file and propose a patch. Review the preview before **SEND**. **DRAFT** saves advice outside Git. Test any edits independently. |
+
+Within the [guided flow](scripts/guided_build.py), **K** revisits the previous step and **N**
+moves through unlocked steps. Backtracking after a receipt cannot issue another build.
+Exit the flow to start a different run. Stopping the viewer or polling leaves Jenkins running.
+For a deployment, follow the service owner's rollback plan. A build cannot undo an earlier deployment.
+
+## Guided operations and AI
+
+Highlight **jenkins** in the parent launcher and press **!**. Use **O** to
+open the tool. After verifying a step, **D** marks it reviewed and advances. **P** goes back,
+**N** revisits an unlocked step, **Z** shows logs and **X** closes the walkthrough.
+The checklist is local and does not execute the step automatically.
+
+- **LangChain** runs in [skill_ai.py](scripts/skill_ai.py) after you approve **SEND**.
+  At step 3, ?Match URL and credential ID.?, try **A ? provider ? H** and ask what evidence would
+  justify continuing. **C** includes a selected file for a proposed change. **DRAFT**
+  saves the suggestion for review outside Git.
+- **LangGraph** is optional. Choose **@ ? provider ? R**, ask how to verify
+  ?Verify on a new build.?, then choose **L** at the retrieval prompt. The graph in
+  [enterprise_ai.py](scripts/enterprise_ai.py) runs `retrieve ? rank_and_bound ? ground`.
+  Enter uses the same steps without LangGraph. Check the cited guide before acting.

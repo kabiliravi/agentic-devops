@@ -77,3 +77,7 @@ Redeploy the prior verified digest through the approved deployment workflow, wit
 - Never print, log, or commit secrets; disable shell tracing and do not pass registry passwords as arguments.
 - Read-only inspection comes first; local builds/runs still consume resources and execute code.
 - Docker daemon access is highly privileged. Avoid `--privileged`, host networking, and broad host mounts.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

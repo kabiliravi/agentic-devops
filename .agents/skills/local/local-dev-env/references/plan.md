@@ -29,3 +29,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets. Avoid `docker inspect`, rendered Compose output, or Kubernetes Secret output when collecting diagnostics.
 - There is no universal safe dry-run for startup scripts. Inspect them and their endpoint configuration first.
 - Do not use broad prune/reset commands on a shared daemon or disable TLS verification to make connectivity work.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

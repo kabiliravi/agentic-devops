@@ -100,7 +100,7 @@ def capture(c, path, number, state, report=None):
     findings = report if report is not None else Report()
     console(findings, text)
     lines = filtered(text, findings)
-    logbook.capture(job, number, state, lines + ["Result | " + state])
+    saved = logbook.capture(job, number, state, lines + ["Result | " + state])
     if report is None and state not in ("SUCCESS", "RUNNING"):
         preview(findings)
         for hint in dict.fromkeys(lines):
@@ -121,6 +121,7 @@ def capture(c, path, number, state, report=None):
                 session.remember("diagnostic_build", str(number))
                 review(c, path, menu, standalone=True, build=str(number),
                        local="workspace" if choice == "W" else None, first_scan=choice == "S")
+    return saved
 
 
 def recent(c, path, queue):
@@ -131,7 +132,7 @@ def recent(c, path, queue):
     return matches[0]
 
 
-def follow(c, queue, path=None, *, timeout=300, interval=3):
+def follow(c, queue, path=None, *, timeout=300, interval=3, completed=None):
     deadline = time.monotonic() + timeout
     number = None
     phase = ""
@@ -184,6 +185,9 @@ def follow(c, queue, path=None, *, timeout=300, interval=3):
                 if build.get("building") is False and state in RESULTS:
                     print("Final result |", job_name(path), f"#{number}", state)
                     logbook.event("BUILD", f"#{number} {state}")
+                    if completed is not None:
+                        completed(number, state)
+                        return state
                     try:
                         capture(c, path, number, state)
                     except (Problem, KeyboardInterrupt, OSError, EOFError):
@@ -194,6 +198,9 @@ def follow(c, queue, path=None, *, timeout=300, interval=3):
                 if phase != "Running":
                     print("Running |", job_name(path), f"#{number}", flush=True)
                     phase = "Running"
+            if completed is not None:
+                elapsed = int(time.monotonic() - (deadline - timeout))
+                print(f"Queue {queue} | {phase or 'Waiting'} | {elapsed}s elapsed", flush=True)
             if time.monotonic() >= deadline:
                 if number is not None:
                     capture(c, path, number, "RUNNING")
@@ -205,7 +212,7 @@ def follow(c, queue, path=None, *, timeout=300, interval=3):
         return "UNKNOWN"
 
 
-def submitted(c, path, code, headers):
+def accepted(c, path, code, headers):
     match = re.search(r"(?:^|/)queue/item/([0-9]{1,20})/?$", headers.get("Location", ""))
     if code in (401, 403):
         raise Problem(f"HTTP {code}. Check API token, Job/Build permission and controller security policy.")
@@ -221,4 +228,8 @@ def submitted(c, path, code, headers):
         session.begin(c.url, "Q", bool(c.auth))
         session.remember("job", name)
         session.remember("number", str(queue))
-    return follow(c, queue, path)
+    return queue
+
+
+def submitted(c, path, code, headers):
+    return follow(c, accepted(c, path, code, headers), path)

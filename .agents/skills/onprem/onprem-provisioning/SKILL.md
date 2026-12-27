@@ -75,3 +75,7 @@ Commands in this skill are illustrative and unverified against your environment.
 - Never print, log, or commit secrets, BMC passwords, cloud-init credentials, or unattended-install tokens.
 - Use scoped management roles and isolated management networks; never place passwords in CLI arguments or URLs.
 - No universal provisioning dry-run exists. Read-only inventory and tool-specific previews precede all real changes.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

@@ -36,6 +36,54 @@ class Tracking(unittest.TestCase):
         self.c.health.return_value = {}
         self.c.request.return_value = (200, {}, (LOG + "\nsecret-fixture\n+ echo token=private").encode())
 
+    def test_guided_build_revisit_and_ai(self):
+        import guided_build
+        from runtime import ui
+        session.begin(self.c.url, "R", True)
+        self.c.read.side_effect = [dict(name="demo", buildable=True), QUEUE, DONE]
+        self.c.request.side_effect = [RECEIPT, self.c.request.return_value]
+        menu = Mock(side_effect=["T", "B", "K", "K", "K", "K", "N", "N", "N", "L", "N", "A", "0"])
+        with patch("builtins.input", side_effect=["team/demo", "BUILD team/demo"]), patch.object(
+                ui, "view_logs") as viewer, patch("skill_ai.help_session") as assistant:
+            guided_build.run(self.c, menu, workflow.change)
+        self.assertEqual([x.args[0] for x in self.c.request.call_args_list], [PATH+"build", PATH+"42/consoleText"])
+        self.assertEqual(viewer.call_count, 2)
+        self.assertIn("build-42-", viewer.call_args.args[2]()[0][1].name)
+        evidence = assistant.call_args.kwargs["evidence"]
+        self.assertIn("FAILURE", evidence)
+        self.assertIn("Prepare", evidence)
+        self.assertNotIn("secret-fixture", evidence)
+
+    def test_guided_folder_pages(self):
+        import guided_build
+        folder = dict(name="team", _class="com.cloudbees.hudson.plugins.folder.Folder")
+        page = {"jobs": [dict(name=str(i)) for i in range(10)] + [folder]}
+        self.c.read.side_effect = [page, {"jobs":[folder]}, page, {"jobs":[folder]},
+                                   {"jobs":[]}, {"jobs":[folder]}, {"jobs":[dict(name="demo")]}]
+        menu = Mock(side_effect=["N", "P", "N", "A", "0", "A", "A"])
+        self.assertEqual(guided_build.browse(self.c, menu), "team/demo")
+        self.assertIn("{10,21}", self.c.read.call_args_list[1].args[1])
+        self.assertEqual(self.c.read.call_args.args[0], "job/team/")
+        self.c.request.assert_not_called()
+
+    def test_guided_retry_tracks_original_queue(self):
+        import guided_build
+        from runtime import ui
+        self.c.read.side_effect = [dict(name="demo", buildable=True), Problem("timeout"), QUEUE, DONE]
+        self.c.request.side_effect = [RECEIPT, self.c.request.return_value]
+        menu = Mock(side_effect=["T", "B", "K", "N", "Q", "0"])
+        with patch("builtins.input", side_effect=["team/demo", "BUILD team/demo"]), patch.object(ui, "view_logs"):
+            guided_build.run(self.c, menu, workflow.change)
+        self.assertEqual([x.args[0] for x in self.c.request.call_args_list], [PATH+"build", PATH+"42/consoleText"])
+        self.assertEqual([x.args[0] for x in self.c.read.call_args_list][1:3], ["queue/item/9/"]*2)
+
+    def test_guided_cancel(self):
+        import guided_build
+        self.c.read.return_value = dict(name="demo", buildable=True)
+        with patch("builtins.input", side_effect=["team/demo", ""]):
+            guided_build.run(self.c, Mock(side_effect=["T", "B", "0"]), workflow.change)
+        self.c.request.assert_not_called()
+
     def test_http_round_trip(self):
         from http.server import BaseHTTPRequestHandler, HTTPServer
         import threading

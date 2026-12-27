@@ -65,3 +65,7 @@ Commands in this skill are illustrative and unverified against your environment.
 - Avoid `vault kv get`, `sops decrypt` to stdout, environment dumps, and secret-reading CLI examples in diagnostics.
 - No universal secret-rotation dry run exists. Inspect metadata/policy first and use non-production lifecycle tests.
 - If a secret was exposed, rotate/revoke it and follow incident procedures; deleting a file or rewriting history alone does not invalidate it.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

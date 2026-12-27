@@ -81,3 +81,7 @@ The `Wiki drift` workflow lists affected pages in its job summary after each mer
 - Publishing replaces every wiki page with the source folder. `publish_wiki.sh` stops (exit 4) when the wiki was edited on the website since the last sync; copy those edits into the source before using `--force`, and only with the user's agreement.
 - Publishing is visible to everyone who can see the repository (anyone, for a public repo). Get explicit confirmation before running with `--yes`, and keep secrets, internal hostnames and credentials out of pages.
 - Only the publish step receives `WIKI_TOKEN`. Pull requests use read-only checks. Never paste tokens into pages, commands or logs.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

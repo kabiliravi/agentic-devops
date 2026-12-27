@@ -22,6 +22,20 @@ SKILLS=ROOT/".agents/skills"
 
 
 class Platform(unittest.TestCase):
+    def test_guided_catalog(self):
+        import catalog
+        for folder in catalog.catalog():
+            with self.subTest(skill=folder.name), patch.object(catalog.ui, "TTY", True), patch.object(
+                    catalog.ui, "menu_key", side_effect=["D", "P", "N", "A", "O", "X"]), patch.object(
+                    catalog, "open_skill") as launch, patch.object(skill_ai, "help_session") as assistant:
+                catalog.walkthrough(folder)
+                launch.assert_called_once_with(folder)
+                self.assertTrue(assistant.call_args.kwargs["evidence"].startswith("Guide step 2:"))
+                page = (folder/"README.md").read_text("utf8")
+                self.assertIn("LangGraph", page)
+                self.assertIn("LangChain", page)
+                self.assertIn("README.md#guided-operations-and-ai", (folder/"SKILL.md").read_text("utf8"))
+
     def test_local_models(self):
         with patch("http.client.HTTPConnection") as connection:
             client = connection.return_value

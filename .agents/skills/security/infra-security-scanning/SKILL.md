@@ -84,3 +84,7 @@ Commands in this skill are illustrative and unverified against your environment.
 - Never print, log, or commit secrets, registry credentials, raw secret findings, or secret-bearing Terraform plans/state.
 - Do not claim universal dry-run support or auto-fix live infrastructure based solely on a scanner finding.
 - Use least-privilege read-only identities for authorized remote assessment; never broaden access simply to make a scan pass.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

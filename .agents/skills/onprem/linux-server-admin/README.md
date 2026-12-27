@@ -28,3 +28,19 @@ Press **@**, choose a provider, then use **R** for an answer grounded in the ski
 > For linux-server-admin, what evidence should I gather before I proceed from "Review memory headroom" to "Select a systemd unit"? How can I verify the result of "Investigate failures before restart"?
 
 Use **H** to diagnose a sanitized error or **C** to propose a change. Review the entire preview before **SEND**. Compare the recommendation to the source code and stop if the target, authority or evidence is unclear.
+
+## Guided operations and AI
+
+Highlight **linux-server-admin** in the parent launcher and press **!**. Use **O** to
+open the tool. After verifying a step, **D** marks it reviewed and advances. **P** goes back,
+**N** revisits an unlocked step, **Z** shows logs and **X** closes the walkthrough.
+The checklist is local and does not execute the step automatically.
+
+- **LangChain** runs in [skill_ai.py](scripts/skill_ai.py) after you approve **SEND**.
+  At step 3, ?Review memory headroom.?, try **A ? provider ? H** and ask what evidence would
+  justify continuing. **C** includes a selected file for a proposed change. **DRAFT**
+  saves the suggestion for review outside Git.
+- **LangGraph** is optional. Choose **@ ? provider ? R**, ask how to verify
+  ?Investigate failures before restart.?, then choose **L** at the retrieval prompt. The graph in
+  [enterprise_ai.py](scripts/enterprise_ai.py) runs `retrieve ? rank_and_bound ? ground`.
+  Enter uses the same steps without LangGraph. Check the cited guide before acting.

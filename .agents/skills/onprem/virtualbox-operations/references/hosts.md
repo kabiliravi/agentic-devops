@@ -42,3 +42,5 @@ Check `hostname`, `id -un` and `uname -m`. Run `VBoxManage --version`, `VBoxMana
 ## Recovery
 
 After an interruption inspect the same UUID before retrying. Check adapter 1 in VirtualBox Manager if uncertain. For a failed boot or lost access use the console, arrange an approved clean shutdown and reapply the recorded value with fresh approval. Verify readback, boot and applications again. Reverting settings cannot recover lost writes. Restore damaged data from a tested independent backup in isolation.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

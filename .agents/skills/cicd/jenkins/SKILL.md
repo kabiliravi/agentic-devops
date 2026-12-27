@@ -296,3 +296,7 @@ credential via a reviewed local draft (S then A) when appropriate.
 A new credential is available to trusted jobs in its scope. A root job uses the controller
 store. No build runs automatically. Review the job before retrying, especially deployment steps.
 To undo, check consumers before removing a newly created ID and revoke unused provider access.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions. Choose **R** after connecting for the [guided build](README.md#guided-jenkins-build).

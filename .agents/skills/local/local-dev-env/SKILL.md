@@ -86,3 +86,7 @@ Commands in this skill are illustrative and unverified against your environment.
 - Never print, log, or commit secrets. Avoid `docker inspect`, rendered Compose output, or Kubernetes Secret output when collecting diagnostics.
 - There is no universal safe dry-run for startup scripts. Inspect them and their endpoint configuration first.
 - Do not use broad prune/reset commands on a shared daemon or disable TLS verification to make connectivity work.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

@@ -162,3 +162,5 @@ Then: Actions → **Create GitHub repository** → Run workflow. Leave **create*
 | `$'\r': command not found` | Scripts were checked out with CRLF line endings | Re-clone with the repository's `.gitattributes`, or `dos2unix scripts/*.sh` |
 | `python3: command not found` or the Microsoft Store opens | Windows uses `python` / `py` | Run `python scripts/scaffold_repo.py` |
 | `internal` visibility rejected | Only available in GitHub Enterprise Cloud organizations | Use `private` |
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

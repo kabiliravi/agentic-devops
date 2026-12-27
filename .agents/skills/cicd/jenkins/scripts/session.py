@@ -11,7 +11,7 @@ import tempfile
 FIELDS = {"job", "folder", "number", "source", "branch", "script", "port", "war",
           "method", "api", "guided", "copy", "checkout", "guide", "ssh_host", "ssh_port", "ssh_repo",
           "checkout_dir", "checkout_file", "diagnostic_build", "agent_label", "probe_job", "body_kind", "token_kind", "resource", "remote_dir"}
-ACTIONS = set("1234567QCEDBPAHGJ") | {"install", "connect"}
+ACTIONS = set("1234567QCEDBPAHGJR") | {"install", "connect"}
 STAGES = {"draft", "menu", "submitted"}
 
 

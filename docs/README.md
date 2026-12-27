@@ -2,6 +2,41 @@
 
 Use the same small corpus to compare implementations. The default search runs entirely on your machine. The agent and cloud exercises are optional. They need appropriate packages, model access and a trusted environment. The diagrams show both executable steps and operator decisions. [Open the editable 15-page draw.io book](diagrams/platform.drawio).
 
+## Developer execution paths
+
+```mermaid
+flowchart LR
+    A[Skill or walkthrough] --> B{Assistant action}
+    B -->|H or C| C[Filtered evidence or selected file]
+    B -->|R| D{Retrieval mode}
+    D -->|L| E[LangGraph StateGraph]
+    D -->|Enter| F[Local Python sequence]
+    E --> G[Retrieve, rank and bound, ground]
+    F --> G
+    C --> H[Review prompt]
+    G --> H
+    H -->|SEND| I[LangChain provider worker]
+    I --> J[Review answer or save draft]
+```
+
+The [catalog](../.agents/skills/common/catalog.py) reads the numbered walkthrough from a
+skill README. Open the tool with **O** and check the actual outcome before marking **D**.
+Walkthrough position stays in memory. It does not automate the checklist.
+
+[skill_ai.py](../.agents/skills/common/skill_ai.py) prepares a preview in `run`. After **SEND**,
+`request` starts a provider worker. `invoke` uses a LangChain chat integration or a
+`RunnableLambda` adapter around the selected SDK. A provider may charge for inference.
+**C** produces an optional draft under `~/.local/share/skill-cli-ai/drafts`. Inspect the diff,
+write a failing test, apply only reviewed edits in a branch, then rerun the test and the affected flow.
+
+[enterprise_ai.py](../.agents/skills/common/enterprise_ai.py) implements `consult` and `workflow`.
+For **R**, enter a question and select **L** at the retrieval prompt. Install `langgraph`
+in the launcher's Python environment for that option. The graph passes the question, retrieved
+rows, bounded evidence and prompt through `retrieve`, `rank_and_bound` and `ground`.
+Enter runs those functions directly. Both paths use the local guide index. Check cited passages
+against the files. Citation labels do not establish factual accuracy. Ordinary CLI actions
+use their own Python or shell code and require no model or graph.
+
 ## First experiment
 
 From the repository root use Python 3.12. Run these commands in a disposable checkout if you want a separate index.

@@ -25,3 +25,5 @@ Revert configuration, not state, and create a fresh reviewed plan. Obtain confir
 - Never print, log, or commit secrets. Avoid `terraform show -json`, full state dumps, `output -raw` on secrets, shell tracing, and debug logs in shared channels.
 - Sensitive markings hide some display values but do not remove secrets from state or plans.
 - Import, backend migration, unlocks, and destroy require a separate scoped review; production-affecting or destructive operations always require explicit user confirmation.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

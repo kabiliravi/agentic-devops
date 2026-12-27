@@ -233,12 +233,12 @@ def context(folder, customize):
     return str(path.relative_to(folder)) + "\n" + text[start:start+LIMIT]
 
 
-def help_session(slug, folder=None):
+def help_session(slug, folder=None, *, evidence=""):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("AI help requires an interactive terminal.")
         return
     try:
-        run(slug, folder)
+        run(slug, folder, evidence=evidence)
     except (EOFError, KeyboardInterrupt):
         print("Returning to skill.")
     except (OSError, ValueError, TypeError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError, getpass.GetPassWarning, sqlite3.Error):
@@ -324,7 +324,7 @@ def local_picker():
                 break
 
 
-def run(slug, folder):
+def run(slug, folder, *, evidence=""):
     from skill_vault import Vault
     if folder is None:
         parent = Path(__file__).resolve().parent.parent
@@ -405,8 +405,12 @@ def run(slug, folder):
             if not source:
                 print("No evidence found. Rephrase or rebuild the index.")
                 continue
+        elif action == "H" and evidence:
+            source = clean(evidence[:6000])
         else:
             source = context(folder, action == "C")
+            if action == "C" and evidence:
+                source = clean(evidence[:6000]) + "\n" + source
         task = ("Suggest a reviewable unified diff for the selected file, tests and rollback. "
                 "If no file was supplied, propose a specific implementation plan." if action == "C" else
                 "Explain the likely cause, a safe next check and verification steps. Ask if evidence is insufficient.")

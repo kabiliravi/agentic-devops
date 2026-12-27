@@ -95,3 +95,5 @@ To disable publishing, remove the secret and revoke the dedicated token.
 | Wiki shows a page named `README` or a template | Old setup published them | They are excluded now; the next sync removes them |
 | `commit ... is not in this clone` | Shallow clone | `git fetch --unshallow` |
 | Push rejected with 403 in Actions | Token cannot write to the wiki | Check `WIKI_TOKEN` expiry, scopes, account access and SSO authorization |
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

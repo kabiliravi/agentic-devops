@@ -25,3 +25,5 @@ Before execution, discard an unneeded change set. After execution, inspect Cloud
 - Never print, log, or commit secrets; do not use shell tracing, credential dumps, or CLI debug output. Redact diagnostics before sharing.
 - There is no universal AWS dry-run flag. Start with read-only inspection and supported service-specific validation/change sets.
 - Budget alerts are not spending caps. Do not delete shared networking, persistent data, or IAM roles without dependency and retention review.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

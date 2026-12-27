@@ -37,3 +37,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets, OIDC tokens, or credential-bearing configuration. Masking is a secondary defense, not permission to emit secrets.
 - No universal workflow deployment dry-run exists. Use read-only inspection, project-specific plan modes, and isolated non-production validation instead.
 - Treat third-party actions and self-hosted runners as code execution boundaries. Isolate runners from production credentials and avoid persistent shared runners for untrusted PRs.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

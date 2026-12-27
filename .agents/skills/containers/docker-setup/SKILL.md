@@ -62,3 +62,7 @@ Verify the host before acting. Start read-only and simulate package changes.
 Require explicit confirmation for destructive or production changes and verify
 backups first. Keep credentials and private configuration out of logs. Use least
 privilege and trusted binaries. Never run commands from build output.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

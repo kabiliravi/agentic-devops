@@ -102,3 +102,7 @@ From GitHub instead of a terminal, use the repository's `.github/workflows/creat
 - Never print, log, or commit secrets, OIDC tokens, or credential-bearing configuration. Masking is a secondary defense, not permission to emit secrets.
 - No universal workflow deployment dry-run exists. Use read-only inspection, project-specific plan modes, and isolated non-production validation instead.
 - Treat third-party actions and self-hosted runners as code execution boundaries. Isolate runners from production credentials and avoid persistent shared runners for untrusted PRs.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

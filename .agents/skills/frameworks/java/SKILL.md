@@ -55,3 +55,7 @@ directory and confirm ownership before cleanup. F clears saved action history.
 
 Start with read-only checks. Use trusted executables and never enter credentials.
 Obtain explicit confirmation before any destructive or production-affecting action.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

@@ -217,7 +217,7 @@ def create_target(c, name):
         job_path(name)
 
 
-def change(c, action, name, path, check=False):
+def change(c, action, name, path, check=False, *, receipt_only=False):
     if not c.auth:
         raise Problem("Choose L to authenticate before changes.")
     if c.health().get("quietingDown"):
@@ -281,6 +281,8 @@ def change(c, action, name, path, check=False):
     except Problem as error:
         raise Problem(f"{action} outcome unknown for {name}. Inspect before retrying. {error}") from None
     if action in ("Build", "Parameters"):
+        if receipt_only:
+            return build_monitor.accepted(c, path, code, headers)
         return build_monitor.submitted(c, path, code, headers)
     if code not in (200, 201, 302, 303):
         raise Problem(f"HTTP {code}. Change unverified.")
@@ -307,7 +309,8 @@ def number():
 
 
 def operate(c, pending=""):
-    choices = {"O": "Docker setup on Jenkins host / agent",
+    choices = {"R": "Guided build | browse jobs, track, view logs and troubleshoot",
+               "O": "Docker setup on Jenkins host / agent",
                "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Diagnose build, Jenkinsfile and plugin requirements",
                "G": "Git credentials and Bitbucket SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
@@ -362,6 +365,12 @@ def operate(c, pending=""):
                 session.begin(c.url, "connect", True)
             else:
                 session.begin(c.url, key, c.auth, resuming)
+            if key == "R":
+                from guided_build import run
+                tracking = run(c, menu, change)
+                if not tracking:
+                    session.stage("menu")
+                continue
             if key == "G":
                 guide(menu, c)
                 session.stage("menu")

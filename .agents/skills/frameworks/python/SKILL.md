@@ -78,3 +78,7 @@ After interruption inspect package history, executable paths and the original ap
 - Require explicit confirmation before destructive or production-affecting work. Reconfirm changed scope.
 - Never print, log or commit secrets. Use native credential prompts and least privilege. Never bypass host key verification.
 - Back up before risky changes and confirm restoration is viable. Always provide verification and rollback steps.
+
+## Guided operation reference
+
+[Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

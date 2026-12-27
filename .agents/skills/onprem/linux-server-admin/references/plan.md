@@ -29,3 +29,5 @@ against the verification steps below before any changes.
 - Never print, log, or commit secrets. Avoid shell tracing, environment dumps, credential-bearing process arguments, and public raw journal output.
 - Do not disable SSH authentication safeguards, SELinux/AppArmor, or firewalls as a blanket diagnostic step.
 - There is no universal dry run for `systemctl`, network changes, or disk operations. Inspect first and use only documented tool-specific preview modes.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

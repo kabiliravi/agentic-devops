@@ -19,3 +19,5 @@ elsewhere. I checks the selected major before calling the package manager. Avail
 on the OS release and configured repositories. If a package is unavailable, use a vendor-supported
 installer and reopen the terminal. Confirm D detects the target and H and T use it.
 Package transactions are mocked in tests. No package installation is required for a probe.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

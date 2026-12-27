@@ -25,3 +25,5 @@ Restore reviewed previous configuration or run a dedicated recovery playbook fir
 - Never print, log, or commit secrets; avoid verbose/debug output, shell tracing, secret diffs, and plaintext vault passwords.
 - Never disable SSH host-key checking as a shortcut. Keep broad groups such as `all` out of routine write operations.
 - Configuration backups can contain credentials and need encryption, restricted access, and retention controls.
+
+[Guided operations, LangChain and LangGraph](../README.md#guided-operations-and-ai).

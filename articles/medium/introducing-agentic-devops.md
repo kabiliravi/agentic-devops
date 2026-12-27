@@ -4,6 +4,8 @@
 
 *An introduction to agentic-devops, my collection of DevOps runbooks and interactive terminal tools.*
 
+![Two checkouts succeed while a third path from the same repository ends at a locked padlock](introducing-agentic-devops.png)
+
 Jenkins had already downloaded my pipeline. A few steps later, it told me it couldn’t access the repository it had just read.
 
 The clue I needed was near the top of the log, hundreds of lines above the exception.

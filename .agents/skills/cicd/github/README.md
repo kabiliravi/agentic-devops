@@ -31,7 +31,7 @@ Choose **L** on your own machine, then **I**. Work stays in memory until you app
 
 1. **F** collects reviewer, source, multiline feedback and title. Preserve the original wording and confirm permission to attribute it. **M** instead reads a local Markdown file with a first-line H1 or a ten-digit ID from the SDLC pack's issues directory.
 2. **A** asks an AI provider to assess the problem, distinguish evidence from assumptions and suggest implementation, diagrams and acceptance tests. Review the exact outbound text, type SEND, edit the result and type APPLY. Captured feedback remains separate from the analysis. Imported Markdown is fully editable, including quotes.
-3. **N** edits the title. **E** edits the body. Press **Ctrl+E** for AI on a selection or the entire buffer. Describe the change, choose the provider and model, then confirm SEND. Close the suggestion with Q. R replaces, A appends, Enter discards. Ctrl+Z undoes, Ctrl+O accepts. In plain mode use /ai and finish with a single dot. Never include secrets. Provider charges may apply.
+3. **N** edits the title. **E** edits the body. Press **F4** for AI on a selection or the entire buffer. Describe the change, choose the provider and model, then confirm SEND. Close the suggestion with Q. R replaces, A appends, Enter discards. Ctrl+Z undoes, Ctrl+O accepts. In plain mode use /ai and finish with a single dot. Never include secrets. Provider charges may apply.
 4. **D** changes the destination. Default is GitHub Issues at [kabiliravi/agentic-sdlc-skill-pack](https://github.com/kabiliravi/agentic-sdlc-skill-pack/issues). **P** previews. **C** checks the destination and shows the final review. Only CREATE sends a write. GitHub Actions is separate from the Issues API.
 5. Check the returned link or ID. GitHub checks open and closed titles across pages, skips exact matches and verifies the posted body. Other services verify the title after creation. Inspect existing items yourself on these services. After a timeout inspect the remote tracker before typing CHECKED. Never retry blindly. Correct or close an erroneous item in its tracker.
 
@@ -152,9 +152,7 @@ displayed command. Review the target before pressing Enter. A blank Enter cancel
 Use **C** to resume issue sync. The adapter matches existing titles, requests missing
 links and checks the board again before reporting any unresolved issue URLs.
 
-In **@** AI help, type SAVE after entering a new token to encrypt it locally before
-the first request. This does not validate the token. Use **U** to reuse it, **N** to
-replace after a successful reply, **O** for one session or **F** to forget.
+In **@** AI help, enter or reuse a token before selecting a model. Choose SAVE when offered after verification. Use U to reuse, N to replace, O for one session or F to forget.
 Windows uses DPAPI and Linux uses systemd-creds under the current user.
 If encryption fails, the new token stays in memory for this session only.
 Copilot and GitHub CLI sign-in are separate. SEND approves the displayed prompt.

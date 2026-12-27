@@ -114,13 +114,20 @@ class Buffer:
 
 @contextmanager
 def keyboard():
+    try:
+        import skill_ui as ui
+    except ImportError:
+        import ui
     if os.name == 'nt':
         import msvcrt
         def read():
             c = msvcrt.getwch()
+            if c=='\x1b' and msvcrt.kbhit():
+                return ui.escape_key(msvcrt.getwch()) or 'ESC'
             if c in ('\0','\xe0'):
+                scan = msvcrt.getwch()
                 return dict(H='UP',P='DOWN',K='LEFT',M='RIGHT',G='HOME',O='END',
-                            I='PGUP',Q='PGDN',S='DEL').get(msvcrt.getwch(),'')
+                            I='PGUP',Q='PGDN',S='DEL').get(scan,ui.win_key(scan))
             if 0xd800 <= ord(c) <= 0xdbff:
                 return (c+msvcrt.getwch()).encode('utf-16','surrogatepass').decode('utf-16','replace')
             return c
@@ -142,6 +149,8 @@ def keyboard():
             seq = b''
             while len(seq)<12 and select.select([fd],[],[],.05)[0]:
                 seq += char()
+                if len(seq)==1 and seq.isalpha() and seq!=b"O":
+                    break
                 if len(seq)>1 and (seq[-1:].isalpha() or seq.endswith(b'~')):
                     break
             if seq == b'[200~':
@@ -155,7 +164,7 @@ def keyboard():
                 return ('paste',data[:-6].decode('utf8','replace') if len(data)<=1048582 else None)
             return {b'[A':'UP', b'[B':'DOWN', b'[C':'RIGHT', b'[D':'LEFT', b'[H':'HOME',
                     b'[F':'END', b'OH':'HOME', b'OF':'END', b'[1~':'HOME', b'[4~':'END',
-                    b'[3~':'DEL', b'[5~':'PGUP', b'[6~':'PGDN'}.get(seq,'' if seq else 'ESC')
+                    b'[3~':'DEL', b'[5~':'PGUP', b'[6~':'PGDN'}.get(seq,ui.escape_key(seq.decode('ascii','ignore')) if seq else 'ESC')
         if c[0] >= 192:
             for _ in range(1 if c[0]<224 else 2 if c[0]<240 else 3):
                 c += char()
@@ -167,7 +176,7 @@ def keyboard():
         termios.tcsetattr(fd,termios.TCSANOW,old)
 
 
-def draw(buf,title,top,left,notice=''):
+def draw(buf,title,top,left,notice='',bar=None):
     cols,rows = shutil.get_terminal_size()
     w,h = max(4,cols-9),max(1,rows-5)
     lines = buf.text.split('\n')
@@ -199,9 +208,13 @@ def draw(buf,title,top,left,notice=''):
         marker = '#' if i-top==round((h-1)*y/max(1,len(lines)-1)) else '|'
         output.append(text+f'\x1b[{max(1,cols-1)}G'+marker)
     status = notice or buf.message or f'Ln {y+1}/{len(lines)} Col {x+1}  {len(buf.text)}/{buf.limit}  Selected {b-a}'
-    output.extend([status[:cols-1],strip+'^E AI  ^O Accept  ^X Cancel  ^G Help  ^W Find  ^Z Undo  ^R Redo'[:cols-1]+reset,
-                   '^T Mark  ^Y Copy  ^K Cut  ^U Paste  ^A All  ^N Next  ^\\ Replace'[:cols-1]])
-    sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2};{7+x-left}H')
+    if bar:
+        output.insert(0,strip+bar.caption(cols-1)+reset)
+    hint = '  '.join((bar.shortcut(name,code) if bar else key)+' '+label for name,code,key,label in [
+        ('Generate or refine','\x05','F4','AI'),('Accept','\x0f','^O','Accept'),('Cancel','\x18','^X','Cancel'),
+        ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
+    output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
+    sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+int(bar is not None)};{7+x-left}H')
     sys.stdout.flush()
     return top,left,h
 
@@ -270,12 +283,13 @@ def _edit(title,initial,limit,buf):
             lines.append(line)
             if sum(len(v)+1 for v in lines)>limit+1:
                 raise ValueError('Editor limit exceeded.')
+    bar=ui.MenuBar('editor')
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):
             text = ''
             while True:
-                draw(buf,title,top,left,label+text)
+                draw(buf,title,top,left,label+text,bar)
                 k = read()
                 if k in ('ESC','\x1b','\x18'):
                     return None
@@ -290,9 +304,9 @@ def _edit(title,initial,limit,buf):
         try:
             sys.stdout.write('\x1b[?25h'+('\x1b[?2004h' if os.name!='nt' else ''))
             while True:
-                top,left,height = draw(buf,title,top,left)
+                top,left,height = draw(buf,title,top,left,bar=bar)
                 buf.message = ''
-                k = read()
+                k = bar.dispatch(read(),read)
                 if isinstance(k,tuple):
                     if k[1] is None:
                         buf.message = 'Paste too large'

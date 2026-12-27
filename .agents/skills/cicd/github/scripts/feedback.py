@@ -85,7 +85,7 @@ def wizard(ui):
                 ('F','>','Capture feedback and start a new issue'),
                 ('M','>','Load a Markdown issue draft'),
                 ('A','>','Analyze feedback with AI and review'),
-                ('E','>','Edit analysis or issue body | Ctrl+E AI'),
+                ('E','>','Edit analysis or issue body | F4 AI'),
                 ('N','>','Edit title'),('D','>','Choose tracker and destination'),
                 ('P','>','Preview complete issue'),('C','>','Review and create via API'),
                 ('0','<','Return')])
@@ -129,7 +129,7 @@ def wizard(ui):
             elif action=='N':
                 title=ui.ask('Issue title',default=title)
             elif action=='E':
-                body=ui.edit('Issue Markdown | Ctrl+E AI | Ctrl+O accept',body,60000)
+                body=ui.edit('Issue Markdown | F4 AI | Ctrl+O accept',body,60000)
             elif action=='A':
                 import skill_ai
                 check(original or body,'Capture feedback or load Markdown first.')

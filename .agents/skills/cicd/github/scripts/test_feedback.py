@@ -77,7 +77,7 @@ class FeedbackTests(unittest.TestCase):
     @patch('builtins.input',side_effect=['O','',''])
     def test_composition_requires_send(self,ask,request,vault,interpreter):
         vault.return_value.choose.return_value=('account','fixture')
-        with patch.object(skill_ai.help_ui(),'TTY',False):
+        with patch.object(skill_ai.help_ui(),'TTY',False), patch.object(skill_ai,'discover',return_value=[{'id':'gpt-5-mini'}]):
             self.assertIsNone(skill_ai.run('editor',None,composition=('rewrite','text')))
         request.assert_not_called()
 

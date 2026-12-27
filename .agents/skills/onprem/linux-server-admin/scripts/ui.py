@@ -32,9 +32,12 @@ def key():
     if os.name == 'nt':
         import msvcrt
         c = msvcrt.getwch()
+        if c == '\x1b' and msvcrt.kbhit():
+            return escape_key(msvcrt.getwch()) or 'BACK'
         if c in ('\0', '\xe0'):
+            scan = msvcrt.getwch()
             return dict(H='UP', P='DOWN', K='LEFT', M='RIGHT', I='PGUP', Q='PGDN',
-                        G='HOME', O='END', S='DEL').get(msvcrt.getwch(), '')
+                        G='HOME', O='END', S='DEL').get(scan, win_key(scan))
     else:
         import termios
         import tty
@@ -48,11 +51,13 @@ def key():
                 seq = ''
                 while len(seq) < 8 and select.select([fd], [], [], .06)[0]:
                     seq += os.read(fd, 1).decode('latin1')
+                    if len(seq)==1 and seq.isalpha() and seq!='O':
+                        break
                     if len(seq) >= 2 and (seq[-1].isalpha() or seq[-1] == '~'):
                         break
                 seq = seq.rstrip('~')
                 return {'[A':'UP', '[B':'DOWN', '[C':'RIGHT', '[D':'LEFT', '[5':'PGUP',
-                        '[6':'PGDN', '[H':'HOME', '[F':'END', '[3':'DEL'}.get(seq, '')
+                        '[6':'PGDN', '[H':'HOME', '[F':'END', '[3':'DEL'}.get(seq, escape_key(seq))
             if ord(c) >= 192:
                 c = (c.encode('latin1') + os.read(fd, 1 if ord(c) < 224 else 2 if ord(c) < 240 else 3)).decode('utf8', 'replace')
         finally:
@@ -493,14 +498,239 @@ def size():
     return max(12, cols-4), max(1, rows-6)
 
 
-def frame(title, body, status, labels, position, count):
+# Commands are internal events. Only named shortcut overrides are persisted.
+NAV = [('First','HOME'),('Last','END'),('Page up','PGUP'),('Page down','PGDN'),
+       ('Up','UP'),('Down','DOWN'),('Left','LEFT'),('Right','RIGHT')]
+BARS = {
+    'editor': {
+        'File':[('Accept','\x0f'),('Cancel','\x18')],
+        'Edit':[('Undo','\x1a'),('Redo','\x12'),('Mark','\x14'),('Select all','\x01'),
+                ('Cut','\x0b'),('Copy','\x19'),('Paste','\x15')],
+        'Search':[('Find','\x17'),('Next','\x0e'),('Replace','\x1c'),('Go to line','\x0c')],
+        'Navigate':NAV, 'AI':[('Generate or refine','\x05')]},
+    'viewer': {'File':[('Back','Q')], 'Search':[('Find','/'),('Next','TAB'),('Previous','P'),
+              ('Case sensitive','C'),('Regular expression','R')], 'Navigate':NAV},
+    'picker': {'File':[('Open','ENTER'),('Back','Q')],
+               'Sort':[('Name','N'),('Created','C'),('Modified','M'),('Ascending','A'),('Descending','D')],
+               'Navigate':NAV}
+}
+BARS['logs'] = dict(BARS['viewer'],File=[('Files','F'),('Reload','U'),('Back','Q')])
+for _groups in BARS.values():
+    _groups['Help']=[('Keyboard guide','GUIDE'),('Change shortcuts','CONFIG'),('Reset this view','RESET')]
+
+
+def shortcut_file():
+    return Path.home()/'.config'/'skill-cli'/'shortcuts.json'
+
+
+def allowed_shortcuts(scope):
+    reserved={name[0] for name in BARS[scope]}
+    return ['ALT+'+c for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' if c not in reserved]+[
+        'F'+str(i) for i in range(1,13) if i!=10]
+
+
+def bindings(scope):
+    return {name:code for rows in BARS[scope].values() for name,code in rows
+            if code not in ('CONFIG','RESET','GUIDE')}
+
+
+def preferences():
+    path=shortcut_file()
+    try:
+        if path.is_symlink() or path.stat().st_size>32768:
+            return {}
+        raw=json.loads(path.read_text(encoding='utf8'))
+        result={}
+        for section in BARS:
+            valid={}
+            for name,value in raw.get(section,{}).items():
+                if name in bindings(section) and value in allowed_shortcuts(section) and value not in valid.values():
+                    valid[name]=value
+            result[section]=valid
+        return result
+    except (OSError,ValueError,AttributeError,RecursionError):
+        return {}
+
+
+def save_shortcuts(scope, changes):
+    if scope not in BARS or any(name not in bindings(scope) or v not in allowed_shortcuts(scope)
+                               for name,v in changes.items()) or len(set(changes.values()))!=len(changes):
+        raise ValueError('Reserved or duplicate key')
+    path=shortcut_file()
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if path.is_symlink() or path.parent.is_symlink():
+        raise OSError('Unsafe preference location')
+    obj=preferences()
+    obj[scope]=changes
+    with tempfile.NamedTemporaryFile('w',dir=path.parent,encoding='utf8',delete=False) as out:
+        json.dump(obj,out,indent=2)
+    os.replace(out.name,path)
+
+
+def win_key(c):
+    # Extended scan codes from the Windows console.
+    n=ord(c)
+    for start,group in [(16,'QWERTYUIOP'),(30,'ASDFGHJKL'),(44,'ZXCVBNM')]:
+        if start<=n<start+len(group):
+            return 'ALT+'+group[n-start]
+    if 59<=n<=68:
+        return 'F'+str(n-58)
+    return {133:'F11',134:'F12'}.get(n,'')
+
+
+def escape_key(seq):
+    if len(seq)==1 and seq.isascii() and seq.isalpha():
+        return 'ALT+'+seq.upper()
+    return dict(zip(('OP','OQ','OR','OS','[15','[17','[18','[19','[20','[21','[23','[24'),
+                    ('F'+str(i) for i in range(1,13)))).get(seq.rstrip('~'),'')
+
+
+def menu_event(k):
+    if isinstance(k,tuple):
+        return ''
+    return {'\r':'ENTER','\n':'ENTER','\x1b':'BACK','\x18':'BACK'}.get(k,k.upper())
+
+
+def key_label(code):
+    return 'Ctrl+'+chr(ord(code)+64) if len(code)==1 and ord(code)<32 else code
+
+
+class MenuBar:
+    def __init__(self,scope):
+        self.scope=scope
+        self.groups=BARS[scope]
+        self.custom=preferences().get(scope,{})
+
+    def shortcut(self,name,code):
+        if name in self.custom:
+            return self.custom[name]
+        if name=='Generate or refine' and 'F4' not in self.custom.values():
+            return 'F4'
+        return key_label(code)
+
+    def hints(self,labels):
+        codes={key_label(code):self.shortcut(name,code) for name,code in bindings(self.scope).items()}
+        return [codes.get(label.split()[0].upper(),label.split()[0])+' '+label.partition(' ')[2] for label in labels]
+
+    def caption(self,width):
+        names='  '.join('['+name[0]+']'+name[1:] for name in self.groups)
+        return ('F10  '+names+'  Alt/Opt or Ctrl+]')[:width]
+
+    def overlay(self,heading,lines,index=0,column=1):
+        cols,rows=shutil.get_terminal_size()
+        count=max(1,rows-4)
+        start=max(0,index-count+1)
+        width=min(max(10,cols-2),max(map(len,[heading]+lines))+4)
+        col=max(1,min(column,cols-width))
+        out=['\033[H\033[2K'+paint(self.caption(cols-1),'30;106')]
+        for j,label in enumerate([heading]+lines[start:start+count]):
+            active=j>0 and j+start-1==index
+            out.append(f'\033[{j+2};{col}H'+paint((' '+label)[:width].ljust(width),'97;44' if active else '30;106'))
+        print(''.join(out),end='',flush=True)
+
+    def pick(self,heading,items,read):
+        i=0
+        while True:
+            self.overlay(heading,items,i)
+            k=menu_event(read())
+            if k in ('BACK','ESC','Q'):
+                return None
+            if k=='ENTER':
+                return items[i]
+            i=(i+{'UP':-1,'DOWN':1,'PGUP':-5,'PGDN':5}.get(k,0))%len(items)
+
+    def configure(self,read):
+        actions=bindings(self.scope)
+        labels=[name+'  '+self.shortcut(name,code) for name,code in actions.items()]
+        choice=self.pick('Choose action | Esc cancels',labels,read)
+        if not choice:
+            return
+        name=list(actions)[labels.index(choice)]
+        options=['Restore default']+[k for k in allowed_shortcuts(self.scope)
+                                     if k not in self.custom.values() and (k!='F4' or self.scope!='editor' or name=='Generate or refine')]
+        k=self.pick(name+' | Save with Enter',options,read)
+        if k:
+            update=self.custom.copy()
+            update.pop(name,None)
+            if k!='Restore default':
+                update[name]=k
+            self.save(update,read)
+
+    def save(self,update,read):
+        try:
+            save_shortcuts(self.scope,update)
+            self.custom=update
+            msg='Saved for this user'
+        except (OSError,ValueError):
+            msg='Could not save shortcuts. Check permissions.'
+        self.overlay(msg,['Press any key to return'])
+        read()
+
+    def dispatch(self,k,read):
+        if isinstance(k,tuple):
+            return k
+        event=menu_event(k)
+        if k=='\x1d' or event=='F10' or event.startswith('ALT+'):
+            names=list(self.groups)
+            idx=0
+            if event.startswith('ALT+'):
+                for name,code in bindings(self.scope).items():
+                    if self.custom.get(name)==event:
+                        return code
+                idx=next((i for i,n in enumerate(names) if n[0]==event[-1]),-1)
+                if idx<0:
+                    return ''
+            cursor=0
+            while True:
+                group=names[idx]
+                rows=self.groups[group]
+                labels=[name+('  '+self.shortcut(name,code) if code not in ('GUIDE','CONFIG','RESET') else '') for name,code in rows]
+                self.overlay(group,labels,cursor,6+sum(len(n)+4 for n in names[:idx]))
+                hit=menu_event(read())
+                if hit in ('ESC','BACK','F10','Q','\x1d'):
+                    return ''
+                if hit in ('LEFT','RIGHT'):
+                    idx=(idx+(-1 if hit=='LEFT' else 1))%len(names)
+                    cursor=0
+                elif hit in ('UP','DOWN'):
+                    cursor=(cursor+(-1 if hit=='UP' else 1))%len(rows)
+                elif hit=='ENTER':
+                    code=rows[cursor][1]
+                    if code=='CONFIG':
+                        self.configure(read)
+                    elif code=='RESET':
+                        if self.pick('Restore default keys?', ['Cancel','Reset'],read)=='Reset':
+                            self.save({},read)
+                    elif code=='GUIDE':
+                        self.overlay('Keyboard guide',['Alt/Option + bracketed letter','F10 or Ctrl+] opens menus',
+                            'Arrows move, Enter runs, Esc returns','Help > Change shortcuts','Press any key to return'])
+                        read()
+                    else:
+                        return code
+                    return ''
+                else:
+                    for i,n in enumerate(names):
+                        if hit in (n[0],'ALT+'+n[0]):
+                            idx,cursor=i,0
+                            break
+        for name,code in bindings(self.scope).items():
+            if event==self.shortcut(name,code) and event.startswith('F') and len(event)>1:
+                return code
+            if name in self.custom and (k if self.scope=='editor' else event)==code:
+                return ''
+        return k
+
+
+def frame(title, body, status, labels, position, count, bar=None):
     width, height = size()
     thumb = round((height-1)*position/max(1, count-1))
     rows = ['+' + (' ' + title + ' ')[:width+1].ljust(width+1, '-') + '+']
+    if bar:
+        rows.insert(0,paint(bar.caption(width+3),'30;106'))
     for i in range(height):
         rows.append('|' + (body[i] if i < len(body) else ' '*width)
                     + ('#' if i == thumb else ':') + '|')
-    rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(labels, width+3)]
+    rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(bar.hints(labels) if bar else labels, width+3)]
     print(('\033[H\033[2J' if VT else '') + '\n'.join(rows), end='', flush=True)
 
 
@@ -510,6 +740,7 @@ def move(k, cursor, height, count):
 
 
 def picker(entries, selected, getkey):
+    bar=MenuBar('picker')
     field, desc, left = 'M', True, 0
     while entries:
         items = ordered(entries, field, desc)
@@ -526,8 +757,8 @@ def picker(entries, selected, getkey):
         sort = {'N':'Name', 'C':'Created', 'M':'Modified'}[field]
         frame(f'Logs / {sort} ' + ('DESC' if desc else 'ASC') + f'  {index+1}/{len(items)}', body,
               'Created              Modified             Skill / File   | Left/Right scroll',
-              ['N Name','C Created','M Modified','A Asc','D Desc','Enter Open','Esc Back'], index, len(items))
-        k = getkey().upper()
+              ['N Name','C Created','M Modified','A Asc','D Desc','Enter Open','Esc Back'], index, len(items),bar)
+        k = bar.dispatch(getkey(),getkey).upper()
         if k in ('BACK','ESC','Q','/BACK','LOG','\x07'):
             return None
         if k == 'ENTER':
@@ -586,6 +817,7 @@ def highlight(line, spans, left, width, selected):
 
 
 def reader(title, lines, getkey, files=False):
+    bar=MenuBar('logs' if files else 'viewer')
     cursor = top = left = 0
     query = message = ''
     case = regex = False
@@ -600,8 +832,8 @@ def reader(title, lines, getkey, files=False):
         status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
                              f'{len(hits)} hits  Case {case} Regex {regex}')
         labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
-        frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines))
-        k = getkey().upper()
+        frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
+        k = bar.dispatch(getkey(),getkey).upper()
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):

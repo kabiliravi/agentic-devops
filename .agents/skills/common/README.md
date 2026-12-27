@@ -7,9 +7,21 @@ In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
 Press **Q** or Esc to return. No account or package installation is required to read help.
 
+## Terminal menus and shortcuts
+
+In the full-screen editor, log viewer, file picker and read-only guide, use Alt or Option with the bracketed menu letter. If your host intercepts it, try F10 or Ctrl+]. Use left/right to change menus, up/down to choose an action, Enter to run and Esc to close. Option must send an Escape prefix. F4 opens editor AI assistance.
+
+Under Help choose Change shortcuts, select an action and choose an available function key or Alt letter from the list with Enter. Reset this view restores defaults. Both repositories share per-view overrides in ~/.config/skill-cli/shortcuts.json under your OS account. Only shortcut preferences belong there. Read-only views keep editing disabled.
+
 ## AI in the multiline editor
 
-Press **Ctrl+E** to generate or refine a selection, or the entire buffer when nothing is selected. Plain terminals use **/ai**. Choose an enabled provider (OpenAI, Claude, Gemini, Antigravity, GitHub Copilot or Groq where permitted). Review the exact outbound content before SEND. Never share secrets or private feedback without consent. Close the suggestion with Q. R replaces, A appends, Enter discards. Ctrl+Z undoes and Ctrl+O accepts. Use UI.edit for multiline public text and hidden UI.ask for credentials.
+Press **F4** to generate or refine a selection, or the entire buffer when nothing is selected. Plain terminals use **/ai**. Choose an enabled provider (OpenAI, Claude, Gemini, Antigravity, GitHub Copilot or Groq where permitted). Review the exact outbound content before SEND. Never share secrets or private feedback without consent. Close the suggestion with Q. R replaces, A appends, Enter discards. Ctrl+Z undoes and Ctrl+O accepts. Use UI.edit for multiline public text and hidden UI.ask for credentials.
+
+## Provider access and model discovery
+
+Enter or reuse the credential first. Copilot checks sign-in before listing models. For providers with a combined check, the first read-only catalog request checks access before the CLI processes IDs. A rejected request stops selection. Check permissions for 403 and retry later for rate limits. Catalog access alone cannot guarantee inference access. A local server may allow anonymous discovery. Where discovery is unsupported, use M for a known deployment ID. This leaves access unverified until a successful reply.
+
+Browse IDs with B, refresh with R or choose a number or exact ID. Enter accepts the suggestion when available. It favors compact chat models and considers Copilot multipliers when supplied. This is a cost heuristic, not a live price quote. Antigravity uses Gemini's catalog and runtime compatibility may vary. Review the prompt before SEND.
 
 ## Credential safety and troubleshooting
 
@@ -58,7 +70,7 @@ for 404 check the deployment name or endpoint, and for 429 check billing and rat
 
 1. Start a trusted local server with a chat model installed. For Ollama, check installed names with `ollama list`.
 2. Enter the loopback port. Ollama normally uses 11434. Confirm http://127.0.0.1:PORT/v1/ is your server.
-3. Select a listed chat model. R refreshes, P changes ports, M accepts an exact ID and X returns.
+3. Select a listed chat model. B browses, R refreshes, M accepts an exact ID and X returns.
 4. Leave authentication off for an unauthenticated server. If your server enforces authentication, create a token in that server's own configuration and answer Y. Never send a cloud key to this endpoint.
 
 [Ollama compatibility guide](https://docs.ollama.com/openai)

@@ -14,6 +14,7 @@ import skill_ai as ai
 
 class AssistantTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(ai,"discover",return_value=[{"id":"model","rate":0}]))
         self.log = self.enterContext(redirect_stdout(io.StringIO()))
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.guide = self.folder/"SKILL.md"

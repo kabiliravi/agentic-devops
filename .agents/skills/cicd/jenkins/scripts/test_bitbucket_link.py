@@ -14,6 +14,7 @@ import bitbucket_link as bridge
 import jenkins_host as host
 import git_access
 import scm
+import workflow  # Initialize terminal settings before mocking stdout.
 from controller import Controller, Problem
 
 
@@ -57,6 +58,19 @@ class Link(unittest.TestCase):
         for term in ("sudo -H -u jenkins", "bitbucket-first/id_ed25519", "IdentitiesOnly=yes",
                      "StrictHostKeyChecking=yes", "ls-remote git@ssh.bitbucket.org:team/demo.git"):
             self.assertIn(term, cmd)
+
+    def test_automatic_registration_requires_read_check(self):
+        with patch("sys.stdin.isatty", return_value=True), patch.object(self.out, "isatty", return_value=True), patch(
+                "shutil.which", return_value="ssh"), patch.object(bridge, "select_login", return_value=("vm", "jenkins")), patch.object(
+                bridge, "receive", return_value=self.public), patch.object(self.api, "login"), patch.object(
+                self.api, "publish", return_value=True) as publish, patch.object(bridge, "verify_repo") as verify:
+            for error, read in ((None, False), (self.api.UploadRejected("400"), True), (None, True)):
+                self.ui.ask.side_effect = ["vm", "22", "8080", "A"]
+                publish.side_effect = error
+                verify.return_value = read
+                result = bridge.setup(self.c, self.api, self.ui, "team/demo", "", "jenkins-creds")
+                self.assertEqual(bool(result), read and not error)
+            self.assertEqual(verify.call_count, 3)
 
     def test_direct(self):
         self.ui.ask.return_value = "vm"
@@ -110,8 +124,8 @@ class Link(unittest.TestCase):
         with patch("sys.stdin.isatty",return_value=True), patch.object(self.out,"isatty",return_value=True), patch(
                 "shutil.which", return_value="ssh"), patch.object(bridge,"select_login",return_value=("vm","operator")), patch.object(
                 bridge,"receive",return_value=self.public), patch.object(self.api,"login",return_value=cloud):
-            self.assertEqual(bridge.setup(self.c,self.api,self.ui,folder=""),
-                             ("ssh://git@bitbucket.org/team/demo.git","jenkins-creds"))
+            self.assertIsNone(bridge.setup(self.c,self.api,self.ui,folder=""))
+            self.assertIn("access remains unverified", self.out.getvalue())
         self.assertEqual(cloud.request.call_args.args[1]["key"],self.public)
 
     def test_pipeline_label_used_without_prompt(self):

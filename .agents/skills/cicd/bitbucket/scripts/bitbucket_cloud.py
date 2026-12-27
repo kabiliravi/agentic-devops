@@ -13,6 +13,29 @@ class KeyProblem(Exception):
     pass
 
 
+class UploadRejected(KeyProblem):
+    pass
+
+
+def rejection_reason(raw):
+    # Never echo remote messages, which may contain sensitive values.
+    try:
+        error = json.loads(raw).get("error", {})
+        fields = error.get("fields", {})
+        detail = (str(error.get("message", "")) + " " + str(fields)).casefold()
+    except (AttributeError, ValueError, RecursionError):
+        fields, detail = {}, ""
+    if isinstance(fields, dict) and "label" in fields:
+        return "Label rejected. Compare repository access key labels."
+    if any(word in detail for word in ("already", "unique", "duplicate", "in use")):
+        return ("Possible duplicate key. Compare the fingerprint with personal, workspace, project and "
+                "repository keys. If assigned to a personal account or workspace, use a new dedicated "
+                "Jenkins credential ID and key. Keep the existing key intact.")
+    if (isinstance(fields, dict) and "key" in fields) or "invalid key" in detail:
+        return "Public key rejected. Check the Ed25519 format and workspace key restrictions."
+    return "Validation failed. Compare the fingerprint and label in Repository settings > Access keys."
+
+
 def repository(value):
     value = re.sub(r"^(?:https://bitbucket\.org/|ssh://git@(?:ssh\.)?bitbucket\.org/|git@(?:ssh\.)?bitbucket\.org:)", "", value)
     value = value.rstrip("/").removesuffix(".git")
@@ -61,6 +84,8 @@ class Cloud:
         try:
             client.request("POST" if payload else "GET", path, body, headers)
             response = client.getresponse()
+            if payload and response.status in (400, 409, 422):
+                raise UploadRejected(f"Bitbucket HTTP {response.status}. " + rejection_reason(response.read(65536)))
             if response.status not in (200, 201):
                 raise KeyProblem(f"Bitbucket HTTP {response.status}. Check repository, API scopes, duplicate keys and rate limits.")
             raw = response.read(1048577)
@@ -116,16 +141,23 @@ def login(ui, repo=""):
     return client
 
 
+def registered(rows, label, public):
+    for row in rows:
+        if row["key"].split()[:2] == public.split()[:2]:
+            if row["label"] != label:
+                print("Same key registered under another Bitbucket label. Jenkins credential ID stays unchanged.")
+            return True
+    if any(row["label"] == label for row in rows):
+        raise KeyProblem("Label already belongs to a different public key. No overwrite.")
+    return False
+
+
 def publish(ui, cloud, label, public):
     mark = fingerprint(public)
-    rows = cloud.keys()
-    for row in rows:
-        if row["label"] == label:
-            if row["key"].split()[:2] == public.split()[:2]:
-                print("Matching Bitbucket key already verified.", mark)
-                ui.remember("pending", "")
-                return True
-            raise KeyProblem("Label already belongs to a different public key. No overwrite.")
+    if registered(cloud.keys(), label, public):
+        print("Matching Bitbucket key already verified.", mark)
+        ui.remember("pending", "")
+        return True
     print("Read-only repository access:", cloud.repo, "| Label:", label, "|", mark)
     print("Anyone with the private key can clone this repository. Revoking the key stops new checkouts.")
     if ui.ask("Type ADD " + cloud.repo + " to publish the public key") != "ADD " + cloud.repo:
@@ -133,10 +165,21 @@ def publish(ui, cloud, label, public):
         return False
     ui.remember("pending", "bitbucket")
     ui.event("bitbucket_pending")
-    cloud.request(cloud.path, {"label": label, "key": " ".join(public.split()[:2]) + " " + label})
-    if not any(row["label"] == label and row["key"].split()[:2] == public.split()[:2] for row in cloud.keys()):
+    try:
+        cloud.request(cloud.path, {"label": label, "key": " ".join(public.split()[:2]) + " " + label})
+    except UploadRejected as rejection:
+        ui.remember("pending", "")
+        try:
+            found = registered(cloud.keys(), label, public)
+        except KeyProblem as exc:
+            raise UploadRejected(f"{rejection} Recheck failed. {exc}") from None
+        if not found:
+            raise
+    else:
+        found = registered(cloud.keys(), label, public)
+    if not found:
         raise KeyProblem("Upload unverified. Recheck the repository before retrying.")
     ui.remember("pending", "")
     ui.event("bitbucket_verified")
-    print("Verified Bitbucket repository key", label, mark)
+    print("Verified Bitbucket repository key", mark)
     return True

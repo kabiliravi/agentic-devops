@@ -184,8 +184,8 @@ def verify_repo(ui, host, port, login, name, repo, label, site="bitbucket.org"):
         raise Problem("Invalid repository or SSH credential label.")
     print("Check read access as jenkins on the controller using only the managed key for", site)
     print("This does not test a separate build agent or an existing Pipeline job.")
-    if ui.ask("V to verify after Bitbucket registration, Enter skips").upper() != "V":
-        return
+    if ui.ask("V to test repository read access, Enter skips").upper() != "V":
+        return False
     # The shell runs as jenkins. Resolve the path there, never on the operator machine.
     identity = "~/.ssh/bitbucket-" + label + "/id_ed25519"
     ssh = ("ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none "
@@ -199,8 +199,9 @@ def verify_repo(ui, host, port, login, name, repo, label, site="bitbucket.org"):
     if result.returncode:
         print("Repository read unverified. Check the bitbucket.org host key separately from "
               "ssh.bitbucket.org, the access key fingerprint, repository and Git installation.")
-    else:
-        print("Verified repository read access with the managed key for", repo)
+        return False
+    print("Verified repository read access with the managed key for", repo)
+    return True
 
 
 def setup(c, api, ui, repo="", folder=None, credential_id=None):
@@ -262,10 +263,20 @@ def setup(c, api, ui, repo="", folder=None, credential_id=None):
         print("SSH URL:", url, "| credentialsId:", label)
         verify_repo(ui, host, port, login, name, repo, label, site)
         return
-    if api.publish(ui, api.login(ui, repo), label, public):
-        verify_repo(ui, host, port, login, name, repo, label, site)
-        print("Use", url, "| credentialsId", label, "| Verify agent host keys. Existing jobs are unchanged.")
-        return url, label
+    try:
+        if not api.publish(ui, api.login(ui, repo), label, public):
+            return
+    except api.UploadRejected as exc:
+        print(exc)
+        print("Registration unconfirmed. The key may have access through another identity.")
+        if verify_repo(ui, host, port, login, name, repo, label, site):
+            print("SSH works. Review key ownership and permissions before using it in Jenkins.")
+        return
+    if not verify_repo(ui, host, port, login, name, repo, label, site):
+        print("Bitbucket key registered. Jenkins repository access remains unverified.")
+        return
+    print("Use", url, "| credentialsId", label, "| Verify agent host keys. Existing jobs are unchanged.")
+    return url, label
 
 
 def link(c=None, repo="", folder=None, ui=None, credential_id=None):

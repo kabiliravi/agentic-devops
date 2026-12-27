@@ -54,3 +54,26 @@ class CloudTests(unittest.TestCase):
         with patch.object(self.client,"keys",return_value=[]), patch.object(self.client,"request") as request:
             self.assertFalse(api.publish(self.ui,self.client,"jenkins-creds",self.public))
             request.assert_not_called()
+
+    def test_other_label_and_racing_upload(self):
+        rows = [dict(label="older", key=self.public + " old-comment")]
+        self.ui.ask.return_value = "ADD team/demo"
+        for pages in ([rows], [[], rows]):
+            with patch.object(self.client, "keys", side_effect=pages), patch.object(
+                    self.client, "request", side_effect=api.UploadRejected("400")) as request:
+                self.assertTrue(api.publish(self.ui, self.client, "new", self.public))
+                self.assertEqual(request.call_count, len(pages)-1)
+
+    def test_rejection_is_classified_without_echoing_response(self):
+        self.ui.ask.return_value = "ADD team/demo"
+        with patch.object(self.client, "keys", return_value=[]) as inventory, patch(
+                "http.client.HTTPSConnection") as conn:
+            response = conn.return_value.getresponse.return_value
+            response.status = 400
+            response.read.return_value = b'{"error":{"fields":{"key":["must be unique sensitive-value"]}}}'
+            with self.assertRaisesRegex(api.UploadRejected, "duplicate key") as error:
+                api.publish(self.ui, self.client, "new", self.public)
+            self.assertNotIn("sensitive-value", str(error.exception))
+            self.assertEqual(inventory.call_count, 2)
+            conn.return_value.request.assert_called_once()
+            self.ui.remember.assert_called_with("pending", "")

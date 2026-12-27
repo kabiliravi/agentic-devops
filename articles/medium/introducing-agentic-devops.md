@@ -1,62 +1,115 @@
-# Jenkins could read my repository. Why did the third checkout fail?
+# Building Agentic DevOps, One Operational Skill at a Time
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
 
-*An introduction to agentic-devops, my collection of DevOps runbooks and interactive terminal tools.*
+*Why I’m building an open-source collection of 20 interactive skills for CI/CD, cloud infrastructure, containers, security and day-to-day operations.*
 
-![Two checkouts succeed while a third path from the same repository ends at a locked padlock](introducing-agentic-devops.png)
+![Building Agentic DevOps. A source repository feeds a delivery pipeline connected to containers, cloud infrastructure, security and monitoring.](introducing-agentic-devops.png)
 
-Jenkins had already downloaded my pipeline. A few steps later, it told me it couldn’t access the repository it had just read.
+I started with a Jenkins job and a repository in Bitbucket. I wanted to sit at my Windows workstation, find the right job, start a build on a Debian machine and see what happened without switching between a dozen browser tabs and terminal sessions.
 
-The clue I needed was near the top of the log, hundreds of lines above the exception.
-
-```text
-using credential pipeline-reader
-```
-
-I’d been reading from the bottom up. Down there, Git had exited with status 128, Jenkins had exhausted its checkout retries, and every stage from unit tests to deployment had been skipped.
-
-I had a good reason to suspect Docker. On an earlier run, the same job had stopped with `docker: not found`. I’d installed Docker on the Debian VM, then worked through a socket permissions issue. Now there was another warning about Git possibly running outside the container.
-
-So I went back through the log and asked a simpler question. **What was the last thing I could prove had worked?**
-
-Jenkins had fetched the Jenkinsfile. It had checked out the pipeline repository again in the workspace. Docker had started the build container. Then the pipeline entered a stage called `Prepare` and ran its own Git checkout.
-
-Here’s what the last two checkouts looked like side by side, with the names changed and the log shortened.
+The first problem looked straightforward.
 
 ```text
-Checkout SCM
-  using credential pipeline-reader
-  Checking out Revision 4d46366...
-
-Prepare
-  Warning: CredentialId "old-reader" could not be found.
-  fatal: Authentication failed
+docker: not found
 ```
 
-Same repository. Both URLs used HTTPS. Two different credential IDs.
+Where should the tool offer to install Docker? On my workstation, where I’d launched the command? On the Jenkins controller? On a separate build agent? And which Linux account would actually need access to the Docker engine?
 
-I could clone the repository over SSH from the Jenkins account on the VM. That had taken some work, and I was pleased when it finally worked. It also told me almost nothing about whether the pipeline could authenticate over HTTPS.
+Those questions shaped [agentic-devops](https://github.com/kabiliravi/agentic-devops), the open-source repository I’m developing to bring common DevOps work into one interactive catalog. Jenkins CI/CD and Bitbucket were my starting point. The repository now covers 20 skills, from setting up a development environment to checking a Kubernetes rollout and investigating a slow virtual machine.
 
-That’s the kind of detail I want to have in front of me the next time a build fails.
+The question that connects them is simple. **How do I know I’m changing the right thing, and how will I know whether the change worked?**
 
-## A runbook I can open from the terminal
+## The first workflow crossed three systems
 
-[agentic-devops](https://github.com/kabiliravi/agentic-devops) is my collection of 20 DevOps skills. It covers work I do with Jenkins, GitHub, Bitbucket, Docker, Kubernetes, cloud infrastructure, Linux and VirtualBox.
+Installing Docker on the Debian VM got me to a better error. The CLI reported its version, the service was active, and my SSH account couldn’t access the Docker socket.
 
-A skill is a folder. Open the [Jenkins folder](https://github.com/kabiliravi/agentic-devops/tree/main/.agents/skills/cicd/jenkins) and you’ll find three ways into the same task.
+Those were three separate findings. I needed to check the account running the build before deciding whose permissions to change. Reinstalling Docker would have taken me through the same download and left me with the same question.
 
-- The **README** gives a developer a short procedure and a workflow diagram.
-- **SKILL.md** gives a compatible AI assistant instructions about what to inspect, when to ask for approval and how to verify the result.
-- The **scripts** let an operator work through the task in a terminal.
+On a later run, Jenkins started the container. Then the build failed in a Git checkout.
 
-The piece I find most useful is a small bit of Python in the [catalog](https://github.com/kabiliravi/agentic-devops/blob/main/.agents/skills/common/catalog.py). It reads the numbered steps under “Walk through the task” in the README and displays them one at a time.
+I’d already managed to clone the Bitbucket repository over SSH from the Jenkins account. The pipeline, however, was using HTTPS. And the same repository had already been checked out successfully earlier in the build.
 
-If I learn something from a failed build, I can change the checklist in a pull request. The next person opening the walkthrough gets the revised procedure. There’s no second list of steps buried in the menu code.
+Here are the two lines I wish I’d compared sooner, with the credential names changed.
 
-## Try it without connecting to a server
+```text
+Checkout SCM    using credential pipeline-reader
+Prepare         Warning: CredentialId "old-reader" could not be found.
+```
 
-With Git and Python 3.11 or newer installed, open Bash or Git Bash and run the following commands.
+The Jenkins job configuration and the Git step inside the Jenkinsfile were asking for different credentials. Generating another SSH key wouldn’t explain why the HTTPS checkout requested a missing ID.
+
+That experience gave me a reason to connect three tools in the catalog.
+
+- The [Jenkins skill](https://github.com/kabiliravi/agentic-devops/tree/main/.agents/skills/cicd/jenkins) follows a job and its build history, inspects failures and helps compare checkout settings.
+- The [Bitbucket skill](https://github.com/kabiliravi/agentic-devops/tree/main/.agents/skills/cicd/bitbucket) lets me inspect the workspace, repository, branches and access keys through the Bitbucket Cloud API.
+- The [Docker setup skill](https://github.com/kabiliravi/agentic-devops/tree/main/.agents/skills/containers/docker-setup) lets me check the CLI, engine and access on the machine doing the work.
+
+I can start from a pipeline failure and follow the evidence to the relevant tool. I can also open any one of those tools directly.
+
+## Why I changed the way I track a build
+
+One early version of the CLI gave me a detailed explanation of why build #4 had failed. I’d just asked it to start a build, so I assumed I was reading the result of my request.
+
+Build #4 was from yesterday.
+
+That’s a painful lesson to learn on a job with a deployment stage. If I don’t know whether the first request was accepted, pressing Build again could launch a second deployment.
+
+The guided workflow now follows the queue item Jenkins returns to the build number it assigns. From the connected Jenkins menu, **R** opens that workflow. I can browse folders, page through jobs or type the full job path, review the parameters, then follow the run into a filtered log viewer.
+
+That sequence became a pattern I wanted to use elsewhere. A service can accept a request long before the result I care about is visible.
+
+## The work after the pipeline turns green
+
+Imagine the build succeeds, the deployment finishes and someone says the application is still slow. Where do you go next?
+
+Here’s how I’d use the rest of the catalog. These are separate checks I can choose based on the incident. They don’t all run automatically when a build finishes.
+
+### First, establish where the release landed
+
+The AWS, Azure and Google Cloud skills help check the active account, subscription or project. I want to see those details before I interpret a resource lookup. An empty result in the wrong subscription can look remarkably like missing infrastructure.
+
+For a Kubernetes workload, I’d confirm the cluster context and namespace, check my authorization, then compare the desired and ready replicas. If the deployment asks for six replicas and only four are ready, I have a concrete reason to investigate rollout health.
+
+![Kubernetes rollout checks from cluster context and namespace through replica readiness.](https://raw.githubusercontent.com/kabiliravi/agentic-devops/main/.agents/skills/containers/kubernetes-ops/assets/workflow.png)
+
+### Then check what changed
+
+The Docker build skill helps review Dockerfile and ignore rules and inspect local image settings. The Java and Python skills help check the runtime on the host where the code runs. The local development skill inventories project manifests and tools.
+
+For infrastructure changes, I added Terraform and OpenTofu checks for formatting and state-related configuration, plus Ansible checks for inventory and rollout details. Before blaming an automation tool, I’d like to know which hosts were in scope and what the proposed change could have touched.
+
+### Look at the service from the customer’s side
+
+Suppose all six replicas are ready. A customer can still be getting errors.
+
+The monitoring skill lets me enter request and failure counts for a time window and compare them with a reliability objective. At 99.9% availability, a million requests leave room for 1,000 failed requests under a simple request-based objective. If 850 have already failed, there are 150 left in that budget. That gives me a reason to ask whether another rollout should wait.
+
+The same skill can check Prometheus rules with `promtool`. The separate security skills help review existing Trivy and Checkov reports, Vault rotation metadata and SOPS encryption markers. Each answers a specific question. A passing syntax check won’t tell me whether an alert wakes the right person.
+
+## Some of my most useful checks happen outside the cloud
+
+I run Debian guests on VirtualBox. When one of them was painfully slow, I tried giving it more CPU. I eventually cut it from eight virtual CPUs to two. I wrote about [that investigation](https://github.com/kabiliravi/agentic-devops/blob/main/articles/medium/why-i-cut-a-debian-vm-from-eight-vcpus-to-two.md) because the most useful experiment was one I could run without sending traffic over the network.
+
+That work influenced how I organized the VirtualBox skill. A physical host can inspect and change VM settings. A guest can tell me what the operating system sees. A workstation can test whether a user can reach the application. I want the menu to make it obvious which perspective I’m using.
+
+The catalog also includes Linux administration and on-premises capacity planning. And for teams using other CI systems, the GitHub skill brings together Actions reviews, repository scaffolding, wiki publishing and a separate GitLab CI menu.
+
+## What makes this an agentic project?
+
+When I add a skill, I’m writing for two readers. One is the person at the terminal. The other is an AI assistant that may be helping them investigate a problem.
+
+The README explains the procedure. The `SKILL.md` file describes how a compatible agent should approach it. The scripts perform specific operations. I can review all three in a pull request.
+
+I’ve also built shared tools for SSH target selection, keyboard navigation, saved defaults, searchable logs and editing multiline questions. Those details matter when a session drops halfway through an investigation. I want the tool to remember where I was and ask me to review the target again before an operation that changes it.
+
+The optional assistant supports questions about a failure, retrieval from local guides and proposed improvements to a skill. For the Bitbucket incident, I’d give it the two sanitized checkout records and ask which settings could explain the difference. I can inspect the proposed request before typing **SEND**.
+
+I’m particularly interested in what happens after the incident. If a question keeps coming up, I can turn it into a documented check, test it and make it available to the next operator.
+
+## Try the catalog without touching infrastructure
+
+With Git and Python 3.11 or newer, run these commands in Bash or Git Bash.
 
 ```bash
 git clone https://github.com/kabiliravi/agentic-devops.git
@@ -64,60 +117,23 @@ cd agentic-devops
 bash .agents/skills/start.sh
 ```
 
-On Windows, you can also start the catalog from PowerShell with `.\.agents\skills\start.bat` in the repository root.
+From PowerShell in the repository root, you can also run `.\.agents\skills\start.bat`.
 
-1. Highlight **jenkins** with the arrow keys. Press **?** to read the guide and **Q** to return.
-2. Press **!** to start the walkthrough. Leave the actual Jenkins tool closed for now.
-3. Press **D** twice to mark the first two steps reviewed. You should reach **Match URL and credential ID**.
-4. Press **P** to go back, **N** to return to the step you unlocked, or **X** to leave.
+1. Highlight **jenkins** and press **!**. Press **D** twice to reach **Match URL and credential ID**.
+2. Press **X** to return to the catalog. Highlight **kubernetes-ops** and press **!**. Notice how the first question changes to **Confirm cluster context**.
+3. Try the same walkthrough with **monitoring-logging**. This time the starting point is the number of requests and failures.
 
-That third step is where I’d put the two checkout records next to each other. Which repository did each one request? Which protocol? Which credential did Jenkins actually use?
+You can read all three procedures without signing in to a service. **D** records that you reviewed a step. **O** opens the actual tool. I keep those actions separate so I can teach a procedure without accidentally running it.
 
-Marking a step reviewed only moves the walkthrough forward. It doesn’t submit a build or tell anyone that a check passed.
+## Where I’m taking the project
 
-![Jenkins checkout diagnosis from job selection through verification on a new build](https://raw.githubusercontent.com/kabiliravi/agentic-devops/main/.agents/skills/cicd/jenkins/assets/workflow.png)
+I’m developing [Agentic DevOps](https://github.com/kabiliravi/agentic-devops) alongside the [Agentic SDLC Skill Pack](https://github.com/kabiliravi/agentic-sdlc-skill-pack). The SDLC project helps a team work from requirements through design, tests and pipeline preparation. Its deployment phase can open the DevOps catalog when both repositories are available.
 
-## What I’d change in the pipeline
+The connection I want to improve next is what carries over between tools. If I’ve already identified the exact build, Git revision and agent, I’d like the next diagnostic step to offer those details for review. I still want the operator to confirm the destination, especially when moving from a build environment to a production host.
 
-For this failure, I’d open the Jenkinsfile at the revision recorded in the build and look at the Git step inside `Prepare`.
+I started with Jenkins and Bitbucket because that’s where I kept losing the thread of an investigation. I’m curious where it happens for other teams. When a deployment succeeds but the service is unhealthy, what’s the first thing you have to look up by hand?
 
-If it needs a fresh checkout of the same branch into the same directory, I’d first check whether it can reuse the job’s SCM configuration. If the workspace already contains the exact revision it needs, I’d ask why the extra checkout is there at all. A separate branch, subdirectory or revision could be a good reason to keep it.
-
-If the explicit HTTPS checkout stays, I’d check whether the working credential is appropriate for that repository and visible to the job. I’d also check that the credential permits only the access the job needs.
-
-Then I’d run a new build and look for two pieces of evidence. Did `Prepare` check out the intended revision? Did the next stage actually start?
-
-That second question matters because I once asked the CLI to build a job and got a very convincing diagnosis of **build #4**. When I opened Jenkins, #4 was yesterday’s failure. I still had no evidence that a new build had started.
-
-## Following one build from request to result
-
-The [guided Jenkins workflow](https://github.com/kabiliravi/agentic-devops/blob/main/.agents/skills/cicd/jenkins/README.md) now follows the queue item returned by Jenkins to the build number it receives.
-
-Once connected to an authorized controller, press **R** in the connected menu. You can browse folders ten entries at a time or type a full job path such as `team/qa-api`. Review the parameters and what the job can deploy before confirming.
-
-If the request times out, the queue receipt gives you something to investigate before you press Build again. That’s especially useful when the last stage deploys an application.
-
-When the build finishes, the viewer opens a filtered log for that run. You can search with **/** and use **J** in the investigation step to run diagnostics. For details the filter omits, open the original Jenkins console for the same build number.
-
-## Where I use AI
-
-I like to start with a question narrow enough that I can check the answer against the log.
-
-> The initial HTTPS checkout succeeded. A later checkout of the same repository reported a missing credential ID. What should I compare in the Jenkinsfile and the job’s credential store before changing either?
-
-The assistant is optional. From the catalog walkthrough, **A** opens AI help. I can choose a provider, review the request, remove anything sensitive and decide whether to type **SEND**. The [provider guide](https://github.com/kabiliravi/agentic-devops/blob/main/.agents/skills/common/README.md) explains the available choices, including a local model server.
-
-For questions about a procedure, I can ask the assistant to retrieve passages from the local guides. I still want to see the source. If the answer says to change a credential, I want to know which checkout needs it and what evidence supports that change.
-
-## Start with a failure you already understand
-
-If you try the repository, pick a problem you’ve already solved. Open the nearest skill and walk through it with an old, sanitized log beside you.
-
-Notice the first place you have to stop and supply something from memory. Maybe it’s which Linux account runs the build, how to recognize the right VM, or how to tell whether a request actually started a job.
-
-That’s where I’d like a contribution. [Open an issue](https://github.com/kabiliravi/agentic-devops/issues) with the step you reached, what you expected to learn and the missing check. Leave out credentials, internal addresses and customer data.
-
-For my Jenkins build, the missing check fit in one sentence. **Which credential did the successful checkout use?**
+If you have a good example, [open an issue](https://github.com/kabiliravi/agentic-devops/issues) with the tools involved and the check you wish you’d had. A sanitized example is enough.
 
 ---
 

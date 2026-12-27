@@ -135,6 +135,22 @@ I started with Jenkins and Bitbucket because that’s where I kept losing the th
 
 If you have a good example, [open an issue](https://github.com/kabiliravi/agentic-devops/issues) with the tools involved and the check you wish you’d had. A sanitized example is enough.
 
+## References
+
+### Project code and examples
+
+- [Agentic DevOps skill catalog](https://github.com/kabiliravi/agentic-devops/tree/main/.agents/skills) — Browse the 20 skills and their operator guides.
+- [Jenkins build monitor](https://github.com/kabiliravi/agentic-devops/blob/main/.agents/skills/cicd/jenkins/scripts/build_monitor.py) — Follow a queue item to its assigned build number.
+- [Bitbucket REST explorer](https://github.com/kabiliravi/agentic-devops/blob/main/.agents/skills/cicd/bitbucket/scripts/rest_explorer.py) — See how the CLI maps menu choices to Bitbucket API requests.
+
+### Official documentation and further reading
+
+- [Jenkins Remote Access API](https://www.jenkins.io/doc/book/using/remote-access-api/) — Query jobs and submit builds programmatically.
+- [Jenkins Git plugin](https://plugins.jenkins.io/git/) — Compare credential types for HTTPS and SSH checkouts.
+- [Bitbucket Cloud repository API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) — Look up repository details and required permissions.
+- [Kubernetes Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) — Interpret replica counts, rollout progress and deployment conditions.
+- [Implementing SLOs, The Site Reliability Workbook](https://sre.google/workbook/implementing-slos/) — Explore how service objectives and error budgets inform release decisions.
+
 ---
 
 [LGPL v3 or later](https://github.com/kabiliravi/agentic-devops/blob/main/LICENSE) · [Incorporated GPL v3 terms](https://github.com/kabiliravi/agentic-devops/blob/main/COPYING)

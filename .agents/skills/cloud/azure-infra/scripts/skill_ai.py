@@ -242,7 +242,8 @@ def context(folder, customize):
 
 def help_session(slug, folder=None, *, evidence=""):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("AI help requires an interactive terminal.")
+        print("AI requests require an interactive terminal. Provider help follows.")
+        help_ui().provider_help()
         return
     try:
         run(slug, folder, evidence=evidence)
@@ -289,10 +290,21 @@ def local_models(port):
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,120}")
 
 
+def help_ui():
+    if Path(__file__).with_name("ui.py").is_file():
+        import ui
+    else:
+        import skill_ui as ui
+    return ui
+
+
 def local_picker():
     port = "11434"
     while True:
         value = input(f"Trusted loopback server port [{port}] (X for providers) > ").strip()
+        if value == "?":
+            help_ui().provider_help("L")
+            continue
         if value.upper() == "X":
             return None
         try:
@@ -311,6 +323,9 @@ def local_picker():
             while True:
                 choice = input("Number or listed ID | [R] Refresh [P] Port [M] Manual [?] Help [X] Providers > ").strip()
                 cmd = choice.upper()
+                if cmd == "?":
+                    help_ui().provider_help("L")
+                    continue
                 if cmd in ("X", "Q"):
                     return None
                 if cmd in ("P", "R"):
@@ -344,10 +359,18 @@ def run(slug, folder, *, evidence=""):
     print("\nLangChain help |", clean(slug), "|", __import__("platform").node())
     print("Use a trusted machine. Provider charges may apply. Never paste credentials into your question.")
     while True:
-        for code, row in PROVIDERS.items():
-            print("[" + code + "]", row[0])
-        provider = input("Provider (Enter returns) > ").strip().upper()
-        if not provider:
+        ui = help_ui()
+        rows = [(code, ">", row[0]) for code, row in PROVIDERS.items()]
+        if ui.TTY:
+            provider = ui.menu_key("AI providers", rows + [("X","<","Return")], ui.key)
+        else:
+            for code, _, label in rows:
+                print("[" + code + "]", label)
+            provider = input("Provider (? help, ?O OpenAI help, Enter returns) > ").strip().upper()
+            if provider.startswith("?"):
+                ui.provider_help(provider[1:].strip())
+                continue
+        if provider in ("", "X", "ESC", "BACK", "MAIN", "SERVICE"):
             return
         if provider not in PROVIDERS:
             continue
@@ -362,7 +385,11 @@ def run(slug, folder, *, evidence=""):
             print("Get API access at https://" + portal)
         break
     if provider in ("Z","F"):
-        resource = input("Azure resource name (no URL) > ").strip().lower()
+        while True:
+            resource = input("Azure resource name (no URL, ? help) > ").strip().lower()
+            if resource != "?":
+                break
+            ui.provider_help(provider)
         print("Use the exact deployed model name for Model ID.")
     if provider in ("L","Z","F"):
         print("Verify endpoint before continuing:", endpoint(provider, resource))
@@ -374,7 +401,10 @@ def run(slug, folder, *, evidence=""):
         print("This SDK starts a local agent runtime in an empty temporary workspace with tools disabled.")
     if provider != "L":
         while True:
-            model = input("Model ID [" + (default or ("deployment required" if resource else "SDK default")) + "] (X returns) > ").strip() or default
+            model = input("Model ID [" + (default or ("deployment required" if resource else "SDK default")) + "] (? help, X returns) > ").strip() or default
+            if model == "?":
+                ui.provider_help(provider)
+                continue
             if model.upper() == "X":
                 return
             if MODEL_ID.fullmatch(model) or (not model and not resource):
@@ -393,14 +423,28 @@ def run(slug, folder, *, evidence=""):
     else:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
-            token = getpass.getpass(name + " API token (hidden, Enter cancels) > ").strip()
+            while True:
+                token = getpass.getpass(name + " API token (hidden, ? help, Enter cancels) > ").strip()
+                if token != "?":
+                    break
+                ui.provider_help(provider)
     if not token or not token.isprintable() or not token.isascii() or any(ch.isspace() for ch in token):
         return
     print("H accepts a pasted error. C can review a skill file. Enter X when finished.")
     print("Follow-up requests include part of the previous exchange in the preview.")
     history = ""
     while True:
-        action = input("[H] Troubleshoot  [R] Ground in guides  [C] Customize skill or script  [X] Return > ").strip().upper()
+        actions = [("H",">","Troubleshoot"), ("R",">","Ground in guides"),
+                   ("C",">","Customize skill or script"), ("X","<","Return")]
+        if ui.TTY:
+            action = ui.menu_key("AI assistance", actions, ui.key, folder=folder)
+        else:
+            action = input("[H] Troubleshoot  [R] Ground in guides  [C] Customize skill or script  [?] Help  [X] Return > ").strip().upper()
+            if action.startswith("?"):
+                for row in actions:
+                    if action[1:] in ("", row[0]):
+                        ui.menu_help("AI assistance", row, folder)
+                continue
         if action not in ("C", "H", "R"):
             return
         if sys.stdin.isatty() and sys.stdout.isatty():

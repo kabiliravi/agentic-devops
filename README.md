@@ -10,6 +10,13 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Context help
+
+Press **?** on a highlighted skill, action or provider to open read-only help.
+Use the arrows, Page Up/Down and **/** to search. **Q** or Esc returns without running the action.
+In line mode use **?** followed by the shortcut, for example **?G** on the AI provider menu.
+[API keys for all 12 options and menu controls](.agents/skills/common/README.md).
+
 ## Multiline editor
 
 AI questions and diagnostic excerpts open a scrollable editor in an interactive terminal.

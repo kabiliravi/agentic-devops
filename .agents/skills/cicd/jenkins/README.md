@@ -81,3 +81,9 @@ The checklist is local and does not execute the step automatically.
   Enter uses the same steps without LangGraph. Check the cited guide before acting.
 
 In the REST request body menu choose **B** for JSON or **W** for XML. Use only public inputs. Ctrl+O accepts the buffer. The existing request approval still applies.
+
+## Menu help
+
+Highlight a row and press **?** to read its guide. Scroll with arrows or Page Up/Down,
+search with **/** and return with **Q** or Esc. For [provider keys and menu controls](../../common/README.md),
+open **@**, highlight a provider and press **?** before signing in.

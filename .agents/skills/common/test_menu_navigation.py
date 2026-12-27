@@ -1,4 +1,4 @@
-﻿import io
+import io
 import os
 import unittest
 from contextlib import redirect_stdout
@@ -19,6 +19,35 @@ class MenuNavigation(unittest.TestCase):
     def choose(self, *keys):
         with patch.object(ui, "key", side_effect=keys):
             return self.menu.menu("Demo", self.rows)
+
+    def test_help_preserves_selection(self):
+        self.assertEqual(self.choose("DOWN", "?", "PGDN", "Q", "ENTER"), "B")
+        self.assertIn("READ ONLY", self.output.getvalue())
+        self.assertIn("Second", self.output.getvalue())
+
+    def test_provider_guides(self):
+        import skill_ai
+        with patch.object(ui, "show_help") as viewer:
+            for code, provider in skill_ai.PROVIDERS.items():
+                ui.provider_help(code)
+                text = viewer.call_args.args[1]
+                self.assertIn(provider[0], text)
+                self.assertIn("https://", text)
+                self.assertNotIn("## Menu controls", text)
+                self.assertNotIn("### [", text)
+        with patch.object(ui, "key", side_effect=["?", "Q", "X"]), patch.object(skill_ai, "interpreter") as setup:
+            skill_ai.run("demo", None)
+            setup.assert_not_called()
+
+    def test_hidden_question_mark_is_never_sent(self):
+        import skill_ai
+        with patch.object(ui, "key", side_effect=["O", "Q"]), patch("builtins.input", return_value=""), \
+                patch.object(skill_ai, "interpreter", return_value="test"), \
+                patch("skill_vault.Vault") as vault, patch("getpass.getpass", side_effect=["?", ""]) as ask:
+            vault.return_value.choose.return_value = None
+            skill_ai.run("demo", None)
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("AI credentials O", self.output.getvalue())
 
     def test_enter_and_shortcuts(self):
         self.assertEqual(self.choose("DOWN", "ENTER"), "B")

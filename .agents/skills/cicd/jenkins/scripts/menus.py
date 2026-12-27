@@ -118,6 +118,12 @@ def menu(title, choices, *, level="connected"):
             if level == "home":
                 continue
             return "0"
+        if answer.startswith("?"):
+            from runtime import ui as controls
+            for row in rows:
+                if row and answer[1:] in ("", row[0].partition(" / ")[0].upper()):
+                    controls.menu_help(title, (row[0], row[2], row[1]), "jenkins")
+            continue
         if answer == "@":
             from skill_ai import help_session
             help_session("jenkins")

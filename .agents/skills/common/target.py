@@ -134,6 +134,12 @@ def bundle(folder):
         shared = Path(__file__).resolve().parent/'enterprise_ai.py'
         if shared.is_file() and not (folder/'scripts/enterprise_ai.py').exists() and shared.resolve()==shared:
             archive.write(shared, 'scripts/enterprise_ai.py')
+        common = Path(__file__).resolve().parent
+        guide = common/'README.md' if common.name == 'common' else next(
+            (d/'common/README.md' for d in common.parents if d.name == 'skills'),
+            common/'provider-help.md')
+        if guide.is_file() and guide.resolve() == guide and guide.stat().st_size <= 524288:
+            archive.write(guide, 'scripts/provider-help.md')
         sources = [p for p in (folder/'scripts').glob('*.py') if not p.name.startswith('test')]
         plan = folder/'references/plan.md'
         if plan.is_file():
@@ -357,12 +363,17 @@ def select_target(entry, local, dependencies=None, launch=None):
         rows.append(('X', 'Back'))
         if terminal and console and hasattr(console, 'menu_key'):
             choice = console.menu_key(folder.name + ' / Select target',
-                                      [(key, '>', label) for key, label in rows], console.key)
+                                      [(key, '>', label) for key, label in rows], console.key, folder=folder)
         else:
             print(folder.name + ' / Select target')
             for key, label in rows:
                 print('  [' + key + '] ' + label)
-            choice = input('Target > ').strip().upper()
+            choice = input('Target (? + shortcut for help) > ').strip().upper()
+            if choice.startswith('?') and console and hasattr(console, 'menu_help'):
+                for code, label in rows:
+                    if choice[1:] in ('', code):
+                        console.menu_help('Select target', (code, '>', label), folder)
+                continue
         if choice == '@':
             from skill_ai import help_session
             help_session(folder.name, folder)

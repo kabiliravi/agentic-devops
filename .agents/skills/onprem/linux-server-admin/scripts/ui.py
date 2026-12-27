@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timezone
 import secrets
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import os
 import re
 import shutil
@@ -72,7 +72,94 @@ def clear():
     print('\033[2J\033[H' if VT else '\n', end='')
 
 
-def menu_key(title, rows, read, initial='', formatter=paint):
+def help_root():
+    here = Path(__file__).resolve().parent
+    if here.name == 'common':
+        return here
+    return next((p/'common' for p in here.parents if p.name=='skills' and (p/'common').is_dir()), here)
+
+
+def help_text(path):
+    try:
+        if path.is_file() and path.resolve()==path and path.stat().st_size<=524288:
+            return path.read_text('utf-8-sig')
+    except (OSError, UnicodeError):
+        pass
+    return ''
+
+
+def show_help(title, text, read=None, inside=False):
+    """Use the log reader without a file picker, editor, persistence or network calls."""
+    import textwrap
+    clean = lambda s: ''.join(c if c.isprintable() else ' ' for c in s)
+    title = clean(title)
+    width = max(20, size()[0]-2)
+    lines = []
+    for raw in text.splitlines():
+        line = re.sub(r'\[([^]]+)\]\((https?://[^)]+)\)', r'\1 \2', clean(raw))
+        lines.extend(textwrap.wrap(line, width, break_long_words=False, break_on_hyphens=False) or [''])
+    if not VT:
+        print(title + ' | READ ONLY', *lines, sep='\n')
+        return
+    with nullcontext() if inside else screen():
+        try:
+            reader(title, lines or ['No additional help available.'], read or key)
+        except Jump:
+            pass
+
+
+def provider_help(code='', read=None):
+    text = help_text(help_root()/'README.md')
+    if not text:
+        text = help_text(Path(__file__).resolve().with_name('provider-help.md'))
+    if code:
+        section = text.partition('## Menu controls')[0].partition('### [' + code + '] ')[2].split('\n### ', 1)[0]
+        if section:
+            text = section + '\n\n' + text.partition('## Credential safety and troubleshooting')[2].split('## Provider setup')[0]
+    if not text:
+        from skill_ai import PROVIDERS
+        text = '\n'.join(f'[{k}] {v[0]} | '+('Local server settings' if k=='L' else 'https://'+v[-1])
+                         for k,v in PROVIDERS.items() if not code or k==code)
+    show_help('AI credentials ' + code, text, read)
+
+
+def menu_help(title, row, folder=None, read=None, inside=False):
+    shortcut, _, label = row
+    if title == 'AI providers' and shortcut != 'X':
+        provider_help(shortcut, read)
+        return
+    if folder is None:
+        folder = Path(sys.argv[0]).resolve().parent.parent
+    elif isinstance(folder, str):
+        folder = next((p.parent for p in help_root().parent.rglob('SKILL.md')
+                       if p.parent.name == folder), None) if help_root().name=='common' else None
+        if folder is None:
+            folder = Path(__file__).resolve().parent.parent
+    page = help_text(folder/'README.md') if (folder/'SKILL.md').is_file() else ''
+    guide = help_text(help_root()/'README.md') or help_text(Path(__file__).resolve().with_name('provider-help.md'))
+    rules = page + '\n' + guide
+    matches = [(prefix, note) for prefix,note in re.findall(r'^- \x60([^\x60]+)\x60 [-\u2014] (.+)$', rules, re.M)
+               if label.casefold().startswith(prefix.casefold())]
+    note = max(matches, key=lambda item:len(item[0]))[1] if matches else ''
+    if label.startswith(('[job]', '[disabled]', '[folder]')):
+        note = ('Enter this folder. Esc goes up one level.' if label.startswith('[folder]') else
+                'Select this Jenkins item for review. Check buildability before confirming a run.')
+    if title.startswith('REST results'):
+        note = 'Select this endpoint to inspect its path and parameters. Check permissions before approving a write.'
+    if not note:
+        words = set(re.findall('[a-z0-9]{4,}', label.lower()))
+        paragraphs = [s for s in page.split('\n\n') if s and not s.startswith(('#', '!', '|', '\x60\x60\x60'))]
+        if words and paragraphs:
+            best = max(paragraphs, key=lambda s:len(words.intersection(re.findall('[a-z0-9]{4,}',s.lower()))))
+            if words.intersection(re.findall('[a-z0-9]{4,}',best.lower())):
+                note = best
+    details = f'[{shortcut}] {label}\n\n' + (note or 'Use the highlighted shortcut or Enter. Review the target and any confirmation before proceeding.')
+    if page:
+        details += '\n\nSkill guide\n\n' + page
+    show_help('Help | '+title, details, read, inside)
+
+
+def menu_key(title, rows, read, initial='', formatter=paint, *, folder=None):
     """Return the same shortcut for a key press or a highlighted selection."""
     selected = next((i for i, row in enumerate(rows) if row[0] == initial), 0)
     previous = 0
@@ -94,13 +181,16 @@ def menu_key(title, rows, read, initial='', formatter=paint):
             badge = formatter(f'[{shortcut}]'.ljust(9), '30;106')
             text = ' '.join(label.split())[:max(1, width-16)]
             output.append(mark + badge + ' ' + (formatter(text, '97;44') if i == selected else text))
-        output.append(f'{selected+1}/{len(rows)}  Up/Down  Enter select  |  Shortcut key'[:width])
+        output.append(f'{selected+1}/{len(rows)}  ? Help  Up/Down  Enter select  |  Shortcut key'[:width])
         if VT:
             print(''.join('\r\033[2K' + line + '\n' for line in output), end='', flush=True)
             previous = len(output)
         else:
             print(*output, sep='\n', flush=True)
         pressed = read().upper()
+        if pressed == '?':
+            menu_help(title, rows[selected], folder, key)
+            continue
         if pressed == 'ENTER':
             return rows[selected][0].upper()
         if pressed not in ('UP', 'DOWN', 'HOME', 'END', 'PGUP', 'PGDN'):
@@ -255,14 +345,22 @@ class UI(Defaults):
         rows.append(('X','🚪',caption))
         while True:
             if TTY:
-                k = menu_key(title, rows, key)
+                k = menu_key(title, rows, key, folder=getattr(self, 'slug', None))
                 k = {'ESC':'BACK', 'CTRL+R':'API', 'CTRL+O':'SERVICE', 'CTRL+U':'MAIN'}.get(k, k)
             else:
                 print(paint('\n' + title, '1;36'))
                 for shortcut, icon, label in rows:
                     prefix = '  ' + icon + '\033[7G' if VT and 'utf' in sys.stdout.encoding.lower() else '  *   '
                     print(prefix + paint(('[' + shortcut + ']').ljust(11), '30;106') + ' ' + label)
+                print('? + shortcut for help, e.g. ?Z')
                 k = key().upper()
+                if k.startswith('?'):
+                    selected = next((r for r in rows if r[0].upper()==k[1:]), None)
+                    if selected:
+                        menu_help(title, selected, getattr(self, 'slug', None))
+                    else:
+                        show_help(title, '\n'.join(f'[{r[0]}] {r[2]}' for r in rows))
+                    continue
             if k == 'X':
                 raise SystemExit
             if k == '@':

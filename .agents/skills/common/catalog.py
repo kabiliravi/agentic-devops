@@ -62,7 +62,7 @@ def choose(items, cursor):
         rows.append(mark + ui.paint(f'[{KEYS[i]}]', '30;106') + ' ' +
                     ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))
     if ui.VT:
-        ui.frame(f'Skills / {len(items)}', rows, 'Up/Down  PgUp/PgDn  |  Select by letter or Enter',
+        ui.frame(f'Skills / {len(items)}', rows, '? Help  |  Up/Down  PgUp/PgDn  |  Letter or Enter',
                  ['Enter Open','! Guide', '@ AI help', 'Z Logs','X Exit'], cursor, len(items))
         answer = ui.key().upper()
     else:
@@ -79,6 +79,13 @@ def choose(items, cursor):
         answer = raw.decode('ascii', 'ignore').strip().upper()
     if answer in ('X','BACK'):
         return cursor, 'exit'
+    if answer == '?':
+        selected = items[cursor]
+        if isinstance(selected, Path):
+            ui.show_help(selected.name, ui.help_text(selected/'README.md') or ui.help_text(selected/'SKILL.md'), inside=True)
+        else:
+            ui.show_help('Catalog', 'Enter opens the highlighted phase or linked catalog. X returns. Select a skill and press ? to read its guide.', inside=True)
+        return cursor, None
     if answer == '!':
         return cursor, 'guide'
     if answer == '@':
@@ -118,7 +125,7 @@ def walkthrough(folder):
             rows.append(('D', '>', 'Mark reviewed and advance'))
         rows.append(('X', '<', 'Return to catalog'))
         if ui.TTY:
-            action = ui.menu_key('Developer walkthrough', rows, ui.key)
+            action = ui.menu_key('Developer walkthrough', rows, ui.key, folder=folder)
         else:
             for key, _, label in rows:
                 print(f'[{key}] {label}')

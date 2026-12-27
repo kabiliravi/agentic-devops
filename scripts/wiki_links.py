@@ -16,6 +16,7 @@ def links(repo):
     github = "https://github.com/"+repo+"/blob/main/"
     data = json.loads((ROOT/"docs/workflows.json").read_text("utf8"))
     rows = [START, "## Skill guides", "", f"[Start here]({github}README.md) | [AI platform and learning guide]({github}docs/README.md)", ""]
+    rows += [f"[AI provider keys and menu help]({github}.agents/skills/common/README.md)", ""]
     category = ""
     for skill in sorted((ROOT/".agents/skills").rglob("SKILL.md")):
         path = skill.with_name("README.md")

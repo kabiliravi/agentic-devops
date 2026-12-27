@@ -77,6 +77,19 @@ class ExplorerTests(unittest.TestCase):
         for value in ("fixture", "private-value"):
             self.assertNotIn(value, self.output.getvalue())
 
+    def test_workspace_shortcut(self):
+        self.ui.menu.side_effect = ["W", "T"]
+        self.ui.ask.side_effect = ["-", ""]
+        with patch.object(api, "Vault") as vault, patch.object(api, "fetch") as fetch:
+            vault.return_value.choose.return_value = ("user@example.org", "fixture")
+            fetch.return_value = 200, {"values": [{"workspace": {"slug": "team-demo"},
+                                                    "administrator": False}]}
+            api.launch(self.ui)
+            fetch.assert_called_once()
+            self.assertEqual(fetch.call_args.args[:3], ("api.bitbucket.org", "GET", "/2.0/user/workspaces"))
+        for field in ("team-demo", "administrator", "read:workspace:bitbucket"):
+            self.assertIn(field, self.output.getvalue())
+
     def test_query_credentials_blocked(self):
         self.ui.ask.return_value = '{"access_token":"fixture"}'
         with self.assertRaises(api.KeyProblem):

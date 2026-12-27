@@ -13,7 +13,7 @@ HOST = "api.bitbucket.org"
 BASE = "/repositories/{workspace}/{repo_slug}"
 QUICK = {
     "I": ("Current account", "/user"),
-    "W": ("Workspaces", "/workspaces"),
+    "W": ("My workspaces", "/user/workspaces"),
     "R": ("Workspace repositories", "/repositories/{workspace}"),
     "D": ("Repository details", BASE),
     "B": ("Branches", BASE + "/refs/branches"),
@@ -29,7 +29,7 @@ LIMIT = 2 ** 20
 # Do not dump arbitrary values, descriptions, tokens, key material or server messages.
 VISIBLE = ("type", "uuid", "id", "slug", "full_name", "name", "display_name", "label",
            "title", "state", "result", "build_number", "hash", "is_private", "created_on",
-           "updated_on", "status", "size", "page", "pagelen", "target", "ref_name")
+           "updated_on", "status", "size", "page", "pagelen", "target", "ref_name", "workspace", "administrator")
 
 
 def fetch(host, method, path, auth=None, payload=None):
@@ -149,6 +149,8 @@ def execute(ui, auth, token, route, defaults, verified):
     method, template, op, params = route
     write = method != "GET"
     print(method, template)
+    if template == "/user/workspaces":
+        print("Required API token scope | read:workspace:bitbucket")
     for group in op.get("x-atlassian-oauth2-scopes", []):
         print("Scope guidance", ascii(group.get("scopes", [])))
     if write and (ui.data.get("rest_pending") or not verified):

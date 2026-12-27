@@ -135,6 +135,10 @@ I started with Jenkins and Bitbucket because that’s where I kept losing the th
 
 If you have a good example, [open an issue](https://github.com/kabiliravi/agentic-devops/issues) with the tools involved and the check you wish you’d had. A sanitized example is enough.
 
+## Hashtags
+
+#AgenticDevOps #AgenticAI #DevOps #DevSecOps #AIOps #PlatformEngineering #SiteReliabilityEngineering #SRE #ArtificialIntelligence #GenerativeAI #AIAgents #LangChain #LangGraph #Jenkins #Bitbucket #GitHubActions #GitLabCI #CICD #Docker #Kubernetes #Terraform #OpenTofu #Ansible #InfrastructureAsCode #AWS #Azure #GCP #CloudComputing #Linux #VirtualBox #CloudNative #Observability #Monitoring #Automation #InfrastructureAutomation #OpenSource #GitHub #NasimKabiliravi #Kabiliravi #AgenticSDLC #AgenticEngineering #BuildingInPublic #OpenSourceJourney #EngineeringWithAI
+
 ## References
 
 ### Project code and examples

@@ -48,11 +48,29 @@ Never enter tokens into the product fields. Copilot uses a separate sign-in.
 
 - `Manage GitHub MVP` - Select the product.json file from a GitHub-only plan. Custom stacks remain local.
 - `Status / reconcile` - S checks repository identity, project link, issue membership, starter files and the five most recent runs. A 404 may indicate missing access. Verify ownership before creating anything.
-- `Create repository` - A creates a new repository with a README. Review the GitHub template for the selected open-source license. Fill placeholders and verify terms. Undecided, custom and EULA plans require private visibility and separate approved terms.
+- `Initialize local Git` - L creates local Git metadata offline after INIT and the product slug. It does not contact GitHub.
+- `Create or find GitHub repository` - A checks GitHub first. It reuses a matching repository or offers to create one with a README. Review the GitHub template for the selected open-source license. Fill placeholders and verify terms. Undecided, custom and EULA plans require private visibility and separate approved terms.
 - `Create or link` - B reuses one exact project title owned by the chosen account or creates it, then links the repository. Check the project number and visibility.
 - `Sync feature` - C creates issues with separate [feature] and [issue] title prefixes and links them to the board. Matching titles are reused, including closed issues. Do not rename items mid-sync.
 - `Install Actions` - D adds missing issue templates, Copilot instructions and a CI smoke check. Review the default branch and workflows first. Each file is a commit and may trigger existing automation. A protected branch may reject direct writes. Use a reviewed pull request in that case.
 - `Preview exported` - P redisplays the snapshot. Type the requested step letter and owner/repository only after verifying permissions. Use 0 to return.
+
+### Recover an existing planning folder
+
+From this skill run `python -B scripts/product_github.py /path/to/agentic-website-builder`.
+Choose **A** and verify the GitHub login, owner and visibility. If the repository
+is missing, type the displayed A owner/product phrase to authorize creation.
+After verification, type LINK followed by the product slug to initialize the
+folder and check out the remote default branch. If GitHub is unavailable,
+**L** initializes local Git only. Later use **A** to connect. Project access
+is needed for project operations, not for initial repository creation.
+
+The folder must match the product slug. The checkout leaves planning files,
+inputs, outputs and .env files private via .git/info/exclude. It never stages
+or pushes drafts. Only connect a trusted repository. A conflicting path, existing
+unrelated history or different origin stops the checkout. Review git status.
+If Git fails to authenticate, check gh auth status and gh auth setup-git before
+retrying A. Verify with git status -sb and git remote -v.
 
 Do not run two provisioning sessions for one product. After an interruption use S
 before approving any step again. Existing files with different contents stop setup.

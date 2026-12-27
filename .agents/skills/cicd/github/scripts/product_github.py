@@ -8,6 +8,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+from product_checkout import setup
 from runtime import UI, Jump, ui as console
 
 WORKFLOW = """name: MVP checks
@@ -54,13 +55,15 @@ def gh(*args, payload=None, raw=False, missing=False):
     return result.stdout.strip() if raw else json.loads(result.stdout)
 
 
-def load(path):
+def load(path, ui=None):
     path = Path(path).expanduser()
     require(path.is_file() and not path.is_symlink() and path.stat().st_size<200000,'Select a trusted product.json export.')
     bundle = json.loads(path.read_text('utf8'))
     p, items = bundle['plan'], bundle['items']
     require(isinstance(p,dict) and isinstance(p.get('stack'),dict),'Invalid snapshot.')
     require(bundle['schema']==1 and p['mode']=='GitHub only','Export a GitHub only plan first.')
+    if p['owner']=='' and ui:
+        p['owner'] = ui.ask('GitHub account or organization for this session')
     require(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9-]{0,38}',p['owner']) and
             re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*',p['product']) and len(p['product'])<=70,
             'Set a valid GitHub owner and product slug in the wizard.')
@@ -182,9 +185,12 @@ def execute(p, items, action, ui):
     repo = owner+'/'+p['product']
     user = gh('api','user')['login']
     obj = inspect(p)
-    proj = project(owner,title)
+    if action=='A' and obj:
+        print('Already exists:',repo,'|',obj['visibility'],'| signed in as',user)
+        return obj
+    proj = project(owner,title) if action in ('B','C','S') else None
     print('Signed in as',user,'|',repo, p['visibility'], 'exists' if obj else 'not visible',
-          '|',title, ('#'+str(proj['number'])) if proj else 'not found')
+          '|',title, ('#'+str(proj['number'])) if proj else 'not checked or unavailable')
     if proj:
         print('Existing project',proj.get('url',''), '| Public:',proj.get('public','check on GitHub'))
         require(proj.get('public') is False or p['visibility']=='public','Verify project is private before linking private work.')
@@ -201,7 +207,6 @@ def execute(p, items, action, ui):
                 print('Run',run['id'],run['status'],run['conclusion'])
         return
     if action=='A':
-        require(not obj,'Repository already exists. Use status and continue with the next step.')
         print('Create repository with README and optional GitHub license template:',p['license'])
         if p['license'] in LICENSES:
             template = gh('api','licenses/'+p['license'].lower())
@@ -258,6 +263,9 @@ def execute(p, items, action, ui):
                     'message':'chore: initialize '+name,'content':base64.b64encode(body.encode()).decode()})
             require(contents(repo,name)==body,'Verify remote file before retrying: '+name)
     ui.event('product_verified')
+    if action=='A':
+        print('Verified GitHub repository',repo)
+        return created
     print('Verified step',action,'| use S to review the current state and Actions results.')
 
 
@@ -269,27 +277,34 @@ def admin(ui,path=None):
         path = path or ui.ask('Path to reviewed product.json')
         if not path:
             return
-        p,items = load(path)
+        path = Path(path).expanduser()
+        if path.is_dir():
+            path = path/'product.json'
+        p,items = load(path,ui)
         preview = json.dumps({'plan':p,'items':items},indent=2,ensure_ascii=False)
         preview += ''.join('\n\n'+name+'\n'+body for name,body in files(p).items())
         console.show_help('GitHub MVP | local snapshot and proposed files',preview)
         while True:
             try:
-                print('GitHub.com | gh auth login | gh auth refresh -h github.com -s project -s workflow')
+                print('A: gh auth login | L: local only | B/C: project scope | D: workflow permission')
                 key = ui.menu(p['owner']+'/'+p['product']+' | '+p['project'],[
                     ('S','>','Status / reconcile steps and latest Actions runs'),
-                    ('A','>','Create repository and review license'),('B','>','Create or link GitHub Project'),
+                    ('A','>','Create or find GitHub repository and connect local folder'),('L','>','Initialize local Git only (offline)'),('B','>','Create or link GitHub Project'),
                     ('C','>','Sync feature and issue titles to project'),('D','>','Install Actions, templates and Copilot instructions'),
                     ('P','>','Preview exported decisions and generated files'),('0','<','Back')])
                 if key=='0':
                     return
-                if key=='P':
+                if key=='L':
+                    setup(ui,path,p)
+                elif key=='P':
                     console.show_help('Plan',preview)
                 else:
-                    execute(p,items,key,ui)
+                    result = execute(p,items,key,ui)
+                    if key=='A' and result:
+                        setup(ui,path,p,result)
             except (OSError,subprocess.SubprocessError,ValueError,KeyError,TypeError) as exc:
                 print(str(exc) if type(exc)==ValueError else 'Check gh, permissions and API response.')
-                print('Use S to reconcile partial work before retrying. Never repeat an uncertain request blindly.')
+                print('L initializes Git offline. A checks GitHub before creating. Use S to inspect project work.')
     finally:
         skill_ai.PROVIDERS = original
 

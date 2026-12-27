@@ -29,13 +29,22 @@ class AdminTests(unittest.TestCase):
                 api.load(path)
 
     @patch.object(api,'gh')
+    def test_existing_repository_needs_no_projects_permission(self,gh):
+        existing = dict(full_name='example/builder',visibility='private',archived=False,
+                        has_issues=True,default_branch='main')
+        gh.side_effect=[{'login':'operator'},existing]
+        self.assertEqual(api.execute(self.p,[],'A',self.ui),existing)
+        self.assertEqual(gh.call_count,2)
+        self.ui.ask.assert_not_called()
+
+    @patch.object(api,'gh')
     def test_cancel_and_create(self,gh):
         self.ui.ask.return_value=''
-        gh.side_effect=[{'login':'operator'},None,{'projects':[]}]
+        gh.side_effect=[{'login':'operator'},None]
         api.execute(self.p,[],'A',self.ui)
-        self.assertEqual(gh.call_count,3)
+        self.assertEqual(gh.call_count,2)
         self.ui.ask.return_value='A example/builder'
-        gh.side_effect=[{'login':'operator'},None,{'projects':[]},{'login':'operator'},'',
+        gh.side_effect=[{'login':'operator'},None,{'login':'operator'},'',
                         dict(full_name='example/builder',visibility='private',archived=False,has_issues=True),
                         dict(type='file',encoding='base64',content='YWJj')]
         api.execute(self.p,[],'A',self.ui)
@@ -75,7 +84,7 @@ class AdminTests(unittest.TestCase):
     @patch.object(api,'gh')
     def test_no_replacement(self,gh,_viewer):
         repo = dict(full_name='example/builder',visibility='private',archived=False,has_issues=True,id=2)
-        gh.side_effect=[{'login':'operator'},repo,{'projects':[]},dict(type='file',encoding='base64',content='YWJj')]
+        gh.side_effect=[{'login':'operator'},repo,dict(type='file',encoding='base64',content='YWJj')]
         with self.assertRaisesRegex(ValueError,'differs'):
             api.execute(self.p,[],'D',self.ui)
         self.ui.ask.assert_not_called()

@@ -240,7 +240,43 @@ These are development listeners. Never expose them directly. A shared service re
 
 **Release procedure.** Validate the catalog, run the retrieval gate and compare the diagrams with the reviewed workflow inventory. Review infrastructure changes separately using a saved plan, private state and a non-production target. Scale retrieval readers independently from ingestion. Publish an immutable index revision and shift a small share of traffic before full rollout. Restore the previous revision when quality or authorization checks regress.
 
-The editable workflow inventory is docs/workflows.json. Run python scripts/diagrams.py to regenerate draw.io files. On Windows run scripts/render-diagrams.ps1 with PowerShell and System.Drawing to export PNGs. Review changes to both formats together. The wiki links to these exact files. To publish, initialize the repository wiki once and configure WIKI_TOKEN for a trusted GitHub Actions workflow. The sync job changes only a marked links block in Home.md. Preview it locally with python scripts/wiki_links.py --repo kabiliravi/agentic-devops. [GitHub wiki publishing](https://docs.github.com/en/communities/documenting-your-project-with-wikis/adding-or-editing-wiki-pages)
+The editable workflow inventory is docs/workflows.json. Run python scripts/diagrams.py to regenerate draw.io files. On Windows run scripts/render-diagrams.ps1 with PowerShell and System.Drawing to export PNGs. Review changes to both formats together. The wiki links to these exact files.
+
+## Wiki publishing
+
+Edit the tracked README files on the main branch. The wiki receives one generated page
+per README, including the AI guide, provider help, and skill guides. Diagrams stay
+in the source repository. Each generated page links back to its original file.
+
+1. Initialize the [wiki](https://github.com/kabiliravi/agentic-devops/wiki) once by saving Home.
+2. Push README changes to main, or select **Actions ? Publish README guides to wiki ?
+   Run workflow** on main. GitHub creates a temporary token for the job. The workflow
+   requests contents write permission to publish to this repository's wiki.
+3. Check the run summary and open the wiki. If a concurrent edit prevents a push,
+   rerun the workflow to work from a fresh wiki checkout.
+
+If publication fails with a 403, verify that the wiki is enabled, Home exists and
+repository or organization policy permits the workflow to write. If your administrator
+requires a separate publishing identity, configure an approved token with wiki write
+access under **Settings ? Secrets and variables ? Actions ? New repository secret**.
+Name it WIKI_TOKEN. It takes precedence over the built-in token. Never paste a token
+into a README, workflow file, issue or chat.
+
+For a local preview, run these commands from the main repository with the wiki
+cloned beside it. Use a clean wiki checkout. Pull before regenerating when online.
+
+~~~bash
+git -C ../agentic-devops.wiki pull --ff-only
+python scripts/wiki_links.py --local
+git -C ../agentic-devops.wiki status --short
+~~~
+
+The local command regenerates files without committing or pushing. After Actions
+publishes, pull the wiki clone to refresh it. Avoid independently committing the
+same update in both places. Handwritten pages and Home text outside the managed
+markers are preserved. Generated Guide-*.md pages are replaced and removed when
+their source disappears. Put custom notes in a separate manual page.
+
 
 ---
 

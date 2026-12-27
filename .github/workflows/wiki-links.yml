@@ -1,16 +1,17 @@
-name: Refresh wiki links
+name: Publish README guides to wiki
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['**/README.md', 'README.md', 'docs/workflows.json', 'scripts/wiki_links.py', '.github/workflows/wiki-links.yml']
+    paths: ['**/*README.md', '**/SKILL.md', 'README.md', 'docs/workflows.json', 'scripts/wiki_links.py', '.github/workflows/wiki-links.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: wiki-links
   cancel-in-progress: false
 jobs:
   links:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,20 +20,16 @@ jobs:
           persist-credentials: false
       - name: Validate README links
         run: python scripts/wiki_links.py --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/index.md"
-      - name: Publish only the managed navigation block
+      - name: Publish generated guides and managed Home navigation
         env:
-          GH_TOKEN: ${{ secrets.WIKI_TOKEN }}
+          GH_TOKEN: ${{ secrets.WIKI_TOKEN || github.token }}
         run: |
           set -eu
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::Wiki sync off. Initialize the wiki and set WIKI_TOKEN."
-            exit 0
-          fi
           wiki="$RUNNER_TEMP/skill-wiki"
           gh auth setup-git
           git clone --depth=1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$wiki"
           env -u GH_TOKEN python scripts/wiki_links.py --repo "$GITHUB_REPOSITORY" --wiki "$wiki"
-          git -C "$wiki" add -- Home.md
+          git -C "$wiki" add -A -- Home.md 'Guide-*.md'
           if git -C "$wiki" diff --cached --quiet; then exit 0; fi
-          git -C "$wiki" -c user.name="wiki-links" -c user.email="wiki-links@users.noreply.github.com" commit -m "docs: refresh links to canonical skill guides"
+          git -C "$wiki" -c user.name="wiki-links" -c user.email="wiki-links@users.noreply.github.com" commit -m "docs: sync wiki guides from main READMEs"
           git -C "$wiki" push origin HEAD

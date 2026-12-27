@@ -137,6 +137,25 @@ class Platform(unittest.TestCase):
             with patch.object(sys,"argv",["wiki_links","--repo",repo,"--wiki",tmp]):
                 wiki.main()
                 before=home.read_bytes()
+                pages=wiki.guides()
+                generated=list(clone.glob("Guide-*.md"))
+                self.assertEqual(len(generated),len(pages))
+                snapshot={path:path.read_bytes() for path in generated}
+                for path in generated:
+                    self.assertIn(("/wiki/"+path.stem+")").encode(),before)
+                    self.assertTrue(snapshot[path].startswith(wiki.MARKER.encode()))
+                overview=(clone/"Guide-Overview.md").read_text("utf8")
+                self.assertNotIn("](LICENSE)",overview)
+                self.assertIn("/wiki/Guide-AI-platform",overview)
+                self.assertIn("raw.githubusercontent.com/",(clone/"Guide-AI-platform.md").read_text("utf8"))
+                manual=clone/"Guide-Notes.md"
+                manual.write_text("# My notes")
+                stale=clone/"Guide-Retired.md"
+                stale.write_text(wiki.MARKER+"old/README.md -->")
+                wiki.main()
+                self.assertTrue(manual.exists())
+                self.assertFalse(stale.exists())
+                self.assertEqual(snapshot,{path:path.read_bytes() for path in generated})
                 wiki.main()
                 self.assertEqual(before,home.read_bytes())
                 self.assertTrue(before.startswith(b"# Private notes"))

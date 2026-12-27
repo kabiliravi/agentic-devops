@@ -12,6 +12,11 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Wiki publishing
+
+Edit the READMEs here. The [wiki](https://github.com/kabiliravi/agentic-devops/wiki) is generated from these files.
+See [publishing and local preview](docs/README.md#wiki-publishing) for setup and recovery.
+
 ## Context help
 
 Press **?** on a highlighted skill, action or provider to open read-only help.
@@ -369,7 +374,7 @@ Normal workflows require no provider packages or AI credentials.
 
 ![Hybrid retrieval across this catalog](docs/diagrams/retrieval.png)
 
-Open a guide to see its workflow, operator decisions and practice question. The wiki links directly to these same guides. Each skill includes a PNG and its editable draw.io source.
+Open a guide to see its workflow, operator decisions and practice question. The wiki displays generated copies of these same guides. Each skill includes a PNG and its editable draw.io source.
 
 | Category | Guide | Workflow |
 | --- | --- | --- |

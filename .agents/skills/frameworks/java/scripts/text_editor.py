@@ -198,32 +198,77 @@ def draw(buf,title,top,left,notice=''):
         marker = '#' if i-top==round((h-1)*y/max(1,len(lines)-1)) else '|'
         output.append(text+f'\x1b[{max(1,cols-1)}G'+marker)
     status = notice or buf.message or f'Ln {y+1}/{len(lines)} Col {x+1}  {len(buf.text)}/{buf.limit}  Selected {b-a}'
-    output.extend([status[:cols-1],strip+'^O Accept  ^X Cancel  ^G Help  ^W Find  ^Z Undo  ^R Redo'[:cols-1]+reset,
+    output.extend([status[:cols-1],strip+'^E AI  ^O Accept  ^X Cancel  ^G Help  ^W Find  ^Z Undo  ^R Redo'[:cols-1]+reset,
                    '^T Mark  ^Y Copy  ^K Cut  ^U Paste  ^A All  ^N Next  ^\\ Replace'[:cols-1]])
     sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2};{7+x-left}H')
     sys.stdout.flush()
     return top,left,h
 
 
+_AI = object()
+
+
+def assist(buf, title):
+    import skill_ai
+    start, end = buf.bounds()
+    if start == end:
+        start, end = 0, len(buf.text)
+    try:
+        print("AI editor |", title, "|", end-start, "characters. Only send approved, nonsecret text.")
+        instruction = input("Generate or refine how? Enter cancels > ").strip()
+        if not instruction:
+            return
+        proposal = skill_ai.run("editor", None, composition=(instruction, buf.text[start:end]))
+        if not proposal:
+            input("No text applied. Enter returns to editor.")
+            return
+        proposal = clean(proposal)
+        skill_ai.help_ui().show_help("AI suggestion | Q returns to decision",proposal)
+        choice = input("R replace selection or whole draft, A append at end, Enter discard > ").strip().upper()
+        if choice == "R":
+            buf.change(start,end,proposal)
+        elif choice == "A":
+            buf.change(len(buf.text),len(buf.text),("\n" if buf.text else "")+proposal)
+    except (KeyboardInterrupt, EOFError):
+        buf.message = "AI cancelled"
+    except Exception:
+        buf.message = "AI unavailable. Check provider settings. Original kept."
+        print(buf.message)
+
+
 def edit(title, initial='', limit=24000):
+    buf = Buffer(initial,limit)
+    while True:
+        value = _edit(title,initial,limit,buf)
+        if value is not _AI:
+            return value
+        assist(buf,title)
+
+
+def _edit(title,initial,limit,buf):
     """Ctrl+O returns text to the caller. Cancel returns None, distinct from empty input."""
     try:
         import skill_ui as ui
     except ImportError:
         import ui
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
-        print(title, '| End with a line containing . or cancel with /cancel')
+        print(title, '| . accepts, /ai assists, /cancel cancels. Type lines to replace.')
+        if buf.text:
+            print(buf.text)
         lines = []
         while True:
             line = input('| ')
             if line == '/cancel':
                 return None
+            if line == '/ai':
+                if lines:
+                    buf.change(0,len(buf.text),clean('\n'.join(lines)))
+                return _AI
             if line == '.':
-                return clean('\n'.join(lines)) if lines else initial
+                return clean('\n'.join(lines)) if lines else buf.text
             lines.append(line)
             if sum(len(v)+1 for v in lines)>limit+1:
                 raise ValueError('Editor limit exceeded.')
-    buf = Buffer(initial,limit)
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):
@@ -253,6 +298,8 @@ def edit(title, initial='', limit=24000):
                     else:
                         buf.insert(k[1])
                     continue
+                if k == '\x05':
+                    return _AI
                 if k == '\x0f':
                     return buf.text
                 if k in ('ESC','\x1b','\x18','\x03'):

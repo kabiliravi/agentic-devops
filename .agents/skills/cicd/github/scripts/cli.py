@@ -171,7 +171,9 @@ def explorer(ui, gitlab=False):
 
 
 if __name__ == '__main__':
-    launch(__file__, {"A": ("Review workflow permissions and triggers", first),
+    from feedback import wizard
+    launch(__file__, {"I": ("Feedback to issue wizard", wizard),
+                      "A": ("Review workflow permissions and triggers", first),
                       "B": ("Preview a local repository scaffold", second),
                       "U": ("Preview or publish a new scaffold to GitHub", publish),
                       "N": ("Check owner permissions and repository name", repository_tools),

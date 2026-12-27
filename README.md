@@ -10,6 +10,27 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Multiline editor
+
+AI questions and diagnostic excerpts open a scrollable editor in an interactive terminal.
+Type or paste text. Enter adds a line. **Ctrl+O** accepts the text into the current form.
+**Ctrl+X** or Esc cancels. Confirm discarding modified text with **y** and Enter.
+At the AI preview, type **EDIT** to revise the whole request. Only **SEND** transmits it.
+
+| Task | Keys |
+|---|---|
+| Move | Arrows, Home, End, Page Up, Page Down, Ctrl+L for a line |
+| Select | Ctrl+T to mark, then move, or Ctrl+A for all |
+| Copy, cut, paste | Ctrl+Y, Ctrl+K, Ctrl+U using an in-memory clipboard |
+| Find, find next, replace a match | Ctrl+W, Ctrl+N, Ctrl+backslash |
+| Undo, redo, help | Ctrl+Z, Ctrl+R, Ctrl+G |
+
+Without a selection, copy and cut apply to the current line. Use your terminal's paste shortcut
+for external text. Keep secrets out of visible fields. Log viewing remains read-only.
+The editor never writes a file or runs the buffer. Use the separate **DRAFT** prompt for
+AI change proposals. In a plain terminal follow the line prompts. A single period ends
+multiline input and `/cancel` abandons it when those instructions are displayed.
+
 ## Guided operations and AI
 
 From the repository root run `bash .agents/skills/start.sh` or `.agents\skills\start.bat`.
@@ -48,10 +69,16 @@ require reconciliation and temporary drafts must be previewed again.
 
 From this trusted checkout, open Git Bash and run `sh .agents/skills/start.sh`.
 Windows users can run `.agents\skills\start.bat`. Use Python 3.11+ for Jenkins.
-All 22 skills have interactive entries. Choose by letter or arrows and Enter.
+All 20 skills have interactive entries. Choose by letter or arrows and Enter.
 Page Up/Down changes pages. X returns from a child or exits the catalog.
 The catalog rediscovers skills each time a child exits. New skills without
 a launcher open in a read-only guide until a CLI is provided.
+
+### Unified GitHub menu
+
+Open **github** under CI/CD. A and B cover Actions review and local scaffolding,
+N checks repository names, W opens wiki tools, E opens GitHub REST and L opens GitLab CI and its API.
+See the [combined guide](.agents/skills/cicd/github/README.md) for provider and publishing details.
 
 ### Diagnostics and reports
 
@@ -65,9 +92,7 @@ directory. The report excludes raw command output and account identifiers.
 
 | Skill | A | B |
 | --- | --- | --- |
-| github-actions-pipelines | Review workflow permissions and triggers | Preview a local repository scaffold |
-| github-wiki-sync | Check wiki source and page inventory | Check generated indexes without writing |
-| gitlab-ci-pipelines | Review pipeline triggers and templates | Check deployment safeguards |
+| github | Review workflow permissions and triggers | Preview a local repository scaffold |
 | aws-infra | Verify AWS account and region | Check CloudFormation stack status |
 | azure-infra | Verify Azure subscription and tenant | Check resource group state |
 | gcp-infra | Verify Google Cloud project | Count enabled project services |
@@ -160,9 +185,7 @@ copies in sync when updating the shared module for standalone exports.
 | [docker-setup](.agents/skills/containers/docker-setup/SKILL.md) | containers | Check Docker locally or over SSH, install Linux Engine or the Windows CLI. |
 | [docker-build](.agents/skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
 | [kubernetes-ops](.agents/skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
-| [github-actions-pipelines](.agents/skills/cicd/github-actions-pipelines/SKILL.md) | cicd | Bootstrap new GitHub repos (names, structure, README, CI) and design least-privilege Actions pipelines. |
-| [github-wiki-sync](.agents/skills/cicd/github-wiki-sync/SKILL.md) | cicd | Keep a GitHub wiki in `docs/wiki`, publish it on merges to main, and update pages for merged code changes. |
-| [gitlab-ci-pipelines](.agents/skills/cicd/gitlab-ci-pipelines/SKILL.md) | cicd | Design gated GitLab CI pipelines with protected credentials. |
+| [github](.agents/skills/cicd/github/SKILL.md) | cicd | GitHub repositories, Actions, wiki synchronization, GitLab CI checks and API browsing. |
 | [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover, install and test a JDK locally or over SSH. |
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Explore Bitbucket Cloud REST APIs with a scoped token and link Jenkins SSH credentials to repository access keys. |
@@ -343,9 +366,7 @@ Open a guide to see its workflow, operator decisions and practice question. The 
 | Category | Guide | Workflow |
 | --- | --- | --- |
 | cicd | [SSH access for one repository](.agents/skills/cicd/bitbucket/README.md) | [PNG](.agents/skills/cicd/bitbucket/assets/workflow.png) / [draw.io](.agents/skills/cicd/bitbucket/assets/workflow.drawio) |
-| cicd | [Review a GitHub workflow](.agents/skills/cicd/github-actions-pipelines/README.md) | [PNG](.agents/skills/cicd/github-actions-pipelines/assets/workflow.png) / [draw.io](.agents/skills/cicd/github-actions-pipelines/assets/workflow.drawio) |
-| cicd | [Wiki publication review](.agents/skills/cicd/github-wiki-sync/README.md) | [PNG](.agents/skills/cicd/github-wiki-sync/assets/workflow.png) / [draw.io](.agents/skills/cicd/github-wiki-sync/assets/workflow.drawio) |
-| cicd | [Review GitLab pipeline policy](.agents/skills/cicd/gitlab-ci-pipelines/README.md) | [PNG](.agents/skills/cicd/gitlab-ci-pipelines/assets/workflow.png) / [draw.io](.agents/skills/cicd/gitlab-ci-pipelines/assets/workflow.drawio) |
+| cicd | [Review a GitHub workflow](.agents/skills/cicd/github/README.md) | [PNG](.agents/skills/cicd/github/assets/workflow.png) / [draw.io](.agents/skills/cicd/github/assets/workflow.drawio) |
 | cicd | [Diagnose a failed checkout](.agents/skills/cicd/jenkins/README.md) | [PNG](.agents/skills/cicd/jenkins/assets/workflow.png) / [draw.io](.agents/skills/cicd/jenkins/assets/workflow.drawio) |
 | cloud | [AWS account verification](.agents/skills/cloud/aws-infra/README.md) | [PNG](.agents/skills/cloud/aws-infra/assets/workflow.png) / [draw.io](.agents/skills/cloud/aws-infra/assets/workflow.drawio) |
 | cloud | [Azure resource verification](.agents/skills/cloud/azure-infra/README.md) | [PNG](.agents/skills/cloud/azure-infra/assets/workflow.png) / [draw.io](.agents/skills/cloud/azure-infra/assets/workflow.drawio) |

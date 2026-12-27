@@ -73,3 +73,5 @@ The checklist is local and does not execute the step automatically.
   ?Compare fingerprints on readback.?, then choose **L** at the retrieval prompt. The graph in
   [enterprise_ai.py](scripts/enterprise_ai.py) runs `retrieve ? rank_and_bound ? ground`.
   Enter uses the same steps without LangGraph. Check the cited guide before acting.
+
+At the hidden JSON prompt enter `/edit` to compose a visible, nonsecret request body. Ctrl+O accepts the buffer. The existing request approval still applies.

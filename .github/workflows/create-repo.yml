@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Create a new GitHub repository using the github-actions-pipelines skill's
+# Create a new GitHub repository using the github skill's
 # bootstrap scripts. Runs a preview by default; set "create" to true to make
 # the repository. Creation needs:
 #   - a REPO_CREATOR_TOKEN secret: a fine-grained token (or GitHub App token)
@@ -75,7 +75,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SKILL_DIR: .agents/skills/cicd/github-actions-pipelines
+  SKILL_DIR: .agents/skills/cicd/github
   IN_OWNER: ${{ inputs.owner }}
   IN_NAME: ${{ inputs.name }}
   IN_PURPOSE: ${{ inputs.purpose }}
@@ -84,7 +84,7 @@ env:
   IN_LICENSE: ${{ inputs.license }}
   IN_TOPICS: ${{ inputs.topics }}
   IN_WIKI: ${{ inputs.wiki }}
-  WIKI_SKILL_DIR: .agents/skills/cicd/github-wiki-sync
+  WIKI_SKILL_DIR: .agents/skills/cicd/github
 
 jobs:
   preview:

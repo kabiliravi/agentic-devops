@@ -90,7 +90,7 @@ def multipart(fields):
 def payload(menu):
     key = menu("Request body", {"1": "Empty", "2": "Form fields", "3": "JSON file",
                                "4": "XML file", "5": "Multipart fields and files",
-                               "6": "Other file and media type", "0": "Cancel"})
+                               "6": "Other file and media type", "B": "Edit nonsecret JSON", "W": "Edit nonsecret XML", "0": "Cancel"})
     form = "application/x-www-form-urlencoded"
     if key == "0":
         raise Problem("Cancelled.")
@@ -100,6 +100,17 @@ def payload(menu):
         return urlencode(pairs("Form field")).encode(), form
     if key == "5":
         return multipart(pairs("Form field"))
+    if key in ("B", "W"):
+        from text_editor import edit
+        text = edit("Jenkins request body | Visible text only. No secrets.", limit=65536)
+        if not text:
+            raise Problem("Cancelled.")
+        if key == "B":
+            try:
+                json.loads(text)
+            except ValueError:
+                raise Problem("Invalid JSON. Request cancelled.") from None
+        return text.encode("utf8"), "application/json" if key == "B" else "application/xml"
     _, data = read_file()
     if key == "3":
         json.loads(data)

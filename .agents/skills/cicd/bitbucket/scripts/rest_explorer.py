@@ -165,7 +165,9 @@ def execute(ui, auth, token, route, defaults, verified):
         if content and "application/json" not in content:
             raise KeyProblem("This endpoint needs a non-JSON body. Use the official client.")
         print("Body schema", ascii(content.get("application/json", {}).get("schema", {}))[:400])
-        raw = ui.ask("One-line JSON body (hidden, blank for none)", secret=True)
+        raw = ui.ask("One-line JSON (hidden), /edit for visible nonsecret JSON, blank for none", secret=True)
+        if raw == "/edit":
+            raw = ui.edit("Bitbucket JSON | Visible text only. No secrets.", limit=65536)
         if raw:
             body = json.dumps(json.loads(raw), allow_nan=False).encode()
             if len(body) > LIMIT:

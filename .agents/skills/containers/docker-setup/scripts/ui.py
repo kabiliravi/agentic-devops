@@ -162,6 +162,14 @@ class UI(Defaults):
             return False
         return True
 
+    def edit(self, title, initial='', limit=24000):
+        """Visible public text only. Hidden tokens and approval prompts use ask()."""
+        from text_editor import edit
+        value = edit(title, initial, limit)
+        if value is None:
+            raise Jump('BACK')
+        return value
+
     def ask(self, label, field=None, default='', secret=False):
         if secret and (field or default or not TTY):
             raise ValueError('Hidden input requires a terminal and no defaults')

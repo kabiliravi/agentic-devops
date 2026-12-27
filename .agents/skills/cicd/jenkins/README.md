@@ -79,3 +79,5 @@ The checklist is local and does not execute the step automatically.
   ?Verify on a new build.?, then choose **L** at the retrieval prompt. The graph in
   [enterprise_ai.py](scripts/enterprise_ai.py) runs `retrieve ? rank_and_bound ? ground`.
   Enter uses the same steps without LangGraph. Check the cited guide before acting.
+
+In the REST request body menu choose **B** for JSON or **W** for XML. Use only public inputs. Ctrl+O accepts the buffer. The existing request approval still applies.

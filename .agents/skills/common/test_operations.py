@@ -81,9 +81,9 @@ class Workflows(unittest.TestCase):
             {'Severity':'HIGH','Match':'secret-example'}]}]}))
         encrypted = fixture('example.yml','sops:\n x: ENC[AES256_GCM,example]\n')
         for name,keys,hint in [
-            ('github-actions-pipelines',['A',root],'pull_request_target: 1'),
-            ('github-wiki-sync',['A',root],'Home page detected'),
-            ('gitlab-ci-pipelines',['B',ci],'Manual gate mentioned'),
+            ('github',['A',root],'pull_request_target: 1'),
+            ('github',['W','A',root],'Home page detected'),
+            ('github',['L','B',ci],'Manual gate mentioned'),
             ('docker-build',['A',root],'Review final USER'),
             ('ansible-config',['A',hosts],'Host entries: 1'),
             ('terraform-opentofu',['A',root],'Configuration files: 1'),
@@ -102,9 +102,9 @@ class Workflows(unittest.TestCase):
 
     def test_scaffold_cancel_then_create(self):
         answers = ['B','example','demo','generic','Example service',str(self.tmp)]
-        self.cli('github-actions-pipelines',*answers,'')
+        self.cli('github',*answers,'')
         self.assertFalse((self.tmp/'demo').exists())
-        self.cli('github-actions-pipelines',*answers,'CREATE')
+        self.cli('github',*answers,'CREATE')
         self.assertTrue((self.tmp/'demo/README.md').is_file())
 
     def test_standalone(self):

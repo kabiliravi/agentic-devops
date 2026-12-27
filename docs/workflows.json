@@ -176,7 +176,7 @@
     "Compare fingerprints on readback",
     "Stop if this label belongs to another key. A repository key grants read access to that repository."
   ],
-  "github-actions-pipelines": [
+  "github": [
     "Review a GitHub workflow",
     "Select local workflow YAML",
     "Identify trigger events",
@@ -185,26 +185,6 @@
     "Preview repository scaffold separately",
     "Check protected release paths",
     "Trace permissions per job. Require review for publishing from trusted refs."
-  ],
-  "github-wiki-sync": [
-    "Wiki publication review",
-    "Choose a trusted checkout",
-    "Read wiki source configuration",
-    "Inventory pages and assets",
-    "Check generated indexes",
-    "Review links and staged changes",
-    "Publish only approved pages",
-    "The classic checker expects a wiki source tree. This repository uses the separate link-only index described in the root guide."
-  ],
-  "gitlab-ci-pipelines": [
-    "Review GitLab pipeline policy",
-    "Select CI YAML",
-    "Inspect pipeline triggers",
-    "Trace templates and includes",
-    "Identify deployment jobs",
-    "Check approval boundaries",
-    "Verify protected environments",
-    "A static marker cannot prove a runner is protected. Check effective settings in GitLab."
   ],
   "jenkins": [
     "Diagnose a failed checkout",

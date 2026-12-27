@@ -1,6 +1,6 @@
 # JDK readiness
 
-**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
 
 ![JDK readiness workflow](assets/workflow.png)
 
@@ -55,4 +55,4 @@ open **@**, highlight a provider and press **?** before signing in.
 
 ---
 
-[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabilriavi%40gmail.com)
+[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)

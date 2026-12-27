@@ -31,6 +31,36 @@ Use N/P for pages and Esc to return. Scaffolding and wiki publication have separ
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## GitHub product administration
+
+Use **M** from the unified GitHub menu on the trusted workstation where you exported
+product.json. Or use **G** from the [SDLC product wizard](https://github.com/kabiliravi/agentic-sdlc-skill-pack/tree/main/.agents/skills/00-orchestration/agentic-software-product-builder).
+The standalone command from this folder is `python scripts/product_github.py path/to/product.json`.
+Review the exported snapshot including the issue titles. The brief stays local.
+
+Install [GitHub CLI](https://cli.github.com/), run `gh auth login --hostname github.com`,
+then `gh auth status`. The administrator uses the active account. Review the
+[project command permissions](https://cli.github.com/manual/gh_project) and your
+owner's policies. Project management needs project access. Creating workflow
+files needs workflow write access. For GitHub CLI OAuth, request those permissions
+when needed with `gh auth refresh -h github.com -s project -s workflow`.
+Never enter tokens into the product fields. Copilot uses a separate sign-in.
+
+- `Manage GitHub MVP` - Select the product.json file from a GitHub-only plan. Custom stacks remain local.
+- `Status / reconcile` - S checks repository identity, project link, issue membership, starter files and the five most recent runs. A 404 may indicate missing access. Verify ownership before creating anything.
+- `Create repository` - A creates a new repository with a README. Review the GitHub template for the selected open-source license. Fill placeholders and verify terms. Undecided, custom and EULA plans require private visibility and separate approved terms.
+- `Create or link` - B reuses one exact project title owned by the chosen account or creates it, then links the repository. Check the project number and visibility.
+- `Sync feature` - C creates issues with separate [feature] and [issue] title prefixes and links them to the board. Matching titles are reused, including closed issues. Do not rename items mid-sync.
+- `Install Actions` - D adds missing issue templates, Copilot instructions and a CI smoke check. Review the default branch and workflows first. Each file is a commit and may trigger existing automation. A protected branch may reject direct writes. Use a reviewed pull request in that case.
+- `Preview exported` - P redisplays the snapshot. Type the requested step letter and owner/repository only after verifying permissions. Use 0 to return.
+
+Do not run two provisioning sessions for one product. After an interruption use S
+before approving any step again. Existing files with different contents stop setup.
+For rollback revert generated commits by pull request, unlink items and close only
+issues created for this plan. No automatic deletes. Approval of a repository
+does not authorize deploying a product. Review actual Actions results, add stack-specific
+build and test jobs, and configure release environments separately.
+
 ## Walk through the task
 
 1. Select local workflow YAML.

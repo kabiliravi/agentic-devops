@@ -12,6 +12,13 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Launch a GitHub MVP
+
+Open **github → M** to review a product.json from the
+[Agentic SDLC product builder](https://github.com/kabiliravi/agentic-sdlc-skill-pack/tree/main/.agents/skills/00-orchestration/agentic-software-product-builder).
+[Administer the repository, project, backlog and Actions](.agents/skills/cicd/github/README.md#github-product-administration)
+with separate approvals and verification.
+
 ## Wiki publishing
 
 Edit the READMEs here. The [wiki](https://github.com/kabiliravi/agentic-devops/wiki) is generated from these files.

@@ -159,6 +159,12 @@ def publish(ui, wiki=False):
     return ["Verified publication for " + slug]
 
 
+def product_admin(ui):
+    from product_github import admin
+    admin(ui)
+    return []
+
+
 def explorer(ui, gitlab=False):
     from forge_api import browse
     browse(ui, gitlab)
@@ -169,5 +175,6 @@ if __name__ == '__main__':
                       "B": ("Preview a local repository scaffold", second),
                       "U": ("Preview or publish a new scaffold to GitHub", publish),
                       "N": ("Check owner permissions and repository name", repository_tools),
+                      "M": ("Manage GitHub MVP from product.json", product_admin),
                       "W": ("GitHub wiki", wiki), "E": ("GitHub REST API", explorer),
                       "L": ("GitLab CI and API", gitlab)})

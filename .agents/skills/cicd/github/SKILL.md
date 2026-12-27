@@ -108,6 +108,10 @@ From GitHub instead of a terminal, use the repository's `.github/workflows/creat
 - No universal workflow deployment dry-run exists. Use read-only inspection, project-specific plan modes, and isolated non-production validation instead.
 - Treat third-party actions and self-hosted runners as code execution boundaries. Isolate runners from production credentials and avoid persistent shared runners for untrusted PRs.
 
+## MVP onboarding
+
+Use [M for reviewed product exports](README.md#github-product-administration). Verify owner, scope, license, visibility and proposed files. Check status after any partial request before retrying.
+
 ## Guided operation reference
 
 [Follow the walkthrough and trace LangChain and LangGraph](README.md#guided-operations-and-ai). Use **!** on this skill in the parent launcher. Keep operational approvals separate from AI suggestions.

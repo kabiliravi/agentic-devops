@@ -27,7 +27,7 @@ def _dpapi(data, scope, decrypt):
                    ct.c_void_p, wt.DWORD, ct.POINTER(Blob)]
     fn.restype = wt.BOOL
     if not fn(ct.byref(source), None, ct.byref(extra), None, None, 1, ct.byref(dest)):
-        raise OSError("Windows user protection unavailable.")
+        raise ct.WinError(ct.get_last_error())
     try:
         return ct.string_at(dest.data, dest.size)
     finally:
@@ -128,5 +128,7 @@ class Vault:
         try:
             self.write(account, secret)
             print("Encrypted credential saved for this OS account.")
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            if getattr(exc, "winerror", None):
+                print("Windows error", exc.winerror, "| Check your Windows user profile and vault folder permissions.")
             print("Credential not saved. Check Windows DPAPI or Linux systemd-creds --user. No plaintext fallback.")

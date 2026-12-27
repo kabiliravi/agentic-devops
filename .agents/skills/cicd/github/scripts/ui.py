@@ -266,6 +266,10 @@ class UI(Defaults):
         old = str(self.data.get(field, default)) if field else default
         if not old.isprintable():
             old = ''
+        completion = None if secret or field or old else re.fullmatch(
+            r'Type ((?:[ABCD]|PUSH|INIT|LINK) [A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?) to .+', label)
+        if completion:
+            label += ' [Tab fills, Enter confirms]'
         prompt = paint(label + (f' [{old}]' if old else '') + ' > ', '1;36')
         buf = ''
         while True:
@@ -289,6 +293,10 @@ class UI(Defaults):
                     print()
                     self.nav(c)
                     break
+                if c == 'TAB' and completion and completion[1].startswith(buf):
+                    print(completion[1][len(buf):],end='',flush=True)
+                    buf = completion[1]
+                    continue
                 if c == 'BS' and buf:
                     buf = buf[:-1]
                     if not secret:

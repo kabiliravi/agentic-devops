@@ -1,5 +1,6 @@
 """Reviewed GitHub.com provisioning. Only use the signed-in GitHub CLI account."""
 import base64
+import time
 import json
 import os
 from pathlib import Path
@@ -154,8 +155,16 @@ def work(p,items,number,apply):
     def board():
         data = gh('project','item-list',str(number),'--owner',owner,'--limit','1000','--format','json')
         require(len(data['items'])<1000 and len(data['items'])>=data.get('totalCount',0),'Project too large for automatic reconciliation.')
-        return {i.get('content',{}).get('url','').lower() for i in data['items']}
+        urls = set()
+        for row in data['items']:
+            content = row.get('content') or {}
+            url = content.get('url') or ''
+            if not url and content.get('type')=='Issue' and content.get('repository')==repo:
+                url = f"https://github.com/{repo}/issues/{content.get('number')}"
+            urls.add(url.rstrip('/').lower())
+        return urls
     present = board()
+    pending = set()
     for i in items:
         title = '['+i['kind']+'] '+i['title']
         matches = existing.get(title.casefold(),[])
@@ -173,12 +182,23 @@ def work(p,items,number,apply):
         if url.lower() not in present:
             if apply:
                 gh('project','item-add',str(number),'--owner',owner,'--url',url,'--format','json')
-                present = board()
-                require(url.lower() in present,'Issue membership pending. Check the board before resuming.')
+                pending.add(url.lower())
+                present.add(url.lower())
+                print('Board link requested',url)
             else:
                 print('Missing board link',url)
         else:
             print('Tracked',url)
+    for delay in (0,1,2,4):
+        if not pending:
+            break
+        if delay:
+            print('Rechecking',len(pending),'project links in',delay,'seconds...')
+            time.sleep(delay)
+        pending -= board()
+    if pending:
+        raise ValueError('Board links still unverified. Use C to reconcile existing titles and links. Check project permissions and '+', '.join(sorted(pending)))
+
 
 
 def execute(p, items, action, ui):

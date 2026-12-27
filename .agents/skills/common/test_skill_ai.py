@@ -19,6 +19,28 @@ class AssistantTests(unittest.TestCase):
         self.guide = self.folder/"SKILL.md"
         self.guide.write_text("example", encoding="utf8")
 
+    def test_offer_before_send_and_cancel(self):
+        with patch("builtins.input", side_effect=["H", "", "X"]), patch(
+                "skill_vault.Vault") as vault, patch.object(ai, "interpreter", return_value="python"), patch.object(
+                ai.getpass, "getpass", return_value="dummy-copilot"), patch.object(ai,"request") as request:
+            vault.return_value.choose.return_value = None
+            vault.return_value.mode = "offer"
+            ai.run("demo", self.folder)
+            vault.return_value.verified.assert_called_once_with("GitHub Copilot", "dummy-copilot")
+            request.assert_not_called()
+        self.assertNotIn("dummy-copilot",self.log.getvalue())
+
+    def test_tab_requires_enter(self):
+        import skill_ui as ui
+        with patch.object(ui, "TTY", True), patch.object(ui, "key", side_effect=["B","TAB","ENTER"]) as keys:
+            self.assertEqual(ui.UI.ask(Mock(data={}),"Type B owner/project to approve this step only"),"B owner/project")
+            self.assertEqual(keys.call_count,3)
+
+    def test_failure_codes(self):
+        self.assertEqual(ai.failure_code(PermissionError("authentication rejected")),3)
+        self.assertEqual(ai.failure_code(TimeoutError()),7)
+        self.assertEqual(ai.failure_code(ConnectionError()),8)
+
     def test_review_before_sending_and_saving(self):
         with patch("builtins.input", side_effect=["O", "", "H", "failed", "token=fixture", "", "cancel"]), patch(
                 "skill_vault.Vault") as vault, patch.object(ai, "interpreter", return_value="python"), patch.object(

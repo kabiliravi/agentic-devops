@@ -15,6 +15,19 @@ class AdminTests(unittest.TestCase):
                              'Feature tracking':'GitHub Issues','Issue tracking':'GitHub Issues'})
         self.ui = Mock()
         self.items = [dict(title='Demo',kind='feature',tracker='GitHub Issues')]
+    @patch('product_github.time.sleep')
+    @patch('product_github.gh')
+    def test_delayed_board(self,gh,sleep):
+        urls = ['https://github.com/example/builder/issues/'+str(n) for n in (1,2)]
+        items = self.items+[dict(kind='issue',title='Test')]
+        issues = [dict(title='['+item['kind']+'] '+item['title'],html_url=url) for item,url in zip(items,urls)]
+        gh.side_effect=[[issues],{'items':[]},{},{},{'items':[]},
+                        {'items':[{'content':{'url':url}} for url in urls]}]
+        api.work(self.p,items,5,True)
+        self.assertEqual(sum('item-add' in c.args for c in gh.call_args_list),2)
+        sleep.assert_called_once_with(1)
+
+
 
     def test_visibility_guard(self):
         with tempfile.TemporaryDirectory() as d:

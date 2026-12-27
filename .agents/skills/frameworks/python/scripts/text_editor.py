@@ -250,16 +250,16 @@ def assist(buf, title):
         print(buf.message)
 
 
-def edit(title, initial='', limit=24000):
+def edit(title, initial='', limit=24000, *, assistant=False):
     buf = Buffer(initial,limit)
     while True:
-        value = _edit(title,initial,limit,buf)
+        value = _edit(title,initial,limit,buf,assistant)
         if value is not _AI:
             return value
         assist(buf,title)
 
 
-def _edit(title,initial,limit,buf):
+def _edit(title,initial,limit,buf,assistant=False):
     """Ctrl+O returns text to the caller. Cancel returns None, distinct from empty input."""
     try:
         import skill_ui as ui
@@ -267,11 +267,15 @@ def _edit(title,initial,limit,buf):
         import ui
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
         print(title, '| . accepts, /ai assists, /cancel cancels. Type lines to replace.')
+        if assistant:
+            print("/h troubleshoot | /r guides | /c customize | /test run a local test")
         if buf.text:
             print(buf.text)
         lines = []
         while True:
             line = input('| ')
+            if assistant and line in ('/h','/r','/c','/test'):
+                return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
             if line == '/ai':
@@ -284,6 +288,10 @@ def _edit(title,initial,limit,buf):
             if sum(len(v)+1 for v in lines)>limit+1:
                 raise ValueError('Editor limit exceeded.')
     bar=ui.MenuBar('editor')
+    if assistant:
+        bar.groups = dict(bar.groups, AI=[('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
+                                         ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
+                                         ('Generate or refine','\x05')])
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):
@@ -313,6 +321,8 @@ def _edit(title,initial,limit,buf):
                     else:
                         buf.insert(k[1])
                     continue
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST'):
+                    return k[5:], buf.text
                 if k == '\x05':
                     return _AI
                 if k == '\x0f':

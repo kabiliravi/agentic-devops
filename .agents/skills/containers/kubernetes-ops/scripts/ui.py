@@ -437,7 +437,7 @@ def logs(slugs):
         folder = log_folder(slug)
         if private(folder):
             result.extend((slug, p) for p in folder.iterdir() if
-                          re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\.log', p.name)
+                          re.fullmatch(r'[0-9]{8}-[0-9]{6}-(?:build-[0-9]{1,20}-)?[0-9a-f]{12}\.log', p.name)
                           and not p.is_symlink() and p.is_file())
     return result
 
@@ -684,7 +684,7 @@ class MenuBar:
             while True:
                 group=names[idx]
                 rows=self.groups[group]
-                labels=[name+('  '+self.shortcut(name,code) if code not in ('GUIDE','CONFIG','RESET') else '') for name,code in rows]
+                labels=[name+('  '+self.shortcut(name,code) if code not in ('GUIDE','CONFIG','RESET') and not code.startswith('MODE_') else '') for name,code in rows]
                 self.overlay(group,labels,cursor,6+sum(len(n)+4 for n in names[:idx]))
                 hit=menu_event(read())
                 if hit in ('ESC','BACK','F10','Q','\x1d'):

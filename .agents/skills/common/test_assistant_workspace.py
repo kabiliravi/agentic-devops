@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+import skill_ai as ai
+
+
+class Workspace(unittest.TestCase):
+    def test_worker_catalog_output(self):
+        stdin = Mock(buffer=io.BytesIO(b'{"catalog":true,"token":"fixture"}'))
+        stdout = Mock(buffer=io.BytesIO())
+        with patch.object(sys, "stdin", stdin), patch.object(sys, "stdout", stdout), \
+             patch.object(ai, "copilot_catalog", return_value=[{"id":"mini"}]):
+            self.assertEqual(ai.worker(), 0)
+        self.assertEqual(ai.json.loads(stdout.buffer.getvalue()), [{"id":"mini"}])
+
+    def test_billing(self):
+        self.assertEqual(ai.failure_code(Mock(status_code=429, code="insufficient_quota")), 11)
+        self.assertEqual(ai.failure_code(Mock(status_code=429, code="rate_limit_exceeded")), 4)
+        with self.assertRaises(ai.CatalogError):
+            ai.discover("H", "", "ghp_fixture")
+
+    def test_log_and_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ai.help_ui(), "log_folder", return_value=Path(tmp)):
+            path = Path(tmp)/"20261227-010101-build-10-0123456789ab.log"
+            path.write_text("failure\npassword=sensitive")
+            (Path(tmp)/"20261227-010102-0123456789ab.log").write_text("menu")
+            with patch("text_editor.edit",side_effect=["edited", ("C","edited"), None]) as edit, \
+                 patch.object(ai,"run",return_value=None), patch("builtins.input",return_value=""):
+                ai.workspace("jenkins",Path(tmp),"")
+            first = edit.call_args_list[0].args[1]
+            self.assertIn("failure",first)
+            self.assertNotIn("sensitive",first)
+            self.assertEqual(edit.call_args_list[1].args[1],"edited")
+            self.assertIn("Customize",edit.call_args_list[2].args[0])
+
+    def test_local_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            (base/"SKILL.md").touch()
+            (base/"scripts").mkdir()
+            (base/"scripts/test_demo.py").write_text("import unittest\nclass Demo(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n")
+            with patch("builtins.input", side_effect=["1",""]), patch.object(ai.subprocess,"run") as call:
+                self.assertEqual(ai.local_test(base),"")
+                call.assert_not_called()
+            with patch("builtins.input", side_effect=["1","RUN"]):
+                self.assertIn("Ran 1 test",ai.local_test(base))

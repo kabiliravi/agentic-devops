@@ -23,6 +23,13 @@ RECEIPT = (201, {"Location": "https://ci.example/ci/queue/item/9/"}, b"")
 
 
 class Tracking(unittest.TestCase):
+    def test_missing_binding(self):
+        report = Mock(notes=[])
+        report.checkout.failures = False
+        lines = monitor.filtered("ERROR: Could not find credentials entry with ID 'qa_runsys_io_key'\npassword=hidden", report)
+        self.assertIn("qa_runsys_io_key", str(lines))
+        self.assertNotIn("hidden", str(lines))
+
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.out = self.enterContext(redirect_stdout(io.StringIO()))

@@ -70,6 +70,9 @@ def filtered(text, report):
             lines.append("Step | " + step[1])
         elif exit_code:
             lines.append("Exit code | " + exit_code[1])
+        elif missing := re.fullmatch(r"ERROR: Could not find credentials entry with ID '([A-Za-z0-9_.-]{1,128})'", line):
+            lines.append("Missing Jenkins credential ID | " + missing[1] +
+                         " | Verify the job folder, binding type and exact ID before retrying.")
         elif line.startswith("using credential "):
             lines.append("SCM | Jenkins credential selected")
         elif line.startswith("Warning: CredentialId ") and "could not be found" in line:

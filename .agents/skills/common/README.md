@@ -7,6 +7,16 @@ In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
 Press **Q** or Esc to return. No account or package installation is required to read help.
 
+## Troubleshoot from the editor
+
+Press **@** to open the troubleshooting draft. It starts with supplied evidence or the latest available skill log excerpt, skipping empty starts. Jenkins prefers the latest filtered build summary. Check the job and build number, and remove sensitive details. Filters can miss secrets.
+
+Use **Alt+A** or **F10 → AI** to switch between troubleshooting, guide retrieval and script customization. Each keeps a separate draft during this session. **Run local test** lists the selected skill's Python unit tests. Review the file and command before RUN. Test code runs with your permissions and can affect files and services. Its output returns to the draft. No model-generated shell command runs automatically.
+
+**Ctrl+O** reviews the request and provider choice. Only SEND transmits the preview. After a provider failure, press Enter to reopen your draft and try another model or provider. F4 rewrites text within the editor. In plain mode use /h, /r, /c or /test and a single dot to review.
+
+A model list only verifies catalog access. For a billing error, check your API project credits. For temporary throttling, wait before retrying. For Copilot use a fine-grained token with Copilot Requests access and a Copilot-enabled account. Choose N to replace rejected saved credentials.
+
 ## Terminal menus and shortcuts
 
 In the full-screen editor, log viewer, file picker and read-only guide, use Alt or Option with the bracketed menu letter. If your host intercepts it, try F10 or Ctrl+]. Use left/right to change menus, up/down to choose an action, Enter to run and Esc to close. Option must send an Escape prefix. F4 opens editor AI assistance.

@@ -21,6 +21,13 @@ were not live-tested. Never include credentials, state, or sensitive output.
 - [ ] README skill table and links updated; validation passes.
 - [ ] Contribution follows CONTRIBUTING.md and CODE_OF_CONDUCT.md.
 
+## Contribution rights
+
+- [ ] I have authority to submit this contribution under the project's community license.
+- [ ] I disclosed external material and AI assistance, or confirmed none was used.
+
+Choose community-only review or request separate dual-license review. Never attach signed agreements or private records. See the contribution policy in the legal directory.
+
 ---
 
-[LGPL v3 or later](../LICENSE) · [Incorporated GPL v3 terms](../COPYING)
+[GPL v3 only](../LICENSE)

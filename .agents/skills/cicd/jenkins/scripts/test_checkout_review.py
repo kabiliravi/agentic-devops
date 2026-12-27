@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 import io
 import tempfile
 import unittest
@@ -139,4 +140,3 @@ class Checkout(unittest.TestCase):
                 'checkout_review.ask', return_value='DRAFT'):
             check.offline()
         self.assertTrue(self.copy.exists())
-

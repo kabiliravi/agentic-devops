@@ -44,4 +44,4 @@ and [Jenkins Git checkout](https://www.jenkins.io/doc/pipeline/steps/git/).
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

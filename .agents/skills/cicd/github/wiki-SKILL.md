@@ -2,7 +2,7 @@
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
 
-SPDX-License-Identifier: LGPL-3.0-or-later
+SPDX-License-Identifier: GPL-3.0-only
 
 ## When to use
 
@@ -85,4 +85,4 @@ The `Wiki drift` workflow lists affected pages in its job summary after each mer
 
 ---
 
-[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)
+[GPL v3 only](../../../../LICENSE)

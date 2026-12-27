@@ -157,4 +157,4 @@ If you have a good example, [open an issue](https://github.com/kabiliravi/agenti
 
 ---
 
-[LGPL v3 or later](https://github.com/kabiliravi/agentic-devops/blob/main/LICENSE) · [Incorporated GPL v3 terms](https://github.com/kabiliravi/agentic-devops/blob/main/COPYING)
+[GPL v3 only](https://github.com/kabiliravi/agentic-devops/blob/main/LICENSE)

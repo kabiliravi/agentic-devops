@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 # After code is merged to __BRANCH__, list the wiki pages that may need an
 # update. Read-only: it writes a job summary and a warning, nothing else.
 # Ask your agent to run the github skill to update the pages.

@@ -280,4 +280,4 @@ their source disappears. Put custom notes in a separate manual page.
 
 ---
 
-[LGPL v3 or later](../LICENSE) · [Incorporated GPL v3 terms](../COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+[GPL v3 only](../LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)

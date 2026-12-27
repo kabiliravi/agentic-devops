@@ -138,4 +138,4 @@ For answers to common questions about this code of conduct, see the FAQ at
 
 ---
 
-[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)
+[GPL v3 only](LICENSE)

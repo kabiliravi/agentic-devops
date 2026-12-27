@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Set up a repository to keep its GitHub wiki in a source folder.
 
 Creates (never overwrites without --force):

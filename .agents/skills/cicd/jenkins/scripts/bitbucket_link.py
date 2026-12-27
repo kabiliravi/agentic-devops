@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """SSH to the controller. Only a validated public key returns to the CLI."""
 import base64
 import importlib.util

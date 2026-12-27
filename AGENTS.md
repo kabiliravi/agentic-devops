@@ -52,4 +52,4 @@ Never use production credentials or deploy infrastructure just to validate prose
 
 ---
 
-[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)
+[GPL v3 only](LICENSE)

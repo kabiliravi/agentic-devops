@@ -32,4 +32,4 @@ Revert configuration to the known-good version and produce a fresh plan; obtain 
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

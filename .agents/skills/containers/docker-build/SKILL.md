@@ -86,4 +86,4 @@ Redeploy the prior verified digest through the approved deployment workflow, wit
 
 ---
 
-[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)
+[GPL v3 only](../../../../LICENSE)

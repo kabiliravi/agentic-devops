@@ -71,4 +71,4 @@ privilege and trusted binaries. Never run commands from build output.
 
 ---
 
-[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)
+[GPL v3 only](../../../../LICENSE)

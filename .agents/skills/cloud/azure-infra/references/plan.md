@@ -32,4 +32,4 @@ Re-preview and redeploy a known-good template only after reviewing live drift an
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

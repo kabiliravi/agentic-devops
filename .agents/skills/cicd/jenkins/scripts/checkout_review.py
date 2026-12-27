@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Match a failed HTTPS or SSH checkout to literal Groovy arguments. Never run build code."""
 from dataclasses import dataclass, field
 import os
@@ -268,4 +269,3 @@ def draft(plan):
         print("Draft already exists. No overwrite.")
     except (OSError, UnicodeError):
         print("Unable to verify local change. Inspect source, backup and destination before retrying.")
-

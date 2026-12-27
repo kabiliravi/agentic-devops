@@ -58,4 +58,4 @@ For the guided path, use [the rehearsal menu](../README.md#rehearse-a-restore-wi
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

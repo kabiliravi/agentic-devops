@@ -34,4 +34,4 @@ approval for destructive or production-affecting changes.
 
 ---
 
-[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)
+[GPL v3 only](LICENSE)

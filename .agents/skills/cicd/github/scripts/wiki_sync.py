@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Render the repository's wiki source folder into a GitHub wiki checkout.
 
 The source folder (default docs/wiki) is written for the repository's Code

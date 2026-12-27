@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Review Git credential references without running Pipeline source or reading secrets."""
 import re
 from urllib.parse import urlsplit

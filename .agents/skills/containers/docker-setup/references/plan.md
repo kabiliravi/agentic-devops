@@ -40,4 +40,4 @@ and [installation options](https://docs.docker.com/engine/install/).
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

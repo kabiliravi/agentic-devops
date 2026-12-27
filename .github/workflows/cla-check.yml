@@ -1,0 +1,20 @@
+name: Contribution declaration
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+permissions: {}
+jobs:
+  declaration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check contributor disclosures (not legal clearance)
+        run: |
+          python3 - <<'PY'
+          import os, json, re
+          with open(os.environ['GITHUB_EVENT_PATH']) as f:
+              body = json.load(f)['pull_request']['body'] or ''
+          for phrase in ('I have authority to submit this contribution', 'I disclosed external material and AI assistance'):
+              if not re.search(r'(?im)^- \[x\] '+re.escape(phrase),body):
+                  raise SystemExit('Complete the rights checklist in the PR template.')
+          print('Declaration only. A maintainer must verify any separate agreement privately.')
+          PY

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 # Publish the repository's wiki source folder to its GitHub wiki.
 # Without --yes this shows what would change and pushes nothing.
 #

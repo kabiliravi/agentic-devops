@@ -4,13 +4,21 @@
 
 [Browse illustrated workflows](#illustrated-skill-catalog) | [Enterprise AI and RAG lab](docs/README.md)
 
-[![License: LGPL v3 or later](https://img.shields.io/badge/License-LGPLv3%2B-blue.svg)](LICENSE)
+[![License: GPL v3 only](https://img.shields.io/badge/License-GPLv3--only-blue.svg)](LICENSE)
 
-SPDX-License-Identifier: LGPL-3.0-or-later
+SPDX-License-Identifier: GPL-3.0-only
 
 A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps and
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
+
+## Licensing and commercial options
+
+Copyright © 2026 Nasim Kabiliravi for his original material. The community edition uses the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`). Earlier releases retain their original grants. Other authors retain their rights.
+
+Nasim Kabiliravi, acting as an individual, welcomes [commercial licensing inquiries](COMMERCIAL-LICENSING.md) for components he is authorized to license separately. Commercial use under the GPL does not require payment.
+
+Review [generated outputs](GENERATED-OUTPUTS.md), [contributions](CONTRIBUTING.md), [third-party notices](THIRD-PARTY-NOTICES.md), [trademarks](TRADEMARKS.md) and [licensing guide](legal/README.md).
 
 ## Launch a GitHub MVP
 
@@ -318,8 +326,7 @@ vulnerabilities using [SECURITY.md](SECURITY.md), not public issues.
 
 ## License
 
-This project is licensed under the GNU Lesser General Public License, version 3 or
-(at your option) any later version (**LGPL-3.0-or-later**). See [LICENSE](LICENSE) and the incorporated [GPL v3 terms](COPYING).
+See [Licensing and commercial options](#licensing-and-commercial-options).
 
 ## Encrypted login
 
@@ -408,4 +415,4 @@ Open a guide to see its workflow, operator decisions and practice question. The 
 
 ---
 
-[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+[GPL v3 only](LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)

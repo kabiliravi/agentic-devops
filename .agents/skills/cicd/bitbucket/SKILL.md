@@ -95,4 +95,4 @@ Native SSH, sudo, provisioning passwords and external CLI logins remain separate
 
 ---
 
-[LGPL v3 or later](../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../COPYING)
+[GPL v3 only](../../../../LICENSE)

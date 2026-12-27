@@ -49,4 +49,4 @@ After an interruption inspect the same UUID before retrying. Check adapter 1 in 
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

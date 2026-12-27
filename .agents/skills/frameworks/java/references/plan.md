@@ -26,4 +26,4 @@ Package transactions are mocked in tests. No package installation is required fo
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

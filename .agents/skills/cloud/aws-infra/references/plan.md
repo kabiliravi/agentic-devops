@@ -32,4 +32,4 @@ Before execution, discard an unneeded change set. After execution, inspect Cloud
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

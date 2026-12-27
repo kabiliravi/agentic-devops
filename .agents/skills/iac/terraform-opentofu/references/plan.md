@@ -32,4 +32,4 @@ Revert configuration, not state, and create a fresh reviewed plan. Obtain confir
 
 ---
 
-[LGPL v3 or later](../../../../../LICENSE) · [Incorporated GPL v3 terms](../../../../../COPYING)
+[GPL v3 only](../../../../../LICENSE)

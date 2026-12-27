@@ -59,10 +59,14 @@ and compatibility. Keep unrelated refactors out of the PR. Maintainers review
 portability, command safety, and documentation before merging; address feedback
 and rerun validation. Do not attach real credentials or raw sensitive diagnostics.
 
-Contributions are provided under LGPL-3.0-or-later, the project's license.
+## Licensing and contributor clearance
+
+Community submissions use [GPL-3.0-only](LICENSE) for project material. Review the [contribution policy](legal/CONTRIBUTION-POLICY.md), list origins and disclose AI assistance in the PR. Check both rights declarations. Submissions for alternative commercial licensing require separately verified authorization. Do not publish signed documents.
+
+Run `python scripts/check_licensing.py` before submitting. For a private working-tree inventory run `python scripts/check_licensing.py --manifest` and direct the result outside the repository.
 Follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and report vulnerabilities privately
 as described in [SECURITY.md](SECURITY.md).
 
 ---
 
-[LGPL v3 or later](LICENSE) · [Incorporated GPL v3 terms](COPYING)
+[GPL v3 only](LICENSE)

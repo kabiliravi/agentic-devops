@@ -57,27 +57,27 @@ Never enter tokens into the product fields. Copilot uses a separate sign-in.
 
 ### Recover an existing planning folder
 
-From this skill run `python -B scripts/product_github.py /path/to/agentic-website-builder`.
-Choose **A** and verify the GitHub login, owner and visibility. If the repository
-is missing, type the displayed A owner/product phrase to authorize creation.
-After verification, type LINK followed by the product slug to initialize the
-folder and check out the remote default branch. If GitHub is unavailable,
-**L** initializes local Git only. Later use **A** to connect. Project access
-is needed for project operations, not for initial repository creation.
+Already have product.json? Skip WRITE. Use **G** in the builder and type OPEN to start
+the trusted DevOps adapter, or run this example from PowerShell or Git Bash.
 
-The folder must match the product slug. The checkout leaves planning files,
-inputs, outputs and .env files private via .git/info/exclude. It never stages
-or pushes drafts. Only connect a trusted repository. A conflicting path, existing
-unrelated history or different origin stops the checkout. Review git status.
-If Git fails to authenticate, check gh auth status and gh auth setup-git before
-retrying A. Verify with git status -sb and git remote -v.
+```sh
+python -B F:/projects/agentic-devops/.agents/skills/cicd/github/scripts/product_github.py F:/projects/agentic-website-builder --guided
+```
 
-Do not run two provisioning sessions for one product. After an interruption use S
-before approving any step again. Existing files with different contents stop setup.
-For rollback revert generated commits by pull request, unlink items and close only
-issues created for this plan. No automatic deletes. Approval of a repository
-does not authorize deploying a product. Review actual Actions results, add stack-specific
-build and test jobs, and configure release environments separately.
+1. **W** starts the guided launch. It calls GitHub through gh to check the account and repository.
+   Use **H** to sign in if needed. Confirm **A owner/product** only for a new repository.
+2. Type **LINK product** to initialize Git in the export folder and connect the default branch.
+3. Review the generated .agents/skills launchers, product skill and scripts, MVP summary,
+   Copilot instructions and automation. Enter accepts the proposed commit title.
+   Ctrl+O accepts the body. Close the preview with Q. **PUSH owner/product** commits
+   the reviewed files and pushes them to the default branch. Actions may run.
+   The adapter compares the remote commit ID with the local one.
+4. **B** creates or links the MVP Project. **C** separately publishes approved work item titles.
+   The draft excludes raw planning files, budgets, titles and the private brief.
+5. Use **T** after an interrupted push to verify or retry the draft. For offline work,
+   **L** initializes Git and **O** generates local files. Return with **W** when connected.
+   Review conflicting files or history before continuing. The adapter never force pushes.
+
 
 ## Walk through the task
 

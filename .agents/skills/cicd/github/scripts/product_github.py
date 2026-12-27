@@ -8,7 +8,8 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-from product_checkout import setup
+from product_checkout import setup, destination
+from product_draft import scaffold, publish, write_new
 from runtime import UI, Jump, ui as console
 
 WORKFLOW = """name: MVP checks
@@ -188,6 +189,8 @@ def execute(p, items, action, ui):
     if action=='A' and obj:
         print('Already exists:',repo,'|',obj['visibility'],'| signed in as',user)
         return obj
+    if action=='A':
+        print('GitHub did not return a visible repository. Check account and permissions before creating.')
     proj = project(owner,title) if action in ('B','C','S') else None
     print('Signed in as',user,'|',repo, p['visibility'], 'exists' if obj else 'not visible',
           '|',title, ('#'+str(proj['number'])) if proj else 'not checked or unavailable')
@@ -267,9 +270,40 @@ def execute(p, items, action, ui):
         print('Verified GitHub repository',repo)
         return created
     print('Verified step',action,'| use S to review the current state and Actions results.')
+    return True
 
 
-def admin(ui,path=None):
+def guided(ui,path,p,items,retry=False):
+    root = destination(path,p['product'])
+    repo = p['owner']+'/'+p['product']
+    print('1/5 | Checking GitHub API identity and repository',repo,flush=True)
+    remote = inspect(p) if retry else execute(p,items,'A',ui)
+    if not remote:
+        print('No verified repository. W starts again, L initializes offline.')
+        return
+    if not retry:
+        print('2/5 | Connect the local folder to the default branch',flush=True)
+        if not setup(ui,path,p,remote):
+            print('Local setup cancelled. W will reuse the GitHub repository.')
+            return
+    print('3/5 | Build a product skill, preview the commit and push',flush=True)
+    paths = scaffold(p,items,files(p))
+    if not publish(ui,root,p,paths,'https://github.com/'+repo+'.git',remote['default_branch']):
+        print('Publication cancelled. T resumes from this checkout.')
+        return
+    print('4/5 | Create or link the MVP project',flush=True)
+    if not execute(p,items,'B',ui):
+        print('Project step cancelled. Resume with B, then C.')
+        return
+    if items:
+        print('5/5 | Review GitHub issue titles and board membership',flush=True)
+        if not execute(p,items,'C',ui):
+            print('Issue sync cancelled. Resume with C.')
+            return
+    print('Setup complete. Use S to inspect Actions runs. Application implementation is still pending.')
+
+
+def admin(ui,path=None,guided_start=False):
     import skill_ai
     original = skill_ai.PROVIDERS
     skill_ai.PROVIDERS = {'H':original['H']}
@@ -283,18 +317,43 @@ def admin(ui,path=None):
         p,items = load(path,ui)
         preview = json.dumps({'plan':p,'items':items},indent=2,ensure_ascii=False)
         preview += ''.join('\n\n'+name+'\n'+body for name,body in files(p).items())
-        console.show_help('GitHub MVP | local snapshot and proposed files',preview)
+        if not guided_start:
+            console.show_help('GitHub MVP | local snapshot and proposed files',preview)
         while True:
             try:
-                print('A: gh auth login | L: local only | B/C: project scope | D: workflow permission')
+                if guided_start:
+                    guided_start = False
+                    guided(ui,path,p,items)
+                    continue
+                print('W: guided launch | T: resume draft | O: offline scaffold')
+                print('H: gh auth login | L: local only | B/C: project scope | D: workflow permission')
                 key = ui.menu(p['owner']+'/'+p['product']+' | '+p['project'],[
+                    ('W','>','Guided GitHub launch from this export'),
+                    ('H','>','Sign in to GitHub and configure HTTPS Git access'),
+                    ('T','>','Resume draft commit or verify a failed push'),
+                    ('O','>','Create product skill files locally only'),
                     ('S','>','Status / reconcile steps and latest Actions runs'),
                     ('A','>','Create or find GitHub repository and connect local folder'),('L','>','Initialize local Git only (offline)'),('B','>','Create or link GitHub Project'),
                     ('C','>','Sync feature and issue titles to project'),('D','>','Install Actions, templates and Copilot instructions'),
                     ('P','>','Preview exported decisions and generated files'),('0','<','Back')])
                 if key=='0':
                     return
-                if key=='L':
+                if key in ('W','T'):
+                    guided(ui,path,p,items,key=='T')
+                elif key=='H':
+                    print('Authorize gh for GitHub.com, Projects and workflows. This configures the Git credential helper for github.com.')
+                    if ui.ask('Type LOGIN to continue')=='LOGIN':
+                        subprocess.run(['gh','auth','login','--hostname','github.com','--web','--git-protocol','https','--scopes','project,workflow'],check=True)
+                        subprocess.run(['gh','auth','setup-git','--hostname','github.com'],check=True)
+                        print('Signed in as',gh('api','user')['login'],'| W resumes setup.')
+                elif key=='O':
+                    root = destination(path,p['product'])
+                    paths = scaffold(p,items,files(p))
+                    console.show_help('Local draft', ''.join(name+'\\n'+body+'\\n' for name,body in paths.items()))
+                    if ui.ask('Type DRAFT to create the listed files locally')=='DRAFT':
+                        write_new(root,paths)
+                        print('Draft saved. W connects to GitHub. No push yet.')
+                elif key=='L':
                     setup(ui,path,p)
                 elif key=='P':
                     console.show_help('Plan',preview)
@@ -304,15 +363,15 @@ def admin(ui,path=None):
                         setup(ui,path,p,result)
             except (OSError,subprocess.SubprocessError,ValueError,KeyError,TypeError) as exc:
                 print(str(exc) if type(exc)==ValueError else 'Check gh, permissions and API response.')
-                print('L initializes Git offline. A checks GitHub before creating. Use S to inspect project work.')
+                print('H signs in. W restarts setup. L initializes Git offline. T retries a draft push. S checks status.')
     finally:
         skill_ai.PROVIDERS = original
 
 
 if __name__=='__main__':
     try:
-        admin(UI('github-product'),sys.argv[1] if len(sys.argv)>1 else None)
+        admin(UI('github-product'),sys.argv[1] if len(sys.argv)>1 else None, '--guided' in sys.argv[2:])
     except (Jump,KeyboardInterrupt,EOFError):
         pass
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
-        print('Select a valid GitHub-only export with an owner, approved visibility and compatible license.')
+        sys.exit('Cannot open the GitHub-only export. Check access, owner, visibility and license.')

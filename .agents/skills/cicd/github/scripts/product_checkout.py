@@ -19,6 +19,10 @@ def git(root, *args):
     env['GIT_TERMINAL_PROMPT'] = '0'
     result = subprocess.run(['git','-C',str(root),*args], capture_output=True,
                             text=True,encoding='utf8',errors='replace',env=env,timeout=90)
+    if result.returncode and args[0]=='var':
+        raise ValueError('Configure your Git user.name and user.email before committing, then retry W.')
+    if result.returncode and args[0]=='push':
+        raise ValueError('Push failed. Check credentials, workflow scope and branch protection. Use T to verify or retry the local commit.')
     check(result.returncode==0, 'Git '+args[0]+' failed. Check git status, origin and GitHub credentials (gh auth setup-git). No reset was attempted.')
     return result.stdout.rstrip('\r\n')
 
@@ -97,3 +101,4 @@ def setup(ui, path, plan, remote=None):
     initialize(root)
     if remote:
         attach(root,url,remote['default_branch'])
+    return root

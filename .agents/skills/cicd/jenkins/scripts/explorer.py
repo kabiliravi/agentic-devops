@@ -285,7 +285,7 @@ def explore(c, menu):
         print("Check the resource first. Custom actions can deploy, incur costs, interrupt service")
         print("or permanently delete data. Confirm expected effects, approval and tested recovery.")
         phrase = method + " /" + route
-        if input(f"Type {phrase} to send once: ") != phrase:
+        if input(f"Type {phrase} to send once: ", completion=phrase) != phrase:
             print("Cancelled.")
             return
     if write:

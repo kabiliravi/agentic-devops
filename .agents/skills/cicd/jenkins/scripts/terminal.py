@@ -125,7 +125,12 @@ def command(action):
     raise Jump(action)
 
 
-def ask(label, *, secret=False, single=False, record=False):
+def ask(label, *, secret=False, single=False, record=False, completion=None):
+    if completion and not (secret or single or record) and completion.isprintable():
+        if LIVE and sys.stdout.isatty():
+            label = "Tab completes | " + label
+    else:
+        completion = None
     if record and pending:
         old, answer = pending.pop(0)
         if label.split("[")[0] == old.split("[")[0]:
@@ -157,6 +162,9 @@ def ask(label, *, secret=False, single=False, record=False):
                 if char == "enter":
                     print()
                     break
+                if char == "tab" and completion and completion.startswith(answer):
+                    answer = completion
+                    continue
                 if char == "bs":
                     answer = answer[:-1]
                 elif len(char) == 1 and char.isprintable():

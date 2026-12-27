@@ -159,6 +159,28 @@ class Tests(unittest.TestCase):
             w.change(c, "Create", "demo", "job/demo/")
         c.request.assert_not_called()
 
+    def test_build_tab_requires_enter(self):
+        name = "qa-runsys-host-crud-api"
+        for keys, submits in [(["tab", "enter"], True),
+                              ([*"BUILD ", "tab", "enter"], True),
+                              (["J", "enter", "tab", "enter"], True),
+                              (["tab", "bs", "enter"], False),
+                              (["X", "tab", "enter"], False),
+                              (["enter"], False)]:
+            c = Mock()
+            c.health.return_value = {}
+            c.read.return_value = {"name": name, "buildable": True}
+            c.request.return_value = (201, {"Location": "/ci/queue/item/9/"}, b"")
+            def events():
+                for k in keys:
+                    c.request.assert_not_called()
+                    yield k
+            with self.subTest(keys=keys), patch.object(w.ui, "LIVE", True), patch.object(
+                    self.out, "isatty", return_value=True), patch.object(w.ui, "key", side_effect=events()), patch.object(
+                    w, "review", return_value=True):
+                w.change(c, "Build", name, "job/" + name + "/", check=True)
+                self.assertEqual(c.request.call_count, int(submits))
+
     def test_build(self):
         c = Mock()
         c.health.return_value = {}

@@ -90,7 +90,7 @@ def store_credential(c, folder, repo, key):
     print("Review trust and permissions. Removing a shared credential may break other jobs.")
     if c.http_opt_in:
         print("WARNING | Remote HTTP exposes this Git token too. Prefer HTTPS or a verified SSH tunnel.")
-    if input(f"Type STORE {key} to save this credential in Jenkins: ") != "STORE " + key:
+    if input(f"Type STORE {key} to save this credential in Jenkins: ", completion="STORE " + key) != "STORE " + key:
         raise Problem("Credential creation cancelled.")
     from skill_vault import Vault
     vault = Vault("Git checkout token", [c.url, domain, repo, username], input)

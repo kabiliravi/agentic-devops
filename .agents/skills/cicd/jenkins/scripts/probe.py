@@ -54,7 +54,7 @@ def run(c, suggestions):
     print(c.url, "|", name, "| agent", label, "|", " ".join(sorted(selected)))
     print("Creates a separate enabled job. Uses controller storage. Build may provision a paid agent.")
     print("Preserve evidence before manually removing the probe after review. Charges cannot be undone.")
-    if ask(f"Type CREATE {name} to create only the probe: ") != "CREATE " + name:
+    if ask(f"Type CREATE {name} to create only the probe: ", completion="CREATE " + name) != "CREATE " + name:
         return
     job = ET.Element("flow-definition")
     definition = ET.SubElement(job, "definition", {"class": "org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition"})
@@ -65,7 +65,7 @@ def run(c, suggestions):
     if code not in (200, 201):
         raise Problem(f"HTTP {code}. Check probe creation before retrying.")
     print("Probe created. Check its configuration in Jenkins before approving the build.")
-    if ask(f"Type BUILD {name} to use agent time: ") != "BUILD " + name:
+    if ask(f"Type BUILD {name} to use agent time: ", completion="BUILD " + name) != "BUILD " + name:
         return
     code, _, raw = c.request(route + "config.xml")
     if code != 200 or b"<!" in raw:

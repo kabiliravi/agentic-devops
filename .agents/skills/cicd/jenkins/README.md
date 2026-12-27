@@ -6,6 +6,10 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Completing Jenkins commands
+
+At a prompt marked **Tab completes**, press Tab on an empty line or after typing a matching prefix such as `BUILD `. Check the completed job path, then press Enter to submit. Backspace edits the line. Enter on an empty line cancels a build. J opens previous results when offered. Plain and redirected input require the full command.
+
 ## Walk through the task
 
 1. Choose controller and job.

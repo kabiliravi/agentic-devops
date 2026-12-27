@@ -62,7 +62,7 @@ def install():
     print(action, host, url, home)
     print("Foreground controller uses CPU, memory and disk. Existing jobs may resume and incur costs.")
     print("Stopping cannot reverse builds. Confirm private paths, backup and recovery access.")
-    if input(f"Type {action} {host} to proceed: ") != f"{action} {host}":
+    if input(f"Type {action} {host} to proceed: ", completion=f"{action} {host}") != f"{action} {host}":
         return
     session.stage("submitted")
     if fresh:

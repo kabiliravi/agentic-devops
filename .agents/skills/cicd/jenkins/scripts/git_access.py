@@ -190,7 +190,7 @@ def remote_setup(hint=""):
     print("Confirm the intended host, trusted helper ownership and service user before sudo.")
     print(command)
     print("The helper asks separately before key generation and credential storage.")
-    if input(f"Type RUN {dest} to start the helper: ") != "RUN " + dest:
+    if input(f"Type RUN {dest} to start the helper: ", completion="RUN " + dest) != "RUN " + dest:
         return False
     from terminal import reset
     reset()

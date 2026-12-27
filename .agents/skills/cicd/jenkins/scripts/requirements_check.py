@@ -473,7 +473,7 @@ def install_plugins(c, selected):
     print("Uninstall may not restore configurations. Restore the matching snapshot for rollback.")
     if getattr(c, "http_opt_in", False):
         print("WARNING | Unencrypted administration. Use a trusted HTTPS controller or SSH tunnel.")
-    if ask(f"Type INSTALL {names} to submit once: ") != "INSTALL " + names:
+    if ask(f"Type INSTALL {names} to submit once: ", completion="INSTALL " + names) != "INSTALL " + names:
         return False
     root = ET.Element("jenkins")
     for name in sorted(selected):

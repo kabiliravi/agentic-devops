@@ -261,18 +261,18 @@ def change(c, action, name, path, check=False, *, receipt_only=False):
         print("Type exactly:", phrase)
         if check:
             print("Optional: type J to inspect previous results before submitting.")
-        answer = input("Confirm new build (Enter cancels) > ")
+        answer = input("Confirm new build (Enter cancels) > ", completion=phrase)
         if check and answer.strip().upper() == "J":
             print("HISTORY ONLY | No new build submitted. Choose C to return to confirmation.")
             if not review(c, path, menu):
                 print("Cancelled. No new build submitted.")
                 return
             print("New build on", c.url, "| Type exactly:", phrase)
-            answer = input("Confirm new build (Enter cancels) > ")
+            answer = input("Confirm new build (Enter cancels) > ", completion=phrase)
         if answer != phrase:
             print("Cancelled. No new build submitted.")
             return
-    elif input(f"Confirm scope, environment, cost and tested recovery. Type {phrase}: ") != phrase:
+    elif input(f"Confirm scope, environment, cost and tested recovery. Type {phrase}: ", completion=phrase) != phrase:
         print("Cancelled.")
         return
     logbook.event("CHANGE", action + " approved")

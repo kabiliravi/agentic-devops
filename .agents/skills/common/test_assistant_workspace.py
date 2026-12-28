@@ -67,3 +67,42 @@ class Workspace(unittest.TestCase):
                 ai,"request") as send, patch("builtins.input",side_effect=["T","1","","X"]):
             self.assertIsNone(ai.choose_model("O","","fixture","python"))
             send.assert_not_called()
+
+class Defaults(unittest.TestCase):
+    def setUp(self):
+        self.ui = ai.help_ui()
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))/"shortcuts.json"
+        self.enterContext(patch.object(self.ui,"shortcut_file",return_value=self.path))
+        self.enterContext(patch("sys.stdin.isatty",return_value=True))
+        self.enterContext(patch("sys.stdout.isatty",return_value=True))
+        self.enterContext(patch.dict(ai._sessions,clear=True))
+        self.enterContext(patch.object(ai,"_rejected",set()))
+        ai.remember("O","gpt-6.3-astra","","token","fixture-token")
+
+    def test_shared_settings(self):
+        self.ui.save_shortcuts("editor",{"Accept":"ALT+B"})
+        self.assertEqual(ai.profile_label(),"OpenAI / gpt-6.3-astra")
+        ai.remember("H","model","","cli","fixture-token")
+        self.assertEqual(self.ui.preferences()["editor"]["Accept"],"ALT+B")
+        self.assertNotIn("fixture-token", self.path.read_text())
+        with patch.dict(ai.PROVIDERS,{"O":ai.PROVIDERS["O"]},clear=True):
+            self.assertFalse(ai.active_profile())
+
+    def test_silent_resume(self):
+        with patch.object(self.ui,"VT",True), patch.object(self.ui,"menu_key",return_value="S") as menu, patch(
+                "text_editor.edit",side_effect=lambda title,prompt,limit:prompt), patch(
+                "skill_vault.Vault.choose",return_value=("OpenAI","fixture-token")), patch.object(
+                ai,"choose_model") as picker, patch.object(ai,"interpreter",return_value="python"), patch.object(
+                ai,"request",return_value="done") as send, patch("builtins.input",side_effect=AssertionError):
+            result = ai.run("demo",self.path.parent,prepared=("H","go",""))
+            self.assertEqual(result[0],"done")
+            self.assertEqual(send.call_args.args[1:4],("O","gpt-6.3-astra","fixture-token"))
+            picker.assert_not_called()
+            menu.assert_called_once()
+
+    def test_rejection_only(self):
+        for code in (4,8,11,3):
+            with patch.object(ai.subprocess,"run",return_value=Mock(returncode=code)):
+                ai.request("exe","O","mini","fixture","hello")
+            self.assertEqual(("O","") in ai._rejected,code==3)
+        self.assertIn("qa_runsys_io_key",ai.bounded("prefix"+"x"*20000+"qa_runsys_io_key",16000))

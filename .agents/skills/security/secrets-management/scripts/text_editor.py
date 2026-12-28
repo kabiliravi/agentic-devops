@@ -179,6 +179,14 @@ def keyboard():
 def draw(buf,title,top,left,notice='',bar=None):
     cols,rows = shutil.get_terminal_size()
     w,h = max(4,cols-9),max(1,rows-5)
+    pane = []
+    if getattr(bar, 'reply', '') and rows >= 12:
+        import textwrap
+        count = min(rows//3, 12)
+        for line in clean(bar.reply[-3500:]).splitlines():
+            pane.extend(textwrap.wrap(line,width=max(10,cols-3)) or [''])
+        pane = ['Assistant | Alt+A > Conversation to scroll'] + pane[-count:]
+        h -= len(pane)
     lines = buf.text.split('\n')
     y = buf.text.count('\n',0,buf.pos)
     line_start = buf.text.rfind('\n',0,buf.pos)+1
@@ -189,6 +197,7 @@ def draw(buf,title,top,left,notice='',bar=None):
     strip = '\x1b[30;106m'
     reset = '\x1b[0m'
     output = [strip+clean(title).replace('\n',' ')[:cols-1]+reset]
+    output.extend(row[:cols-1] for row in pane)
     offset = sum(len(v)+1 for v in lines[:top])
     for i in range(top,top+h):
         row = lines[i] if i<len(lines) else ''
@@ -214,7 +223,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         ('Generate or refine','\x05','F4','AI'),('Accept','\x0f','^O','Accept'),('Cancel','\x18','^X','Cancel'),
         ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
-    sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+int(bar is not None)};{7+x-left}H')
+    sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H')
     sys.stdout.flush()
     return top,left,h
 
@@ -229,7 +238,10 @@ def assist(buf, title):
         start, end = 0, len(buf.text)
     try:
         print("AI editor |", title, "|", end-start, "characters. Only send approved, nonsecret text.")
-        instruction = input("Generate or refine how? Enter cancels > ").strip()
+        ui = skill_ai.help_ui()
+        interactive = ui.VT and sys.stdin.isatty() and sys.stdout.isatty()
+        instruction = ((edit("Generate or refine | "+skill_ai.profile_label()+" | Ctrl+O review",limit=2000) or "")
+                       if interactive else input("Generate or refine how? Enter cancels > ")).strip()
         if not instruction:
             return
         proposal = skill_ai.run("editor", None, composition=(instruction, buf.text[start:end]))
@@ -238,7 +250,8 @@ def assist(buf, title):
             return
         proposal = clean(proposal)
         skill_ai.help_ui().show_help("AI suggestion | Q returns to decision",proposal)
-        choice = input("R replace selection or whole draft, A append at end, Enter discard > ").strip().upper()
+        choice = (ui.menu_key("Apply suggestion?",[("R",">","Replace selection or text"),("A",">","Append"),("D","<","Discard")],ui.key,"D")
+                  if interactive else input("R replace selection or whole draft, A append at end, Enter discard > ").strip().upper())
         if choice == "R":
             buf.change(start,end,proposal)
         elif choice == "A":
@@ -251,6 +264,17 @@ def assist(buf, title):
 
 
 def edit(title, initial='', limit=24000, *, assistant=False):
+    try:
+        import skill_ui as ui
+    except ImportError:
+        import ui
+    if ui.VT and sys.stdin.isatty() and sys.stdout.isatty():
+        with ui.screen():
+            return edit_loop(title,initial,limit,assistant)
+    return edit_loop(title,initial,limit,assistant)
+
+
+def edit_loop(title,initial,limit,assistant):
     buf = Buffer(initial,limit)
     while True:
         value = _edit(title,initial,limit,buf,assistant)
@@ -274,7 +298,7 @@ def _edit(title,initial,limit,buf,assistant=False):
         lines = []
         while True:
             line = input('| ')
-            if assistant and line in ('/h','/r','/c','/test'):
+            if assistant and line in ('/h','/r','/c','/test','/select','/login','/chat','/clear'):
                 return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
@@ -289,7 +313,9 @@ def _edit(title,initial,limit,buf,assistant=False):
                 raise ValueError('Editor limit exceeded.')
     bar=ui.MenuBar('editor')
     if assistant:
-        bar.groups = dict(bar.groups, AI=[('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
+        bar.reply = assistant.get('reply','') if isinstance(assistant,dict) else ''
+        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Change provider or model','MODE_SELECT'),
+                                         ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
                                          ('Generate or refine','\x05')])
     top = left = 0
@@ -321,7 +347,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                     else:
                         buf.insert(k[1])
                     continue
-                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST'):
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST','MODE_CHAT','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text
                 if k == '\x05':
                     return _AI

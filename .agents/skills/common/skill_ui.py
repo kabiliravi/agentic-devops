@@ -469,14 +469,20 @@ def read_log(path):
     return [re.sub('[^ -~]', '?', line) for line in lines] or ['(empty)']
 
 
+_screen_depth = 0
+
+
 @contextmanager
 def screen():
-    if VT:
+    global _screen_depth
+    _screen_depth += 1
+    if VT and _screen_depth == 1:
         print('\033[?1049h\033[?25l', end='', flush=True)
     try:
         yield
     finally:
-        if VT:
+        _screen_depth -= 1
+        if VT and _screen_depth == 0:
             print('\033[0m\033[?25h\033[?1049l', end='', flush=True)
 
 
@@ -534,6 +540,23 @@ def bindings(scope):
             if code not in ('CONFIG','RESET','GUIDE')}
 
 
+def valid_ai(ai):
+    return (isinstance(ai,dict) and set(ai)=={'provider','model','resource','login'}
+            and all(isinstance(v,str) for v in ai.values())
+            and ai['provider'] in tuple('ZFVLTMOCGQHA')
+            and ai['login'] in ('token','cli','anonymous')
+            and (ai['login']=='token' or (ai['provider'],ai['login']) in [('H','cli'),('L','anonymous')])
+            and bool(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,120}',ai['model']))
+            and bool(re.fullmatch(r'[a-z0-9-]{0,64}',ai['resource']))
+            and not re.search(r'(?i)(sk-|gh[pousr]_|github_pat_|gsk_|AIza|AKIA)[\w-]{8,}',ai['model']+ai['resource']))
+
+
+def save_ai(ai):
+    if not valid_ai(ai):
+        raise ValueError('Invalid provider preferences')
+    _save_preferences('ai', ai)
+
+
 def preferences():
     path=shortcut_file()
     try:
@@ -541,6 +564,9 @@ def preferences():
             return {}
         raw=json.loads(path.read_text(encoding='utf8'))
         result={}
+        ai = raw.get('ai')
+        if valid_ai(ai):
+            result['ai'] = ai
         for section in BARS:
             valid={}
             for name,value in raw.get(section,{}).items():
@@ -556,6 +582,10 @@ def save_shortcuts(scope, changes):
     if scope not in BARS or any(name not in bindings(scope) or v not in allowed_shortcuts(scope)
                                for name,v in changes.items()) or len(set(changes.values()))!=len(changes):
         raise ValueError('Reserved or duplicate key')
+    _save_preferences(scope, changes)
+
+
+def _save_preferences(scope, changes):
     path=shortcut_file()
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     if path.is_symlink() or path.parent.is_symlink():

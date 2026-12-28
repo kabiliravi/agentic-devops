@@ -80,6 +80,7 @@ class Report:
     findings: list = field(default_factory=list)
     bindings: set = field(default_factory=set)
     groovy: list = field(default_factory=list, repr=False)
+    build_nodes: set = field(default_factory=set)
 
 
 def commands(report, text):
@@ -219,6 +220,7 @@ def diagnose(report, text):
 
 
 def console(report, text):
+    report.build_nodes.update(re.findall(r"(?m)^Running on ([A-Za-z0-9_. -]{1,80}) in [^\r\n]+",text))
     diagnose(report, text)
     report.checkout.read(text)
     count = 0
@@ -676,7 +678,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
                 local = (script, base)
         elif key == "T":
             from probe import run
-            run(c, report.tools)
+            run(c, report.tools, report)
         elif key in ("I", "P"):
             if installed is None:
                 print("Installation blocked until Jenkins returns the plugin inventory. Check permissions.")

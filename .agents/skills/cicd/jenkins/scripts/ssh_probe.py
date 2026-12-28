@@ -74,14 +74,14 @@ echo "Verified SSH account and SCP transfer"
     return "timeout(time: 3, unit: 'MINUTES') {\nnode('"+label+"') {\n"+body+"\n}\n}"
 
 
-def run(c,folder,key,target,port):
+def run(c,folder,key,target,port,report=None):
     import probe
     from deployment import confirm
     from credential_manager import secure
     secure(c)
     print("Separate verification job | Jenkins must log in as",target,"and transfer a temporary file.")
-    print("Use the label of the Linux node running your Pipeline. Verify it under Jenkins Nodes.")
-    label = ask("Trusted Linux Jenkins agent label (Enter cancels) > ").strip()
+    from node_picker import choose
+    label = choose(c,report,linux=True)
     if not label:
         return
     image = ask("Trusted Docker image (Enter runs directly on agent) > ")

@@ -157,7 +157,7 @@ class Deployment(unittest.TestCase):
             d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
         self.assertEqual(next(iter(menu.call_args_list[0].args[1])),"N")
         self.assertIn("PASS | Jenkins",menu.call_args.args[0])
-        run.assert_called_once_with(self.c,"","qa_key","root@qa.example","22")
+        run.assert_called_once_with(self.c,"","qa_key","root@qa.example","22",self.report)
         d.identity.assert_not_called()
         self.c.request.assert_not_called()
 
@@ -176,7 +176,7 @@ class Deployment(unittest.TestCase):
         with patch.object(session,"scope",{"deployment_target":saved}), patch.object(
                 d,"ask",side_effect=["y","y"]), patch("ssh_probe.run",return_value="FAILURE") as run:
             d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
-        run.assert_called_once_with(self.c,"","qa_key","deploy@host.example","2222")
+        run.assert_called_once_with(self.c,"","qa_key","deploy@host.example","2222",self.report)
         self.assertIn("unverified",menu.call_args.args[0])
 
     def test_guided_folder(self):

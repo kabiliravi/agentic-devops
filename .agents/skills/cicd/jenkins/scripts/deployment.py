@@ -254,7 +254,7 @@ def wizard(c, path, report, menu, guided=False):
             if action=="N":
                 result = ""
                 from ssh_probe import run
-                state = run(c,folder,key,target,port)
+                state = run(c,folder,key,target,port,report)
                 result = ("PASS | Jenkins SSH + SCP to "+target+" | " if state=="SUCCESS"
                           else "Jenkins SSH + SCP unverified | "+str(state or "cancelled")+" | ")
                 print(result,"Application Pipeline was not submitted.")

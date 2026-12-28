@@ -26,7 +26,7 @@ def script_for(label, tools):
     return "\n".join(lines + ["  }", "}", ""])
 
 
-def run(c, suggestions):
+def run(c, suggestions, report=None):
     if not c.auth:
         raise Problem("Login required for a probe job.")
     from session import session
@@ -36,7 +36,10 @@ def run(c, suggestions):
     print("Allowed:", " ".join(sorted(TOOLS)))
     default = " ".join(sorted(suggestions & TOOLS))
     selected = set(ask(f"Tools separated by spaces [{default}]: ").split()) or set(default.split())
-    label = session.ask("agent_label", "Exact agent label", automatic=False)
+    from node_picker import choose
+    label = choose(c,report)
+    if not label:
+        return
     script = script_for(label, selected)
     session.remember("agent_label", label)
     return submit(c,label,script,selected)

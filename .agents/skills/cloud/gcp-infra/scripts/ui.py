@@ -628,6 +628,8 @@ def key_label(code):
 class MenuBar:
     def __init__(self,scope):
         self.scope=scope
+        self.background = ''
+        self.opened = False
         self.groups=BARS[scope]
         self.custom=preferences().get(scope,{})
 
@@ -644,18 +646,32 @@ class MenuBar:
 
     def caption(self,width):
         names='  '.join('['+name[0]+']'+name[1:] for name in self.groups)
-        return ('F10  '+names+'  Alt/Opt or Ctrl+]')[:width]
+        return ('F10  '+names+'  Ctrl+]  Esc closes')[:width]
 
     def overlay(self,heading,lines,index=0,column=1):
         cols,rows=shutil.get_terminal_size()
-        count=max(1,rows-4)
-        start=max(0,index-count+1)
-        width=min(max(10,cols-2),max(map(len,[heading]+lines))+4)
-        col=max(1,min(column,cols-width))
-        out=['\033[H\033[2K'+paint(self.caption(cols-1),'30;106')]
-        for j,label in enumerate([heading]+lines[start:start+count]):
-            active=j>0 and j+start-1==index
-            out.append(f'\033[{j+2};{col}H'+paint((' '+label)[:width].ljust(width),'97;44' if active else '30;106'))
+        # Compose from the last clean frame, never from the previous dropdown.
+        self.opened = True
+        count = max(1, rows-5)
+        start = max(0,index-count+1)
+        width = min(max(1,cols-4), max(map(len,[heading]+lines))+2)
+        col = max(1,min(column,cols-width-2))
+        active_name = '['+heading[0]+']'+heading[1:]
+        caption = self.caption(cols-1).ljust(cols-1)
+        if heading in self.groups:
+            caption = caption.replace(active_name,paint(active_name,'97;44')+('\033[30;106m' if COLOR else ''))
+        out = [self.background, '\033[?25l\033[H'+paint(caption,'30;106')]
+        utf = 'utf' in (sys.stdout.encoding or '').lower()
+        tl,tr,bl,br,h,v = '╔╗╚╝═║' if utf else '++++-|'
+        edge = tl+h*width+tr
+        out.append(f'\033[2;{col}H'+paint(edge if heading in self.groups else
+                   tl+heading[:width].center(width,h)+tr,'30;106'))
+        visible = lines[start:start+count]
+        for j,label in enumerate(visible):
+            active = j+start==index
+            row = ('>' if active else ' ')+label
+            out.append(f'\033[{j+3};{col}H'+paint(v+row[:width].ljust(width)+v,'97;44' if active else '30;106'))
+        out.append(f'\033[{len(visible)+3};{col}H'+paint(bl+h*width+br,'30;106'))
         print(''.join(out),end='',flush=True)
 
     def pick(self,heading,items,read):
@@ -697,6 +713,14 @@ class MenuBar:
         read()
 
     def dispatch(self,k,read):
+        try:
+            return self._dispatch(k,read)
+        finally:
+            if self.opened:
+                self.opened = False
+                print(self.background + ('\033[?25h' if self.scope=='editor' else ''),end='',flush=True)
+
+    def _dispatch(self,k,read):
         if isinstance(k,tuple):
             return k
         event=menu_event(k)
@@ -732,7 +756,7 @@ class MenuBar:
                         if self.pick('Restore default keys?', ['Cancel','Reset'],read)=='Reset':
                             self.save({},read)
                     elif code=='GUIDE':
-                        self.overlay('Keyboard guide',['Alt/Option + bracketed letter','F10 or Ctrl+] opens menus',
+                        self.overlay('Keyboard guide',['F10 or Ctrl+] opens menus','Then type the bracketed letter without Alt',
                             'Arrows move, Enter runs, Esc returns','Help > Change shortcuts','Press any key to return'])
                         read()
                     else:
@@ -761,7 +785,10 @@ def frame(title, body, status, labels, position, count, bar=None):
         rows.append('|' + (body[i] if i < len(body) else ' '*width)
                     + ('#' if i == thumb else ':') + '|')
     rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(bar.hints(labels) if bar else labels, width+3)]
-    print(('\033[H\033[2J' if VT else '') + '\n'.join(rows), end='', flush=True)
+    rendered = ('\033[H\033[2J' if VT else '') + '\n'.join(rows)
+    if bar:
+        bar.background = rendered
+    print(rendered, end='', flush=True)
 
 
 def move(k, cursor, height, count):
@@ -769,7 +796,7 @@ def move(k, cursor, height, count):
                      'PGDN':height, 'HOME':-count, 'END':count}.get(k, 0)))
 
 
-def picker(entries, selected, getkey):
+def picker(entries, selected, getkey, title='Logs'):
     bar=MenuBar('picker')
     field, desc, left = 'M', True, 0
     while entries:
@@ -785,7 +812,7 @@ def picker(entries, selected, getkey):
             line = ('>' if active else ' ') + line[left:left+w-1].ljust(w-1)
             body.append(paint(line, '30;106') if active else line)
         sort = {'N':'Name', 'C':'Created', 'M':'Modified'}[field]
-        frame(f'Logs / {sort} ' + ('DESC' if desc else 'ASC') + f'  {index+1}/{len(items)}', body,
+        frame(f'{title} / {sort} ' + ('DESC' if desc else 'ASC') + f'  {index+1}/{len(items)}', body,
               'Created              Modified             Skill / File   | Left/Right scroll',
               ['N Name','C Created','M Modified','A Asc','D Desc','Enter Open','Esc Back'], index, len(items),bar)
         k = bar.dispatch(getkey(),getkey).upper()

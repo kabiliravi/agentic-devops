@@ -7,11 +7,17 @@ In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
 Press **Q** or Esc to return. No account or package installation is required to read help.
 
+## Save and resume assistant conversations
+
+In the **@** editor press **F10**, release it, then press **A**. Choose **Save conversation** or **Load conversation**. Plain terminals accept /save and /load. Each save creates a new encrypted snapshot with the current mode, all three drafts, recent conversation and last reply. Use arrows, Page Up/Down and Enter to preview a saved chat. Q returns from preview. Choose L to replace your current drafts. Save them first if needed. Loading keeps the current skill and provider, sends nothing and never runs tools.
+
+Both repositories share ~/.config/skill-cli/conversations under the same OS user. Names contain a UTC time and random suffix. Recent conversation is limited to 120,000 characters and follow-up previews use a shorter excerpt. Review sensitive text before saving. Redaction is best effort. Encryption uses Windows user DPAPI or Linux systemd-creds --user. If unavailable, saving stops. Tokens remain in the separate OS-bound vault, outside the picker and preferences.
+
 ## Remembered assistant and conversation
 
 The first interactive selection saves provider, model ID, endpoint resource or local port and login mode alongside shortcut overrides in ~/.config/skill-cli/shortcuts.json. Tokens belong in the OS vault. Choose SAVE once for reuse across launches. A session-only token stays in memory. Authentication rejection prompts for login again. Network errors and quota limits preserve the selection. Restricted skills only reuse allowed providers.
 
-The editor title shows the active provider and model. Use Alt+A for Conversation, Change provider or model, Manage login or New conversation. Ctrl+O opens an editable request preview. Continue with Ctrl+O and choose S to send. Follow-ups reuse the current model and show recent reply text above your draft. Review the included excerpts before changing providers. Conversation text stays out of preferences. Plain mode supports /chat, /select, /login and /clear.
+The editor title shows the active provider and model. Use F10 then A for Conversation, Change provider or model, Manage login or New conversation. Ctrl+O opens an editable request preview. Continue with Ctrl+O and choose S to send. Follow-ups reuse the current model and show recent reply text above your draft. Review the included excerpts before changing providers. Conversation text stays out of preferences. Plain mode supports /chat, /select, /login and /clear.
 
 ## Test OpenAI or Copilot access
 
@@ -23,7 +29,7 @@ At the model picker choose **T**, select the model and type **TEST**. This sends
 
 Press **@** to open the troubleshooting draft. It starts with supplied evidence or the latest available skill log excerpt, skipping empty starts. Jenkins prefers the latest filtered build summary. Check the job and build number, and remove sensitive details. Filters can miss secrets.
 
-Use **Alt+A** or **F10 → AI** to switch between troubleshooting, guide retrieval and script customization. Each keeps a separate draft during this session. **Run local test** lists the selected skill's Python unit tests. Review the file and command before RUN. Test code runs with your permissions and can affect files and services. Its output returns to the draft. No model-generated shell command runs automatically.
+Use **F10 → A** or **Ctrl+] → A** to switch between troubleshooting, guide retrieval and script customization. Each keeps a separate draft during this session. **Run local test** lists the selected skill's Python unit tests. Review the file and command before RUN. Test code runs with your permissions and can affect files and services. Its output returns to the draft. No model-generated shell command runs automatically.
 
 **Ctrl+O** reviews the request and provider choice. Only SEND transmits the preview. After a provider failure, press Enter to reopen your draft and try another model or provider. F4 rewrites text within the editor. In plain mode use /h, /r, /c or /test and a single dot to review.
 
@@ -31,7 +37,7 @@ A model list only verifies catalog access. For a billing error, check your API p
 
 ## Terminal menus and shortcuts
 
-In the full-screen editor, log viewer, file picker and read-only guide, use Alt or Option with the bracketed menu letter. If your host intercepts it, try F10 or Ctrl+]. Use left/right to change menus, up/down to choose an action, Enter to run and Esc to close. Option must send an Escape prefix. F4 opens editor AI assistance.
+In the full-screen editor, log viewer, file picker and read-only guide, press F10 or Ctrl+] and then the bracketed menu letter. Alt or Option is optional. Use left/right to change menus, up/down to choose an action, Enter to run and Esc to close. Option must send an Escape prefix. F4 opens editor AI assistance.
 
 Under Help choose Change shortcuts, select an action and choose an available function key or Alt letter from the list with Enter. Reset this view restores defaults. Both repositories share per-view overrides in ~/.config/skill-cli/shortcuts.json under your OS account. Only shortcut and nonsecret assistant preferences belong there. Read-only views keep editing disabled.
 

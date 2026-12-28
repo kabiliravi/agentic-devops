@@ -185,7 +185,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         count = min(rows//3, 12)
         for line in clean(bar.reply[-3500:]).splitlines():
             pane.extend(textwrap.wrap(line,width=max(10,cols-3)) or [''])
-        pane = ['Assistant | Alt+A > Conversation to scroll'] + pane[-count:]
+        pane = ['Assistant | F10 then A > Conversation to scroll'] + pane[-count:]
         h -= len(pane)
     lines = buf.text.split('\n')
     y = buf.text.count('\n',0,buf.pos)
@@ -223,7 +223,10 @@ def draw(buf,title,top,left,notice='',bar=None):
         ('Generate or refine','\x05','F4','AI'),('Accept','\x0f','^O','Accept'),('Cancel','\x18','^X','Cancel'),
         ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
-    sys.stdout.write('\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H')
+    rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
+    if bar:
+        bar.background = rendered
+    sys.stdout.write(rendered)
     sys.stdout.flush()
     return top,left,h
 
@@ -298,7 +301,7 @@ def _edit(title,initial,limit,buf,assistant=False):
         lines = []
         while True:
             line = input('| ')
-            if assistant and line in ('/h','/r','/c','/test','/select','/login','/chat','/clear'):
+            if assistant and line in ('/h','/r','/c','/test','/select','/login','/chat','/clear','/save','/load'):
                 return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
@@ -314,7 +317,8 @@ def _edit(title,initial,limit,buf,assistant=False):
     bar=ui.MenuBar('editor')
     if assistant:
         bar.reply = assistant.get('reply','') if isinstance(assistant,dict) else ''
-        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Change provider or model','MODE_SELECT'),
+        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Save conversation','MODE_SAVE'),
+                                         ('Load conversation','MODE_LOAD'),('Change provider or model','MODE_SELECT'),
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
                                          ('Generate or refine','\x05')])
@@ -347,7 +351,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                     else:
                         buf.insert(k[1])
                     continue
-                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST','MODE_CHAT','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text
                 if k == '\x05':
                     return _AI

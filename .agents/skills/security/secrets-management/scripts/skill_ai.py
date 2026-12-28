@@ -421,6 +421,110 @@ def bounded(text, limit):
     return text[:limit//3] + "\n[excerpt omitted]\n" + text[-(limit-limit//3-24):]
 
 
+CHAT_NAME = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{16}\.chat")
+
+
+def chat_folder():
+    base = help_ui().shortcut_file().parent
+    folder = base/"conversations"
+    if base.is_symlink() or folder.is_symlink() or folder.resolve() != base.parent.resolve()/base.name/"conversations":
+        raise OSError("Unsafe conversation directory.")
+    if any((parent/".git").exists() for parent in folder.resolve().parents):
+        raise OSError("Refusing a Git workspace.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not help_ui().private(folder) or (folder/".git").exists():
+        raise OSError("Private user directory required.")
+    return folder
+
+
+def chat_text(value):
+    for _, token in _sessions.values():
+        if token:
+            value = value.replace(token, "[redacted]")
+    value = re.sub(r"(?i)\bBearer\s+\S+", "Bearer [redacted]", value)
+    return clean(value)
+
+
+def save_chat(slug, mode, transcript, last, drafts):
+    from datetime import datetime, timezone
+    from secrets import token_hex
+    from skill_vault import crypt
+    folder = chat_folder()
+    name = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + token_hex(8) + ".chat"
+    # No settings, vault references, account details or executable state.
+    record = dict(version=1, skill=chat_text(slug)[:128], mode=mode,
+                  transcript=chat_text(transcript)[-120000:], last=chat_text(last)[:48000],
+                  drafts={k:chat_text(drafts[k])[:LIMIT] for k in ("H","R","C")})
+    raw = json.dumps(record,ensure_ascii=False).encode()
+    if len(raw)>1000000:
+        raise ValueError("Conversation too large.")
+    scope = "skill-chat-"+name
+    ciphertext = crypt(raw,scope)
+    if not ciphertext or ciphertext==raw or len(ciphertext)>2000000 or crypt(ciphertext,scope,True)!=raw:
+        raise OSError("Encryption verification failed.")
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp)/"snapshot"
+        stage.write_bytes(ciphertext)
+        stage.chmod(0o600)
+        os.replace(stage,folder/name)
+    return name
+
+
+def chat_files():
+    return sorted((p for p in chat_folder().iterdir() if CHAT_NAME.fullmatch(p.name)
+                   and not p.is_symlink() and p.is_file()), reverse=True)
+
+
+def load_chat(path):
+    from skill_vault import crypt
+    if path not in chat_files() or path.stat().st_size>2000000:
+        raise ValueError("Invalid conversation.")
+    raw = crypt(path.read_bytes(),"skill-chat-"+path.name,True)
+    if len(raw)>1000000:
+        raise ValueError
+    obj = json.loads(raw)
+    if (not isinstance(obj,dict) or obj.get("version")!=1 or obj.get("mode") not in ("H","R","C")
+            or not isinstance(obj.get("drafts"),dict)):
+        raise ValueError
+    for k,limit in (("skill",128),("transcript",120000),("last",48000)):
+        if not isinstance(obj.get(k),str) or len(obj[k])>limit:
+            raise ValueError
+    drafts = obj["drafts"]
+    if any(not isinstance(drafts.get(k),str) or len(drafts[k])>LIMIT for k in ("H","R","C")):
+        raise ValueError
+    return (chat_text(obj["skill"]),obj["mode"],chat_text(obj["transcript"]),chat_text(obj["last"]),
+            {k:chat_text(drafts[k]) for k in ("H","R","C")})
+
+
+def choose_chat(ui):
+    paths = chat_files()
+    if not paths:
+        ui.show_help("Saved conversations","No encrypted conversations found for this user.")
+        return
+    if ui.VT:
+        entries = [("Chat",p) for p in paths]
+        selected = ui.picker(entries,entries[0],ui.key,title="Conversations")
+        if not selected:
+            return
+        path = selected[1]
+    else:
+        for i,p in enumerate(paths,1):
+            print(i,p.name)
+        pick = input("Conversation number (Enter cancels) > ")
+        if not re.fullmatch("[0-9]{1,6}",pick) or not 1<=int(pick)<=len(paths):
+            return
+        path = paths[int(pick)-1]
+    snapshot = load_chat(path)
+    origin, mode, transcript, last, drafts = snapshot
+    ui.show_help("Preview | "+origin+" | Q returns",transcript+"\nDraft\n"+drafts[mode])
+    if ui.VT:
+        approved = ui.menu_key("Replace current chat and drafts? Save first to keep them.",
+            [("L",">","Load into this skill"),("B","<","Back")],ui.key,"B")=="L"
+    else:
+        approved = input("Type LOAD to replace this chat and drafts > ")=="LOAD"
+    return snapshot if approved else None
+
+
 def conversation(slug, folder, evidence):
     from text_editor import edit
     if not folder:
@@ -435,16 +539,34 @@ def conversation(slug, folder, evidence):
     ui = help_ui()
     names = {"H":"Troubleshoot", "R":"Ground in guides", "C":"Customize script or skill"}
     while True:
-        title = names[mode] + " | " + profile_label() + " | Alt+A options | Ctrl+O review"
+        title = names[mode] + " | " + profile_label() + " | F10 then A | Ctrl+O review"
         value = edit(title, drafts[mode], limit=LIMIT, assistant={"reply": last})
         if value is None:
             return
         if isinstance(value, tuple):
             command, drafts[mode] = value
-            if command == "CHAT":
+            if command in ("SAVE","LOAD"):
+                try:
+                    if command=="SAVE":
+                        filename = save_chat(slug,mode,transcript,last,drafts)
+                        ui.show_help("Conversation saved", "Encrypted snapshot | "+filename)
+                    else:
+                        snapshot = choose_chat(ui)
+                        if snapshot:
+                            _,mode,transcript,last,drafts = snapshot
+                            history = bounded(transcript,16000)
+                except (OSError,ValueError,RecursionError,subprocess.SubprocessError) as exc:
+                    if getattr(exc,"winerror",None)==2:
+                        ui.show_help("Windows encryption unavailable",
+                            "Use a desktop terminal under your own loaded Windows profile. No plaintext saved. Current draft retained.")
+                        continue
+                    ui.show_help("Conversation unavailable",
+                        "Check the private folder, file size and OS encryption service. No plaintext fallback. Current draft retained.")
+            elif command == "CHAT":
                 ui.show_help("Conversation | Q returns",transcript or "No messages yet.")
             elif command == "CLEAR":
                 history = transcript = last = ""
+                drafts = dict.fromkeys(names, "")
             elif command in ("SELECT","LOGIN"):
                 run(slug,folder,configure=command)
             elif command == "TEST":

@@ -106,3 +106,53 @@ class Defaults(unittest.TestCase):
                 ai.request("exe","O","mini","fixture","hello")
             self.assertEqual(("O","") in ai._rejected,code==3)
         self.assertIn("qa_runsys_io_key",ai.bounded("prefix"+"x"*20000+"qa_runsys_io_key",16000))
+
+
+class SavedChat(unittest.TestCase):
+    def setUp(self):
+        self.root=Path(self.enterContext(tempfile.TemporaryDirectory()))/"user"
+        self.enterContext(patch.object(ai.help_ui(),"shortcut_file",return_value=self.root/"shortcuts.json"))
+        self.enterContext(patch.dict(ai._sessions,{("O",""):("OpenAI","fixture-active-token")},clear=True))
+        self.store={}
+        def backend(data,scope,decrypt=False):
+            if decrypt:
+                if self.store.get(scope,(None,))[0]!=data:
+                    raise ValueError
+                return self.store[scope][1]
+            self.store[scope]=(b"opaque",data)
+            return b"opaque"
+        self.enterContext(patch("skill_vault.crypt",side_effect=backend))
+
+    def test_private_snapshot(self):
+        drafts={"H":"token=fixture-secret","C":"work","R":"review"}
+        name=ai.save_chat("jenkins","C","original fixture-active-token","Bearer sensitive",drafts)
+        path=self.root/"conversations"/name
+        (path.parent/"hidden.cred").write_bytes(b"unrelated")
+        self.assertEqual(ai.chat_files(),[path])
+        self.assertEqual(path.read_bytes(),b"opaque")
+        original,mode,chat,last,restored=ai.load_chat(path)
+        self.assertEqual((original,mode,restored["C"]),("jenkins","C","work"))
+        self.assertIn("original",chat)
+        self.assertNotIn("fixture",chat+restored["H"])
+        self.assertNotIn("sensitive",last)
+        path.write_bytes(b"tampered")
+        with self.assertRaises(ValueError):
+            ai.load_chat(path)
+        with self.assertRaises(ValueError):
+            ai.load_chat(path.parent/"hidden.cred")
+
+    def test_no_plaintext_fallback(self):
+        with patch("skill_vault.crypt",side_effect=OSError()),self.assertRaises(OSError):
+            ai.save_chat("demo","H","private","reply",dict(H="",R="",C=""))
+        self.assertEqual(list(ai.chat_folder().iterdir()),[])
+
+    def test_cross_skill_resume(self):
+        ai.save_chat("jenkins","H","previous question","last reply",dict(H="follow up",R="",C=""))
+        ui=ai.help_ui()
+        with patch.object(ui,"VT",True),patch.object(ui,"picker",side_effect=lambda rows,*a,**kw:rows[0]), \
+             patch.object(ui,"menu_key",return_value="L"),patch.object(ui,"show_help"), \
+             patch("text_editor.edit",side_effect=[("LOAD",""),None]) as edit,patch.object(ai,"request") as send:
+            ai.workspace("planning",self.root,"")
+        self.assertEqual(edit.call_args.args[1],"follow up")
+        self.assertEqual(edit.call_args.kwargs["assistant"]["reply"],"last reply")
+        send.assert_not_called()

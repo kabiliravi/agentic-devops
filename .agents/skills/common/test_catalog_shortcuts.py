@@ -80,6 +80,17 @@ class Keyboard(unittest.TestCase):
         self.assertEqual(ui.win_key(chr(68)),'F10')
         self.assertEqual(ui.win_key(chr(35)),'ALT+H')
 
+    def test_dropdown_restores_clean_frame(self):
+        for scope in ("editor","logs","viewer","picker"):
+            bar=ui.MenuBar(scope)
+            bar.background="original document and selection"
+            stream=io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                result=bar.dispatch("F10",iter(["RIGHT","LEFT","ESC"]).__next__)
+            self.assertEqual(result,"")
+            self.assertEqual(stream.getvalue().count(bar.background),4)
+            self.assertIn(bar.background,stream.getvalue()[-50:])
+
     def test_menu_actions(self):
         for scope,trigger,keys,expected in [
                 ('editor','F4',[],'\x05'),('editor','ALT+A',['\r'],'\x05'),

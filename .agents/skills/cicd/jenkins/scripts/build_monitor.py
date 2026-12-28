@@ -87,7 +87,7 @@ def filtered(text, report):
     return lines + ["Diagnosis | " + hint for hint in vars(report).get("findings", [])]
 
 
-def capture(c, path, number, state, report=None):
+def capture(c, path, number, state, report=None, *, announce=True):
     from requirements_check import Report, console
     from checkout_review import preview
     job = job_name(path)
@@ -105,7 +105,7 @@ def capture(c, path, number, state, report=None):
     console(findings, text)
     lines = filtered(text, findings)
     saved = logbook.capture(job, number, state, lines + ["Result | " + state])
-    for hint in dict.fromkeys(lines):
+    for hint in (dict.fromkeys(lines) if announce else ()):
         if hint.startswith(("Diagnosis | ", "Missing Jenkins credential ID |")):
             print(hint)
     if report is None and state not in ("SUCCESS", "RUNNING"):

@@ -372,7 +372,7 @@ def inspect(c, path, xml=None, local=None, build="lastBuild"):
             report.status = f"Build #{number} {state}"
             event("BUILD", report.status)
             from build_monitor import capture
-            capture(c, path, number, state, report)
+            capture(c, path, number, state, report, announce=False)
         except Problem:
             report.notes.add("Build evidence unavailable, too large or no build yet.")
     return report
@@ -445,7 +445,7 @@ def inventory(c, report):
 
 
 def report_job(report, connected=True):
-    for hint in report.findings:
+    for hint in dict.fromkeys(report.findings):
         print("Diagnosis |", hint)
     for key in sorted(report.bindings):
         print("Missing Pipeline credential |", key, "| Check withCredentials type and job scope.")
@@ -523,6 +523,31 @@ def install_plugins(c, selected):
     return True
 
 
+def guided_ssh(c, path, report, menu, local, build):
+    from deployment import wizard
+    from credential_manager import secure
+    if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
+        from workflow import secure_address
+        from controller import Controller
+        print("SSH credential setup requires a secure Jenkins connection. The original session stays unchanged.")
+        url = secure_address(c, repair=True)
+        if not url:
+            return
+        c = Controller(url)
+        if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
+            raise Problem("Expected HTTPS or a verified tunnel.")
+        c.login()
+        secure(c)
+        print("Rechecking job and build on",c.url,path,build)
+        fresh = inspect(c,path,None,local,build)
+        if not fresh.bindings or fresh.bindings != report.bindings or fresh.status != report.status:
+            print("Build or missing IDs changed. Reopen J on the verified controller.")
+            return
+        report = fresh
+    secure(c)
+    wizard(c,path,report,menu,guided=True)
+
+
 def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None, first_scan=False):
     attempted = set()
     offered = set()
@@ -532,7 +557,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         report_job(report)
         suggested = None
         if report.bindings and not first_scan:
-            from deployment import discover, offer, wizard
+            from deployment import discover, offer
             signature = (tuple(sorted(report.bindings)), tuple(sorted(discover(report))))
             if signature not in offered:
                 offered.add(signature)
@@ -542,7 +567,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
                     manage(c,path,report,menu)
                     return False
                 if suggested == "E":
-                    wizard(c, path, report, menu, guided=True)
+                    guided_ssh(c,path,report,menu,local,build)
                     return False
                 elif suggested == "P":
                     from credential_repair import check_bindings

@@ -28,6 +28,45 @@ class Deployment(unittest.TestCase):
     def guided(self):
         d.wizard(self.c,"job/team/job/demo/",self.report,Mock(side_effect=["W","I","0"]))
 
+    def test_partial_ssh_setup(self):
+        self.report.groovy=[]
+        menu=Mock(return_value="0")
+        d.offer(self.report,menu)
+        self.assertIn("E",menu.call_args.args[1])
+        with patch.object(d,"ask",side_effect=["y","deploy@server.example"]), patch.object(
+                d,"inspect_ids",return_value=set()) as ids:
+            d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
+            ids.assert_called_once()
+            self.assertIn("qa_key",menu.call_args.args[0])
+        self.c.request.assert_not_called()
+
+    def test_unknown_binding_requires_confirmation(self):
+        self.report.groovy=[]
+        with patch.object(d,"ask",return_value=""):
+            d.wizard(self.c,"job/demo/",self.report,Mock(),guided=True)
+        self.ids.assert_not_called()
+
+    def test_wrong_type_no_ssh_offer(self):
+        self.report.groovy=[("file",SOURCE.replace("file(","string("),None)]
+        menu=Mock()
+        d.offer(self.report,menu)
+        self.assertNotIn("E",menu.call_args.args[1])
+
+    def test_secure_recheck(self):
+        import requirements_check as check
+        self.c.parts.scheme="http"
+        self.c.parts.hostname="ci.example"
+        self.report.status="Build #13 FAILURE"
+        with patch("workflow.secure_address",return_value="https://ci.example"), patch(
+                "controller.Controller") as client, patch.object(check,"inspect") as scan, patch.object(d,"wizard") as wizard:
+            client.return_value.parts.scheme="https"
+            scan.return_value=SimpleNamespace(bindings=set())
+            check.guided_ssh(self.c,"job/demo/",self.report,Mock(),None,"13")
+            wizard.assert_not_called()
+            scan.return_value=self.report
+            check.guided_ssh(self.c,"job/demo/",self.report,Mock(),None,"13")
+            self.assertIs(wizard.call_args.args[0],client.return_value)
+
     def test_file_binding_only(self):
         self.assertEqual(list(d.discover(self.report)),[("qa_key","root@qa.example")])
         self.report.groovy=[("file",SOURCE.replace("file(","string("),None)]

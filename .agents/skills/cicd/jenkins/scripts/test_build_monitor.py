@@ -62,6 +62,14 @@ Finished: FAILURE"""
         for phrase in ("rs_website", "expected website", "URL validation", "FindAllHosts", "Release risk", "qa_runsys_io_key"):
             self.assertIn(phrase, log)
             self.assertIn(phrase, self.out.getvalue())
+        before = self.out.tell()
+        diagnostic = requirements_check.Report()
+        with patch.object(self.c,"request",return_value=(200,{},text.encode())):
+            monitor.capture(self.c, PATH, 9, "FAILURE", diagnostic, announce=False)
+        requirements_check.report_job(diagnostic)
+        shown = self.out.getvalue()[before:]
+        for phrase in ("Release risk", "FindAllHosts", "qa_runsys_io_key"):
+            self.assertEqual(shown.count(phrase), 1)
         self.assertNotIn("hidden-host", log)
         self.assertEqual(report.bindings, {"qa_runsys_io_key"})
         report.groovy.append(("file", "withCredentials([file(credentialsId: 'qa_runsys_io_key', variable: 'SECRET')])", None))

@@ -87,11 +87,15 @@ def offer(report, menu):
     if matches:
         title = "Missing Secret file | " + " | ".join(key+" -> "+host for key,host in matches)
         return menu(title, {"E":"Start guided SSH repair now", "B":"Manage job credentials", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
-    return menu("Missing credential | "+", ".join(sorted(report.bindings)), {
+    options = {
         "B":"Manage job credentials" if report.groovy else "Inspect missing credential IDs",
         "W":"Inspect Jenkins workspace for deployment target",
         "S":"Select local Jenkinsfile at the build revision",
-        "0":"Skip repair and review diagnostics"})
+        "0":"Skip repair and review diagnostics"}
+    refs = references(report)
+    if any(not refs.get(k) or refs[k]=={"file"} for k in report.bindings):
+        options["E"] = "Guided SSH setup | verify Secret file binding and destination"
+    return menu("Missing credential | "+", ".join(sorted(report.bindings)), options)
 
 
 def wizard(c, path, report, menu, guided=False):
@@ -100,7 +104,24 @@ def wizard(c, path, report, menu, guided=False):
         matches = {pair:value for pair,value in matches.items() if pair[0] in report.bindings}
     if not matches:
         print("No SSH target detected. Check the exact revision with W or S. Enter an approved Secret file ID for manual setup.")
-        manual = ask("Secret file credential ID (Enter cancels) > ")
+        refs = references(report)
+        candidates = sorted(k for k in report.bindings if re.fullmatch(ID,k)
+                            and refs.get(k,set()) in (set(),{"file"}))
+        if guided:
+            if not candidates:
+                print("No compatible missing ID. Use B to inspect binding types.")
+                return
+            for index, candidate in enumerate(candidates,1):
+                print(index, candidate)
+            number = "1" if len(candidates)==1 else ask("Credential number > ")
+            if number not in {str(i+1) for i in range(len(candidates))}:
+                return
+            manual = candidates[int(number)-1]
+            print("Verify",manual,"uses file(...) for an SSH private key in the selected revision.")
+            if ask("Confirmed Secret file for SSH? [y/N] > ").lower()!="y":
+                return
+        else:
+            manual = ask("Secret file credential ID (Enter cancels) > ")
         if not manual:
             return
         if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
@@ -125,7 +146,8 @@ def wizard(c, path, report, menu, guided=False):
     access.validate(target,port)
     folder = parent(path)
     selected = None
-    review(text, report)
+    if not guided:
+        review(text, report)
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
     change_target = False
     while True:

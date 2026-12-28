@@ -25,15 +25,18 @@ from menus import ExitCLI, letters, menu
 FANCY = sys.stdout.isatty() and not os.getenv("JENKINS_PLAIN") and sys.stdout.encoding.lower() == "utf-8"
 
 
-def secure_address(client, *, level="login"):
+def secure_address(client, *, level="login", repair=False):
     print("WARNING | HTTP is unencrypted. Anyone on the network path can read or change")
     print("requests and steal your API token. Prefer HTTPS or SSH. Use a temporary scoped token.")
     while True:
-        key = menu(client.url, {"HTTP": "Accept the risk and authenticate over HTTP for this session",
+        choices = {"HTTP": "Accept the risk and authenticate over HTTP for this session",
                                 "T": "How to generate a Jenkins API token",
                                 "1": "Use the controller's HTTPS URL",
                                 "2": "Connect through an SSH tunnel",
-                                "3": "Enter a different URL", "0": "Back"}, level=level)
+                                "3": "Enter a different URL", "0": "Back"}
+        if repair:
+            choices = {k:choices[k] for k in ("1","2","0")}
+        key = menu(client.url, choices, level=level)
         if key == "0":
             return None
         if key == "T":

@@ -10,6 +10,8 @@
 
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
 
+If **J** reports a missing credential without Pipeline source, choose **E** directly if you have verified the SSH Secret file binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **E** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Leave the tunnel open throughout setup. A failed test gate still requires a separate application fix.
+
 1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse an existing key or **G** to generate one here using the shared Linux SSH helper. No separate Linux menu step is needed. Approve public key installation only if needed.
 3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.

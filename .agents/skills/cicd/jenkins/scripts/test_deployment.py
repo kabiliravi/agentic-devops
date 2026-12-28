@@ -150,6 +150,35 @@ class Deployment(unittest.TestCase):
         self.assertIn("SSH TEST FAILED",menu.call_args.args[0])
         self.c.request.assert_not_called()
 
+    def test_resume_visible(self):
+        self.ids.return_value={"qa_key"}
+        menu=Mock(side_effect=["N","0"])
+        with patch("ssh_probe.run",return_value="SUCCESS") as run:
+            d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
+        self.assertEqual(next(iter(menu.call_args_list[0].args[1])),"N")
+        self.assertIn("PASS | Jenkins",menu.call_args.args[0])
+        run.assert_called_once_with(self.c,"","qa_key","root@qa.example","22")
+        d.identity.assert_not_called()
+        self.c.request.assert_not_called()
+
+    def test_resume_local(self):
+        menu=Mock(side_effect=["T","I","0","0"])
+        d.wizard(self.c,"job/demo/",self.report,menu)
+        self.connect.assert_called_once()
+        self.c.request.assert_not_called()
+
+    def test_resume_manual_target(self):
+        from session import session
+        self.report.groovy=[]
+        self.ids.return_value={"qa_key"}
+        saved=d.resume_id("job/demo/","qa_key")+"deploy@host.example:2222"
+        menu=Mock(side_effect=["N","0"])
+        with patch.object(session,"scope",{"deployment_target":saved}), patch.object(
+                d,"ask",side_effect=["y","y"]), patch("ssh_probe.run",return_value="FAILURE") as run:
+            d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
+        run.assert_called_once_with(self.c,"","qa_key","deploy@host.example","2222")
+        self.assertIn("unverified",menu.call_args.args[0])
+
     def test_guided_folder(self):
         self.guided()
         self.connect.assert_called_once()

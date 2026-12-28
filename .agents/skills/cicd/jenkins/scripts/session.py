@@ -9,7 +9,7 @@ import re
 from terminal import ask as input
 import tempfile
 
-FIELDS = {"job", "folder", "number", "source", "branch", "script", "port", "war",
+FIELDS = {"deployment_target", "job", "folder", "number", "source", "branch", "script", "port", "war",
           "method", "api", "guided", "copy", "checkout", "guide", "ssh_host", "ssh_port", "ssh_repo",
           "checkout_dir", "checkout_file", "diagnostic_build", "agent_label", "probe_job", "body_kind", "token_kind", "resource", "remote_dir"}
 ACTIONS = set("1234567QCEDBPAHGJR") | {"install", "connect"}
@@ -19,6 +19,8 @@ STAGES = {"draft", "menu", "submitted"}
 def safe(field, value):
     if field not in FIELDS or not isinstance(value, str) or len(value) > 2048 or not value.isprintable():
         return False
+    if field == "deployment_target":
+        return bool(re.fullmatch(r"[0-9a-f]{24} [A-Za-z_][A-Za-z0-9_.-]{0,62}[$]?@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[0-9]{1,5}",value))
     if field in ("job", "folder", "copy"):
         return bool(re.fullmatch(r"[A-Za-z0-9_./ -]*", value))
     if field == "resource":

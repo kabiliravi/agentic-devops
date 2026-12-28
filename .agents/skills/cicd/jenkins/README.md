@@ -8,6 +8,12 @@
 
 
 
+## Resume when the credential already exists
+
+**J ? B** opens repair for the selected Pipeline and failed build. For manual setup, confirm the saved destination only if the account, hostname and port match. The CLI remembers the last destination for the matching Jenkins session, job and credential ID. It never restores an approval. The historical build can still report a missing credential after provisioning.
+
+When the ID is visible, choose **N** to verify the Jenkins credential directly. No local deployment private key is required. Select the trusted Linux node label and optionally a trusted Docker image. Verify the server host fingerprint, accept a fresh test job name in the same folder and review TRUST, CREATE and BUILD separately. A pass checks the remote username and an SCP round trip using a temporary file. The application job is untouched. Review and remove the separate test job when finished. A successful probe does not check application permissions or the deployment Pipeline's own host key configuration.
+
 ## After testing a deployment key
 
 **T** tests passwordless SSH from the computer running the CLI. Check the displayed login and machine name. **PASS** opens a result menu. **Esc** finishes without storing a credential. **V** checks visibility of the Jenkins credential ID. **C** continues with the tested key and requires separate STORE approval. **N** tests an already stored credential from a Jenkins agent using a separate probe. A local pass does not establish agent access or change the original build result.

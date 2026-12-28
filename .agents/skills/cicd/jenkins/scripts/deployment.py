@@ -131,7 +131,13 @@ def key_choices(candidate):
     return options, fingerprint
 
 
+def resume_id(path,key):
+    return hashlib.sha256((path+"|"+key).encode()).hexdigest()[:24]+" "
+
+
 def wizard(c, path, report, menu, guided=False):
+    from session import session
+    manual_port = "22"
     print(context(path,report))
     print("Deployment destination = the machine this Pipeline connects to using SSH and SCP.")
     matches = discover(report)
@@ -161,8 +167,17 @@ def wizard(c, path, report, menu, guided=False):
             return
         if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
             raise Problem("Invalid ID or incompatible binding.")
-        print("For a new service account use runsys-worker-sa@your-host and choose L next. You will sign in as an existing administrator.")
-        destination = ask("Deployment destination (SSH account@hostname or account@IPv4) > ")
+        saved = (session.scope or {}).get("deployment_target","")
+        prefix = resume_id(path,manual)
+        destination = ""
+        if saved.startswith(prefix):
+            previous, previous_port = saved[len(prefix):].rsplit(":",1)
+            access.validate(previous,previous_port)
+            if ask(f"Resume destination {previous}:{previous_port} for {manual}? [y/N] > ").lower()=="y":
+                destination,manual_port = previous,previous_port
+        if not destination:
+            print("Use your existing deployment account. Only choose L if it needs setup.")
+            destination = ask("Deployment destination (SSH account@hostname or account@IPv4) > ")
         if not re.fullmatch(TARGET,destination):
             raise Problem("Invalid destination.")
         matches[(manual,destination)] = ("manual configuration","",0)
@@ -176,7 +191,7 @@ def wizard(c, path, report, menu, guided=False):
     name, text, offset = matches[(original,target)]
     key = original
     ports = set(re.findall(r"\b(?:ssh\s+[^\n]*?-p|scp\s+[^\n]*?-P)\s+(\d{1,5})\b",text))
-    port = next(iter(ports)) if len(ports)==1 else "22"
+    port = next(iter(ports)) if len(ports)==1 else manual_port
     if len(ports)>1:
         port = ask("Multiple SSH ports found. Confirm destination port > ")
     access.validate(target,port)
@@ -189,13 +204,16 @@ def wizard(c, path, report, menu, guided=False):
     pending = ""
     result = ""
     while True:
+        value = resume_id(path,key)+target+":"+port
+        if (session.scope or {}).get("deployment_target")!=value:
+            session.remember("deployment_target",value)
         action = pending or ("W" if guided else menu(result+context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "L":"Create or verify deployment service account on Linux",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
-            "A":"Authorize selected public key", "T":"Test selected SSH key",
+            "A":"Authorize selected public key", "T":"Test from this computer using a local key",
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
-            "U":"Change SSH account, host or port", "N":"Separate Jenkins SSH and SCP probe",
+            "U":"Change SSH account, host or port", "N":"Test stored Jenkins credential from an agent | SSH and SCP",
             "P":"Review Pipeline risks", "0":"Back"}))
         guided, pending = pending in ("L","U","R"), ""
         if action=="0":
@@ -236,7 +254,10 @@ def wizard(c, path, report, menu, guided=False):
             if action=="N":
                 result = ""
                 from ssh_probe import run
-                run(c,folder,key,target,port)
+                state = run(c,folder,key,target,port)
+                result = ("PASS | Jenkins SSH + SCP to "+target+" | " if state=="SUCCESS"
+                          else "Jenkins SSH + SCP unverified | "+str(state or "cancelled")+" | ")
+                print(result,"Application Pipeline was not submitted.")
                 continue
             if action=="R":
                 new = ask("New credential ID (Enter cancels) > ")
@@ -248,10 +269,39 @@ def wizard(c, path, report, menu, guided=False):
             if action in ("W","V","C"):
                 exists = key in inspect_ids(c,folder)
                 print(key, "visible, verify kind and scope" if exists else "not visible in default domains")
-                if action=="V":
-                    result = ("SSH passed | " if result.startswith("SSH PASS") else "") + ("ID visible | Check scope before N | " if exists else "ID not visible | C reviews creation | ")
-                if action=="V" or exists:
+                if exists:
+                    print("The selected build is historical. Visibility today does not prove SSH access.")
+                    print("No local private key or credential creation is needed for the Jenkins test.")
+                    choice = menu("Resume | "+key+" visible | "+target+":"+port+" | "+context(path,report),{
+                        "N":"Recommended | Test Jenkins SSH and SCP as "+target.split("@")[0],
+                        "T":"Optional | Test a local key from this computer only",
+                        "U":"Change deployment account, host or port",
+                        "0":"Return to credential tools"})
+                    pending = choice if choice in ("N","T","U") else ""
+                    result = "ID visible | N tests Jenkins access | "
                     continue
+                if action=="V":
+                    result = "ID not visible | W guides setup | "
+                    continue
+            if action=="T" and not selected:
+                candidate = location(target if port=="22" else target+":"+port,key)
+                print("Local SSH test only. Jenkins uses its own stored credential.")
+                choices, fingerprint = key_choices(candidate)
+                local = {k:v for k,v in choices.items() if k in ("I","F")}
+                local.update({"N":"Use Jenkins instead | no local private key needed","0":"Cancel local test"})
+                pick = menu("Local SSH test | "+target,local)
+                if pick=="N":
+                    pending="N"
+                    continue
+                if pick=="F":
+                    raw=ask("Absolute local private key path (Enter cancels) > ").strip('"')
+                    if not raw:
+                        continue
+                    candidate=Path(raw).expanduser()
+                    fingerprint=identity(candidate)[2]
+                elif pick!="I" or not fingerprint:
+                    continue
+                selected=(candidate,fingerprint)
             expected = None
             if action=="W":
                 print("Step 1 | Jenkins will use",key,"for SSH and SCP to",target,"port",port)

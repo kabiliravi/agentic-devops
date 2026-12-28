@@ -79,7 +79,11 @@ def run(c,folder,key,target,port):
     from deployment import confirm
     from credential_manager import secure
     secure(c)
-    label = ask("Trusted Linux Jenkins agent label > ")
+    print("Separate verification job | Jenkins must log in as",target,"and transfer a temporary file.")
+    print("Use the label of the Linux node running your Pipeline. Verify it under Jenkins Nodes.")
+    label = ask("Trusted Linux Jenkins agent label (Enter cancels) > ").strip()
+    if not label:
+        return
     image = ask("Trusted Docker image (Enter runs directly on agent) > ")
     hosts = pin(target,port)
     print("Verify all host fingerprints independently. A trusted agent and image can access the key.")
@@ -87,4 +91,4 @@ def run(c,folder,key,target,port):
     print("Writes a temporary SCP marker and removes it. Interrupted probes may leave temporary files.")
     confirm("TRUST",target+":"+port)
     script = pipeline(label,image,target,port,key,hosts)
-    probe.submit(c,label,script,["SSH","SCP",key,target],required_folder=folder)
+    return probe.submit(c,label,script,["SSH","SCP",key,target],required_folder=folder)

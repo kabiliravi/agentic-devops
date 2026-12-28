@@ -46,8 +46,15 @@ def submit(c,label,script,selected,required_folder=None):
     from session import session
     from workflow import job_path
     if required_folder is not None:
-        print("Use a new cli-probe- job in",required_folder or "the controller's top level")
-    name = session.ask("probe_job", "New probe job path in a test folder", automatic=False)
+        import secrets
+        from build_monitor import job_name
+        prefix = job_name(required_folder)+"/" if required_folder else ""
+        suggested = prefix+"cli-probe-ssh-"+secrets.token_hex(4)
+        name = ask(f"Separate SSH test job [{suggested}] (Enter accepts, ! cancels) > ") or suggested
+        if name=="!":
+            return
+    else:
+        name = session.ask("probe_job", "New probe job path in a test folder", automatic=False)
     route = job_path(name)
     parent, _, leaf = name.rpartition("/")
     folder = job_path(parent) if parent else ""

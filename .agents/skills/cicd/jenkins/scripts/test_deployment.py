@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 import unittest
+import xml.etree.ElementTree as ET
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import deployment as d
@@ -36,7 +37,7 @@ class Deployment(unittest.TestCase):
         self.connect.assert_called_once()
         args,kwargs = self.c.request.call_args
         self.assertEqual(args[0],"job/team/credentials/store/folder/domain/_/createCredentials")
-        xml=d.ET.fromstring(kwargs["body"])
+        xml=ET.fromstring(kwargs["body"])
         self.assertEqual(xml.tag,d.KIND)
         self.assertEqual(d.base64.b64decode(xml.findtext("secretBytes")),b"fixture")
         self.c.read.assert_called_once()

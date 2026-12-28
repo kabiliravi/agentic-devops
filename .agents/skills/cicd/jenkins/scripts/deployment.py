@@ -8,13 +8,13 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
-import xml.etree.ElementTree as ET
+from credential_manager import KINDS, create, references
 
 from controller import Problem
 from credential_repair import parent, inspect_ids
 from terminal import ask, run_external
 
-KIND = "org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl"
+KIND = KINDS["file"][1]
 ID = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
 USER = r"[A-Za-z_][A-Za-z0-9_-]{0,31}"
 TARGET = USER + r"@[A-Za-z0-9][A-Za-z0-9.-]{0,252}"
@@ -22,11 +22,12 @@ TARGET = USER + r"@[A-Za-z0-9][A-Za-z0-9.-]{0,252}"
 
 def discover(report):
     found = {}
+    kinds = references(report)
     for name, text, _ in report.groovy:
         for m in re.finditer(r"\bfile\s*\(([^()]{1,1500})\)", text):
             cred = re.search(r"""credentialsId\s*:\s*['"]([\w.-]+)['"]""", m[1])
             var = re.search(r"""variable\s*:\s*['"](\w+)['"]""", m[1])
-            if not cred or not var or not re.fullmatch(ID, cred[1]):
+            if not cred or not var or not re.fullmatch(ID, cred[1]) or kinds.get(cred[1]) != {"file"}:
                 continue
             for line in text[m.end():].splitlines():
                 if "withCredentials" in line:
@@ -92,7 +93,7 @@ def connect(target, command, path=None):
         opts += ["-T","-o","StrictHostKeyChecking=yes","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
                  "-o","IdentityAgent=none","-o","PreferredAuthentications=publickey","-i",str(path)]
     else:
-        print("Verify first-use host fingerprint against the QA console before accepting.")
+        print("Verify first-use host fingerprint against the server console before accepting.")
         opts += ["-t","-o","StrictHostKeyChecking=ask"]
     if run_external(opts+[target,command], timeout=120).returncode:
         raise Problem("SSH failed. Verify host trust, account, port 22 and key permissions.")
@@ -100,7 +101,7 @@ def connect(target, command, path=None):
 
 def authorize(target, public, fingerprint):
     user, host = target.split("@")
-    operator = ask("Existing QA SSH account with sudo (Enter uses target account) > ") or user
+    operator = ask("Existing destination SSH account with sudo (Enter uses target account) > ") or user
     if not re.fullmatch(USER,operator):
         raise Problem("Invalid operator account.")
     print("Grant persistent shell access to", target, fingerprint, "using", operator)
@@ -124,30 +125,9 @@ fi'''
     connect(operator+"@"+host,prefix+"sh -c "+shlex.quote(script)+" sh "+shlex.quote(public))
 
 
-def secure(c):
-    if not c.auth or not (c.parts.scheme == "https" or c.parts.hostname in ("127.0.0.1","::1")):
-        raise Problem("Sign in through HTTPS or a verified Jenkins SSH loopback tunnel. Remote HTTP blocked.")
-
-
 def publish(c, folder, key, data, fingerprint):
-    secure(c)
-    if key in inspect_ids(c, folder):
-        raise Problem("ID already visible. No overwrite. Verify its kind or rotate using a new ID.")
-    domain = folder + "credentials/store/" + ("folder" if folder else "system") + "/domain/_/"
-    print("Secret file", key, fingerprint, "on", c.url, "|", folder or "controller-wide")
-    print("Jobs in scope can use this key. Confirm trust, backups and recovery.")
-    confirm("STORE", key)
-    root = ET.Element(KIND)
-    for tag, value in (("scope","GLOBAL"),("id",key),("fileName","deploy_key"),
-                       ("description","Deployment " + fingerprint),("secretBytes",base64.b64encode(data).decode())):
-        ET.SubElement(root,tag).text = value
-    code, _, _ = c.request(domain+"createCredentials", body=ET.tostring(root,encoding="utf-8"), mime="application/xml")
-    if code not in (200,201,204,302,303):
-        raise Problem(f"HTTP {code}. Check Credentials/Create and Plain Credentials plugin. Verify before retrying.")
-    rows = c.read(domain,"credentials[id,_class,description]").get("credentials") or []
-    if not any(row.get("id")==key and row.get("_class")==KIND and row.get("description")=="Deployment "+fingerprint for row in rows):
-        raise Problem("Write unverified. Check ID, Secret file type and fingerprint description before retrying.")
-    print("Verified Secret file metadata. Jenkins agent SSH access still needs verification.")
+    print("Selected SSH fingerprint", fingerprint)
+    create(c, folder, key, "file", "Deployment "+fingerprint, confirm, data=data, lookup=inspect_ids)
 
 
 def review(text, report):
@@ -167,8 +147,9 @@ def offer(report, menu):
     matches = [(key, host) for key, host in discover(report) if key in report.bindings]
     if matches:
         title = "Missing Secret file | " + " | ".join(key+" -> "+host+" port 22" for key,host in matches)
-        return menu(title, {"E":"Start guided SSH repair now", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
+        return menu(title, {"E":"Start guided SSH repair now", "B":"Manage job credentials", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
     return menu("Missing credential | "+", ".join(sorted(report.bindings)), {
+        "B":"Manage job credentials" if report.groovy else "Inspect missing credential IDs",
         "W":"Inspect Jenkins workspace for deployment target",
         "S":"Select local Jenkinsfile at the build revision",
         "0":"Skip repair and review diagnostics"})
@@ -251,7 +232,7 @@ def wizard(c, path, report, menu, guided=False):
             data, public, actual = identity(candidate)
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
-            if action=="A" or (action=="W" and (pick=="G" or ask("Step 2 | Append public key on QA? [y/N] > ").lower()=="y")):
+            if action=="A" or (action=="W" and (pick=="G" or ask("Step 2 | Append public key on destination? [y/N] > ").lower()=="y")):
                 authorize(target,public,actual)
             print("Step 3 | Testing selected key from this machine",target,actual)
             confirm("TEST",target)

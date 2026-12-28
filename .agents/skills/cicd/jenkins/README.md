@@ -6,9 +6,20 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Manage Pipeline credentials across jobs
+
+1. Sign in using HTTPS or a verified loopback tunnel. Open **J** on the connected menu and select a job and build. Use **S** for a checkout at that revision or **W** for the current workspace. Review the environment before acting.
+2. Choose **B** inside diagnostics. The manager lists failed IDs and literal bindings, checks visible default domains in the job folder and its ancestors, and distinguishes Secret file, Secret text, Username with password and SSH username with private key. Unknown, conflicting and dynamic bindings need source review. **E** is the specialized path for Secret files used as deployment SSH keys. **G** handles Git checkout credentials.
+3. Choose the exact ID. Confirm the proposed type and source. A visible ID is never overwritten. Check restricted domains and job access before treating an unseen ID as missing. Use hidden input or an approved file outside Git. Never paste credentials into AI chat.
+4. Review the controller and scope. A top-level job uses controller-wide credentials. A folder credential is shared with descendants. Approve STORE only after confirming the scope. The manager submits once, verifies ID, kind and description, then returns without launching a job. Inspect the store after any uncertain result.
+
+Credential repair ends a pending build confirmation. It does not disable schedules or webhooks. If tests failed but deployment started, pause external triggers before provisioning and fix the test gate first. Verify a controlled failure prevents deployment, then separately authorize any future release.
+
 ## Deployment SSH wizard
 
-When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up E to start guided repair immediately. Esc skips the offer. Port 22 is assumed.\n\nConnect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
+When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up E to start guided repair immediately. Esc skips the offer. Port 22 is assumed.
+
+Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
 
 Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. Root grants full control. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
 
@@ -18,7 +29,7 @@ Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed2551
 
 Open **J** for the affected build. Review the local diagnosis before retrying. A SQL mock mismatch, URL panic or incomplete Go mock can fail tests even if the script returns success. Run the module tests and ensure the script and Pipeline propagate failures. Check shell pipelines, ignored exit statuses and unconditional deployment stages.
 
-When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. The check never reads secret values or starts a build.
+When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. Inventory reads metadata only. Provisioning requires separate approval.
 
 **A** in guided troubleshooting opens the filtered build summary in the assistant editor. Reopen older builds through **J** to regenerate their summaries. Diagnosis works locally even without AI credits.
 

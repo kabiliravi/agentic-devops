@@ -118,15 +118,11 @@ def review(c, path, report, menu):
 
 def check_bindings(c, path, report):
     """Compare literal binding hints with accessible IDs. Never reuse SCM secrets."""
-    types = {"sshUserPrivateKey":"SSH username with private key", "file":"Secret file",
-             "string":"Secret text", "usernamePassword":"Username with password"}
+    from credential_manager import KINDS, references as bindings
+    hints = bindings(report)
     for key in sorted(report.bindings):
         print("Pipeline credential", key)
-        found = set()
-        for _, source, _ in report.groovy:
-            for match in re.finditer(r"\b(sshUserPrivateKey|file|string|usernamePassword)\s*\(([^()]{0,2000})\)", source):
-                if re.search(r"""\bcredentialsId\s*:\s*(['"])""" + re.escape(key) + r"\1", match[2]):
-                    found.add(types[match[1]])
+        found = {KINDS[kind][0] for kind in hints.get(key, set())}
         if found:
             print("Possible binding type from source |", ", ".join(sorted(found)))
         else:
@@ -146,5 +142,5 @@ def check_bindings(c, path, report):
         else:
             print(key, "not visible in checked default domains. Check restricted domains and permissions first.")
             print("If absent, use folder Credentials or Manage Jenkins > Credentials > Add Credentials.")
-            print("Use the exact ID and the approved QA secret of the required kind. Recheck with B.")
+            print("Use the exact ID and the approved environment secret of the required kind. Recheck with B.")
     print("No credentials changed. Passing the ID check does not verify deployment access.")

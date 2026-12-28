@@ -537,8 +537,13 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             if signature not in offered:
                 offered.add(signature)
                 suggested = offer(report, menu)
+                if suggested == "B":
+                    from credential_manager import manage
+                    manage(c,path,report,menu)
+                    return False
                 if suggested == "E":
                     wizard(c, path, report, menu, guided=True)
+                    return False
                 elif suggested == "P":
                     from credential_repair import check_bindings
                     check_bindings(c, path, report)
@@ -572,8 +577,8 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
                    "T": "Test agent commands with a separate probe job"}
         if report.bindings or report.groovy:
             options["E"] = "Deployment SSH wizard | authorize, test, create Secret file or rotate"
-        if report.bindings:
-            options["B"] = "Review missing deployment bindings and check credential IDs"
+        if report.bindings or report.groovy:
+            options["B"] = "Manage Pipeline credentials | inspect scope and provision missing IDs"
         if report.checkout.requests or report.groovy or report.remotes:
             options["G"] = "Check HTTPS / SSH checkout credentials and create missing IDs"
         if plan:
@@ -605,16 +610,15 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if key == "E":
             from deployment import wizard
             wizard(c, path, report, menu)
-            continue
-        if key == "B" and report.bindings:
-            from credential_repair import check_bindings
-            check_bindings(c, path, report)
-            ask("Enter to return to diagnostics > ")
-            continue
+            return False
+        if key == "B":
+            from credential_manager import manage
+            manage(c,path,report,menu)
+            return False
         if key == "G":
             from credential_repair import repair
             repair(c, path, report, menu)
-            continue
+            return False
         if key == "A" and plan:
             checkout_review.draft(plan)
         elif key == "W":

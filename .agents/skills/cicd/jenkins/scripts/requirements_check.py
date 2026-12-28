@@ -553,6 +553,8 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
+        if report.bindings or report.groovy:
+            options["E"] = "Deployment SSH wizard | authorize, test, create Secret file or rotate"
         if report.bindings:
             options["B"] = "Review missing deployment bindings and check credential IDs"
         if report.checkout.requests or report.groovy or report.remotes:
@@ -582,6 +584,10 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         if key in ("D", "J", "Y"):
             open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], c.parts.hostname)
+            continue
+        if key == "E":
+            from deployment import wizard
+            wizard(c, path, report, menu)
             continue
         if key == "B" and report.bindings:
             from credential_repair import check_bindings

@@ -9,6 +9,10 @@ description: Connect to self-hosted or managed Jenkins, troubleshoot controller 
 
 SPDX-License-Identifier: GPL-3.0-only
 
+## Deployment SSH
+
+Use connected J diagnostics, S or W source scan, then E for the deployment Secret file wizard. Review the exact target, host trust, job scope and test failures. Never substitute a Git credential. See README for rotation and recovery.
+
 ## When to use
 
 **Ask first, before running any checks.** “Is Jenkins already installed on a machine, provided as a managed service (PaaS), or would you like to install it locally? If it exists, what is the full controller URL including scheme, port and context path? Please leave out credentials.”

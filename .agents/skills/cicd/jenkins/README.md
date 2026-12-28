@@ -6,6 +6,14 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Deployment SSH wizard
+
+Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
+
+Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. Root grants full control. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
+
+**V** checks visible IDs. **A**, **T** and **C** perform individual steps. **P** reviews risks. **R** stages a new ID. Finish W, update the reported Jenkinsfile binding in source control and verify the agent before retiring the old ID and public key. No automatic revocation or deployment. If interrupted, check V and use I to resume. A failed upload can leave the public key authorized. Remove only the matching entry if abandoning setup. Metadata verification does not test a Jenkins build.
+
 ## Tests failed but deployment started
 
 Open **J** for the affected build. Review the local diagnosis before retrying. A SQL mock mismatch, URL panic or incomplete Go mock can fail tests even if the script returns success. Run the module tests and ensure the script and Pipeline propagate failures. Check shell pipelines, ignored exit statuses and unconditional deployment stages.

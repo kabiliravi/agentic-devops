@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
+import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+import deployment as d
+
+SOURCE = """withCredentials([file(credentialsId: 'qa_key', variable: 'KEY')]) {
+  sh 'ssh -i $KEY root@qa.example hostname'
+}"""
+
+
+class Deployment(unittest.TestCase):
+    def setUp(self):
+        self.report = SimpleNamespace(groovy=[("Jenkinsfile", SOURCE, None)], bindings={"qa_key"}, findings=[])
+        self.c = Mock(auth=True,url="https://ci.example")
+        self.c.parts.scheme = "https"
+        self.c.request.return_value = (200,{},b"")
+        self.c.read.return_value = {"credentials":[{"id":"qa_key","_class":d.KIND,"description":"Deployment fp"}]}
+        self.ids = self.enterContext(patch.object(d,"inspect_ids",return_value=set()))
+        self.enterContext(patch.object(d,"confirm"))
+        self.connect = self.enterContext(patch.object(d,"connect"))
+        self.enterContext(patch.object(d,"identity",return_value=(b"fixture","public","fp")))
+        self.enterContext(patch.object(d,"ask",side_effect=["","n"]))
+
+    def guided(self):
+        d.wizard(self.c,"job/team/job/demo/",self.report,Mock(side_effect=["W","I","0"]))
+
+    def test_file_binding_only(self):
+        self.assertEqual(list(d.discover(self.report)),[("qa_key","root@qa.example")])
+        self.report.groovy=[("file",SOURCE.replace("file(","string("),None)]
+        self.assertFalse(d.discover(self.report))
+
+    def test_guided_folder(self):
+        self.guided()
+        self.connect.assert_called_once()
+        args,kwargs = self.c.request.call_args
+        self.assertEqual(args[0],"job/team/credentials/store/folder/domain/_/createCredentials")
+        xml=d.ET.fromstring(kwargs["body"])
+        self.assertEqual(xml.tag,d.KIND)
+        self.assertEqual(d.base64.b64decode(xml.findtext("secretBytes")),b"fixture")
+        self.c.read.assert_called_once()
+
+    def test_failed_ssh(self):
+        self.connect.side_effect=d.Problem("denied")
+        self.guided()
+        self.c.request.assert_not_called()
+
+    def test_remote_http(self):
+        self.c.parts.scheme="http"
+        self.c.parts.hostname="ci.example"
+        with self.assertRaises(d.Problem):
+            d.publish(self.c,"","qa_key",b"fixture","fp")
+        self.c.request.assert_not_called()
+
+    def test_duplicate(self):
+        self.ids.return_value={"qa_key"}
+        with self.assertRaises(d.Problem):
+            d.publish(self.c,"","qa_key",b"fixture","fp")
+        self.c.request.assert_not_called()
+
+    def test_unverified_write(self):
+        self.c.read.return_value={"credentials":[]}
+        with self.assertRaises(d.Problem):
+            d.publish(self.c,"","qa_key",b"fixture","fp")
+        self.c.request.assert_called_once()

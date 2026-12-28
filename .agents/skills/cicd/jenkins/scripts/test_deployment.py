@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 import base64
+import tempfile
+from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
 from unittest.mock import Mock, patch
@@ -14,6 +16,9 @@ SOURCE = """withCredentials([file(credentialsId: 'qa_key', variable: 'KEY')]) {
 
 class Deployment(unittest.TestCase):
     def setUp(self):
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))/"key"
+        self.path.write_bytes(b"fixture")
+        self.enterContext(patch.object(d,"location",return_value=self.path))
         self.report = SimpleNamespace(groovy=[("Jenkinsfile", SOURCE, None)], bindings={"qa_key"}, findings=[])
         self.c = Mock(auth=True,url="https://ci.example")
         self.c.parts.scheme = "https"
@@ -86,6 +91,39 @@ class Deployment(unittest.TestCase):
         self.assertEqual(list(d.discover(self.report)),[("qa_key","root@qa.example")])
         self.report.groovy=[("file",SOURCE.replace("file(","string("),None)]
         self.assertFalse(d.discover(self.report))
+
+    def test_key_discovery(self):
+        choices,fp = d.key_choices(self.path)
+        self.assertEqual((next(iter(choices)),fp),("I","fp"))
+        self.assertNotIn("G",choices)
+        with patch.object(d,"identity",side_effect=PermissionError):
+            choices,fp = d.key_choices(self.path)
+            self.assertFalse({"I","G"} & choices.keys())
+        self.path.unlink()
+        self.assertEqual(next(iter(d.key_choices(self.path)[0])),"G")
+        self.path.with_suffix(".pub").write_bytes(b"public")
+        self.assertNotIn("G",d.key_choices(self.path)[0])
+
+    def test_test_before_install(self):
+        self.connect.side_effect=[d.access.AccessError("login failed"),None]
+        with patch.object(d,"authorize") as install:
+            d.wizard(self.c,"job/demo/",self.report,Mock(side_effect=["W","I","A","0"]))
+        install.assert_called_once()
+        self.assertEqual(self.connect.call_count,2)
+        self.c.request.assert_called_once()
+
+    def test_back_after_failed_test(self):
+        self.connect.side_effect=d.access.AccessError("no access")
+        with patch.object(d,"authorize") as install:
+            d.wizard(self.c,"job/demo/",self.report,Mock(side_effect=["W","I","0","0"]))
+        install.assert_not_called()
+        self.c.request.assert_not_called()
+
+    def test_changed_since_preview(self):
+        with patch.object(d,"identity",side_effect=[(b"a","pub","one"),(b"b","pub","two")]):
+            self.guided()
+        self.connect.assert_not_called()
+        self.c.request.assert_not_called()
 
     def test_guided_folder(self):
         self.guided()

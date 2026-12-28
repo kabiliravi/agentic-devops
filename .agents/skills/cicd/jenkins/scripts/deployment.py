@@ -99,6 +99,37 @@ def offer(report, menu, path=None):
     return menu(title,options)
 
 
+def key_choices(candidate):
+    """Check the destination-specific local file without contacting either server."""
+    options = {}
+    fingerprint = None
+    print("Suggested file on this computer |",candidate)
+    try:
+        try:
+            candidate.lstat()
+        except FileNotFoundError:
+            try:
+                Path(str(candidate)+".pub").lstat()
+            except FileNotFoundError:
+                print("No key found at this path. Generate one if you have no existing deployment key.")
+                options["G"] = "Generate a new deployment key here and install its public key"
+            else:
+                print("Only a public key remains. Locate the original private key or rotate. Files preserved.")
+        else:
+            fingerprint = identity(candidate)[2]
+            print("Local private key readable |",fingerprint)
+            print("This path matches the destination, port and credential ID. Compare the fingerprint with your records.")
+            print("Server access is still unknown. Test first to avoid installing the same key again.")
+            options["I"] = "Recommended if recognized | reuse this key and test SSH first"
+    except (OSError,ValueError,subprocess.SubprocessError):
+        print("Cannot verify this local key. Check permissions, key format and ssh-keygen. Files preserved.")
+    options["F"] = "Choose a different private key on this computer and test it"
+    options["U"] = "Correct the deployment account, host or port"
+    options["R"] = "Rotate under a new Jenkins credential ID and keep existing files"
+    options["0"] = "Back without selecting a key"
+    return options, fingerprint
+
+
 def wizard(c, path, report, menu, guided=False):
     print(context(path,report))
     print("Deployment destination = the machine this Pipeline connects to using SSH and SCP.")
@@ -152,16 +183,16 @@ def wizard(c, path, report, menu, guided=False):
     if not guided:
         review(text, report)
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
-    change_target = False
+    pending = ""
     while True:
-        action = "U" if change_target else "W" if guided else menu(context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
+        action = pending or ("W" if guided else menu(context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test selected SSH key",
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
             "U":"Change SSH account, host or port", "N":"Separate Jenkins SSH and SCP probe",
-            "P":"Review Pipeline risks", "0":"Back"})
-        guided = change_target = False
+            "P":"Review Pipeline risks", "0":"Back"}))
+        guided, pending = bool(pending), ""
         if action=="0":
             return
         try:
@@ -197,26 +228,35 @@ def wizard(c, path, report, menu, guided=False):
                 print(key, "visible, verify kind and scope" if exists else "not visible in default domains")
                 if action=="V" or exists:
                     continue
+            expected = None
             if action=="W":
-                print("Step 1 | Choose the deployment key on THIS computer for Jenkins credential",key)
-                print("Jenkins will use it for SSH and SCP to",target,"port",port)
-                print("Choose a file on this computer. The SSH tunnel to the Jenkins machine uses a separate login.")
-                pick = menu(context(path,report)+" | Deployment key for "+target,{"I":"Use a local deployment key or resume","G":"Generate a new deployment key on this computer","U":"Change account, host or port","0":"Back"})
-                if pick in ("0","U"):
-                    change_target = pick=="U"
+                print("Step 1 | Jenkins will use",key,"for SSH and SCP to",target,"port",port)
+                print("This is the deployment key, separate from your login to the Jenkins machine.")
+                candidate = location(target if port=="22" else target+":"+port,key)
+                choices, expected = key_choices(candidate)
+                pick = menu(context(path,report)+" | Deployment key for "+target,choices)
+                if pick in ("0","U","R"):
+                    pending = "" if pick=="0" else pick
                     continue
             else:
                 pick = action
-            if pick in ("G","I"):
+            if pick in ("G","I","F"):
                 selected = None
-                candidate = location(target if port=="22" else target+":"+port,key)
+                if action!="W":
+                    candidate = location(target if port=="22" else target+":"+port,key)
                 if pick=="G":
                     generate(candidate)
-                else:
-                    raw = ask(f"Local deployment private key for Jenkins [{candidate}] > ").strip('"')
+                elif pick=="F" or (pick=="I" and action!="W"):
+                    label = "Absolute local private key path (Enter cancels)" if pick=="F" else f"Local deployment key [{candidate}]"
+                    raw = ask(label+" > ").strip('"')
                     if raw:
                         candidate = Path(raw).expanduser()
+                    elif pick=="F":
+                        guided = True
+                        continue
                 fingerprint = identity(candidate)[2]
+                if pick=="I" and expected and fingerprint!=expected:
+                    raise Problem("The key changed after discovery. Choose W to check again.")
                 print("Selected", candidate, fingerprint)
                 selected = (candidate,fingerprint)
                 if action!="W":
@@ -227,13 +267,29 @@ def wizard(c, path, report, menu, guided=False):
             data, public, actual = identity(candidate)
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
-            if action=="A" or (action=="W" and (pick=="G" or ask(f"Step 2 | Install public key for {target}? N tests existing access [y/N] > ").lower()=="y")):
-                print("Deployment destination login |",context(path,report),"| Use your existing SSH access to",target)
-                authorize(target,public,actual,port,menu)
-            print("Step 3 | Testing selected key from this machine",target,actual)
-            confirm("TEST",target+":"+port)
-            connect(target,access.test_command(target),candidate,port)
-            print("SSH command succeeded. Verify account and hostname above.")
+            install = action=="A" or (action=="W" and pick=="G")
+            while True:
+                if install:
+                    print("Step 2 | Install only the public key on",target,"using your existing destination login.")
+                    authorize(target,public,actual,port,menu)
+                else:
+                    print("Step 2 | Leave destination access unchanged. Check the key before installing anything.")
+                print("Step 3 | Test login from this computer to",target,"port",port,actual)
+                confirm("TEST",target+":"+port)
+                try:
+                    connect(target,access.test_command(target),candidate,port)
+                    break
+                except access.AccessError:
+                    if install or action!="W":
+                        raise
+                    print("SSH test failed. No Jenkins credential was stored. Check network, account and host fingerprint.")
+                    print("Install only if the destination is correct and this public key needs authorization.")
+                    retry = menu("SSH test failed | "+target,{"T":"Retry without changing access",
+                        "A":"Install this public key on the destination and test again","0":"Back without storing"})
+                    if retry not in ("A","T"):
+                        raise Problem("Test cancelled. Choose W to review the key.")
+                    install = retry=="A"
+            print("Destination accepted the key. Verify the account and hostname above.")
             if action in ("W","C"):
                 print("Step 4 | Store the deployment private key in Jenkins. The operator login is excluded.")
                 publish(c,folder,key,data,actual)

@@ -112,8 +112,8 @@ def run(c, menu, change):
             if step == 3:
                 actions["N"] = "Next | Troubleshoot"
             else:
-                actions.update(A="AI help | H uses filtered findings, C proposes a script change",
-                               J="Diagnose this build and review Pipeline source")
+                actions.update(A="AI editor with build diagnostics | Alt+A for modes",
+                               J="Diagnose build | W source, B missing deployment bindings")
         if step:
             actions["K"] = "Previous step"
         actions["0"] = "Return to Jenkins"
@@ -156,7 +156,11 @@ def run(c, menu, change):
                 evidence = f"Jenkins build #{number} | {state}"
                 if saved:
                     lines = ui.read_log(saved)
-                    evidence += "\n" + "\n".join(lines[3:15] + lines[max(15, len(lines)-60):])
+                    priority = ("Diagnosis |", "Missing Jenkins credential ID |")
+                    summary = [line for line in lines if line.startswith(priority)]
+                    other = [line for line in lines[3:] if not line.startswith(priority)]
+                    detail = "\n".join(other[:12] + other[max(12, len(other)-60):])
+                    evidence += "\n" + "\n".join(summary)[:3200] + "\n" + detail[-2400:]
                 help_session("jenkins", Path(__file__).resolve().parents[1], evidence=evidence)
             elif key == "J":
                 review(c, path, menu, standalone=True, build=str(number))

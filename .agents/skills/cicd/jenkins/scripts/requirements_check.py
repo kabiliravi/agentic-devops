@@ -77,6 +77,8 @@ class Report:
     status: str = ""
     checkout: checkout_review.Evidence = field(default_factory=checkout_review.Evidence)
     remotes: set = field(default_factory=set, repr=False)
+    findings: list = field(default_factory=list)
+    bindings: set = field(default_factory=set)
     groovy: list = field(default_factory=list, repr=False)
 
 
@@ -188,7 +190,36 @@ def local_scan(report, source, root):
         report.notes.add("Script count limit reached. Review remaining scripts manually.")
 
 
+def diagnose(report, text):
+    """Project failure signatures into bounded diagnostics without copying raw console lines."""
+    failed = continued = False
+    for line in text.splitlines():
+        line = line.strip()
+        if failed and line.startswith("[Pipeline] { ("):
+            continued = True
+        if re.match(r"--- FAIL: Test\w+", line) or re.match(r"FAIL\s+\S+\s+(?:\[build failed\]|\d)", line):
+            failed = True
+        if "could not match actual sql" in line and "expected regexp" in line:
+            tables = re.findall(r"\bFROM\s+\x60([A-Za-z0-9_]{1,64})\x60", line, re.I)
+            detail = (" Actual table " + tables[0] + ", expected " + tables[1] + ".") if len(tables)==2 and tables[0]!=tables[1] else ""
+            report.findings.append("SQL mock mismatch." + detail + " Verify schema and ORM mapping before correcting the test expectation.")
+        if line.lower().startswith("panic: not valid url"):
+            report.findings.append("URL validation panic. Compare the test fixture with the parser contract. Check scheme requirements and return validation errors instead of panicking.")
+        method = re.search(r"does not implement [\w.]+ \(missing method (\w{1,80})\)", line)
+        if method:
+            report.findings.append("Interface mismatch. Missing method " + method[1] + ". Regenerate the mock from the current interface and compile service tests.")
+        missing = re.fullmatch(r"ERROR: Could not find credentials entry with ID '([A-Za-z0-9_.-]{1,128})'", line)
+        if missing:
+            report.bindings.add(missing[1])
+    if failed:
+        report.findings.insert(0, "Go tests failed. Run go test ./... from the module root and resolve failures before deploying.")
+    if continued:
+        report.findings.insert(0, "Release risk. Pipeline advanced after failed tests. Check script exit codes, pipes, returnStatus and catchError. Block deployment until tests pass.")
+    report.findings = list(dict.fromkeys(report.findings))[:12]
+
+
 def console(report, text):
+    diagnose(report, text)
     report.checkout.read(text)
     count = 0
     for line in text.splitlines():
@@ -414,6 +445,10 @@ def inventory(c, report):
 
 
 def report_job(report, connected=True):
+    for hint in report.findings:
+        print("Diagnosis |", hint)
+    for key in sorted(report.bindings):
+        print("Missing Pipeline credential |", key, "| Check withCredentials type and job scope.")
     print(paint("JOB CHECK  |  " + (report.status or "configuration only")))
     if not report.source:
         print("PARTIAL | No Pipeline source.", "Choose S for a checkout or W for an available workspace."
@@ -518,6 +553,8 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
+        if report.bindings:
+            options["B"] = "Review missing deployment bindings and check credential IDs"
         if report.checkout.requests or report.groovy or report.remotes:
             options["G"] = "Check HTTPS / SSH checkout credentials and create missing IDs"
         if plan:
@@ -545,6 +582,11 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         if key in ("D", "J", "Y"):
             open_setup({"D": "docker-setup", "J": "java", "Y": "python"}[key], c.parts.hostname)
+            continue
+        if key == "B" and report.bindings:
+            from credential_repair import check_bindings
+            check_bindings(c, path, report)
+            ask("Enter to return to diagnostics > ")
             continue
         if key == "G":
             from credential_repair import repair

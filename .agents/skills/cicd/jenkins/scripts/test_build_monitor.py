@@ -44,6 +44,33 @@ class Tracking(unittest.TestCase):
         self.c.health.return_value = {}
         self.c.request.return_value = (200, {}, (LOG + "\nsecret-fixture\n+ echo token=private").encode())
 
+    def test_failed_go_tests_then_deployment(self):
+        import credential_repair
+        text = """[Pipeline] { (Unit Tests)
+Query: could not match actual sql: SELECT * FROM \x60rs_website\x60 with expected regexp SELECT FROM \x60website\x60
+--- FAIL: TestWebsite (0.00s)
+panic: Not Valid Url: hidden-host
+Mock does not implement dals.WebsiteDal (missing method FindAllHosts)
+[Pipeline] { (Build QA Binary)
+[Pipeline] { (Deploy to QA)
+ERROR: Could not find credentials entry with ID 'qa_runsys_io_key'
+Finished: FAILURE"""
+        self.c.request.return_value = (200, {}, text.encode())
+        report = requirements_check.Report()
+        saved = monitor.capture(self.c, PATH, 9, "FAILURE", report)
+        log = saved.read_text()
+        for phrase in ("rs_website", "expected website", "URL validation", "FindAllHosts", "Release risk", "qa_runsys_io_key"):
+            self.assertIn(phrase, log)
+            self.assertIn(phrase, self.out.getvalue())
+        self.assertNotIn("hidden-host", log)
+        self.assertEqual(report.bindings, {"qa_runsys_io_key"})
+        report.groovy.append(("file", "withCredentials([file(credentialsId: 'qa_runsys_io_key', variable: 'SECRET')])", None))
+        with patch.object(credential_repair, "inspect_ids", return_value=set()) as ids:
+            credential_repair.check_bindings(self.c, PATH, report)
+            ids.assert_called_once_with(self.c, "job/team/")
+        self.assertIn("Secret file", self.out.getvalue())
+        self.c.request.assert_called_once()
+
     def test_guided_build_revisit_and_ai(self):
         import guided_build
         from runtime import ui

@@ -6,6 +6,14 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Tests failed but deployment started
+
+Open **J** for the affected build. Review the local diagnosis before retrying. A SQL mock mismatch, URL panic or incomplete Go mock can fail tests even if the script returns success. Run the module tests and ensure the script and Pipeline propagate failures. Check shell pipelines, ignored exit statuses and unconditional deployment stages.
+
+When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. The check never reads secret values or starts a build.
+
+**A** in guided troubleshooting opens the filtered build summary in the assistant editor. Reopen older builds through **J** to regenerate their summaries. Diagnosis works locally even without AI credits.
+
 ## Completing Jenkins commands
 
 At a prompt marked **Tab completes**, press Tab on an empty line or after typing a matching prefix such as `BUILD `. Check the completed job path, then press Enter to submit. Backspace edits the line. Enter on an empty line cancels a build. J opens previous results when offered. Plain and redirected input require the full command.

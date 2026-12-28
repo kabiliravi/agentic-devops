@@ -114,3 +114,37 @@ def review(c, path, report, menu):
             return
         print("SSH credential ID visible. Confirm the public key is registered for this repository.")
     print("Review the checkout URL and start a new build when ready. No job or source changes made.")
+
+
+def check_bindings(c, path, report):
+    """Compare literal binding hints with accessible IDs. Never reuse SCM secrets."""
+    types = {"sshUserPrivateKey":"SSH username with private key", "file":"Secret file",
+             "string":"Secret text", "usernamePassword":"Username with password"}
+    for key in sorted(report.bindings):
+        print("Pipeline credential", key)
+        found = set()
+        for _, source, _ in report.groovy:
+            for match in re.finditer(r"\b(sshUserPrivateKey|file|string|usernamePassword)\s*\(([^()]{0,2000})\)", source):
+                if re.search(r"""\bcredentialsId\s*:\s*(['"])""" + re.escape(key) + r"\1", match[2]):
+                    found.add(types[match[1]])
+        if found:
+            print("Possible binding type from source |", ", ".join(sorted(found)))
+        else:
+            print("Type unknown. Use W or S to inspect the matching Jenkinsfile revision and withCredentials block.")
+    print("Verify the deployment target and binding before changing anything. Do not substitute a Git login.")
+    if not c.auth or not c.allows_token:
+        print("Connect securely to Jenkins to inspect credential IDs.")
+        return
+    try:
+        visible = inspect_ids(c, parent(path))
+    except Problem:
+        print("Cannot verify IDs. Check Credentials/View and folder access.")
+        return
+    for key in sorted(report.bindings):
+        if key in visible:
+            print(key, "visible to API user. Check job access, domain and matching credential kind.")
+        else:
+            print(key, "not visible in checked default domains. Check restricted domains and permissions first.")
+            print("If absent, use folder Credentials or Manage Jenkins > Credentials > Add Credentials.")
+            print("Use the exact ID and the approved QA secret of the required kind. Recheck with B.")
+    print("No credentials changed. Passing the ID check does not verify deployment access.")

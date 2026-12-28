@@ -60,8 +60,8 @@ def connect(target, command, path, port="22"):
     access.connect(target,command,path,port=port,run_external=run_external)
 
 
-def authorize(target,public,fingerprint,port="22"):
-    access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external)
+def authorize(target,public,fingerprint,port="22",menu=None):
+    access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external,menu=menu)
 
 
 def publish(c, folder, key, data, fingerprint):
@@ -195,8 +195,10 @@ def wizard(c, path, report, menu, guided=False):
                 if action=="V" or exists:
                     continue
             if action=="W":
-                print("Step 1 | Use I if you have the deployment key. G creates a separate key that needs authorization.")
-                pick = menu("Deployment private key",{"I":"Use existing key or resume","G":"No key yet | generate and authorize","U":"Change account, host or port","0":"Back"})
+                print("Step 1 | Choose the deployment key on THIS computer for Jenkins credential",key)
+                print("Jenkins will use it for SSH and SCP to",target,"port",port)
+                print("The controller tunnel is separate. All file paths here are local to the CLI.")
+                pick = menu("Deployment key for "+target,{"I":"Use a local deployment key or resume","G":"Generate a new deployment key on this computer","U":"Change account, host or port","0":"Back"})
                 if pick in ("0","U"):
                     change_target = pick=="U"
                     continue
@@ -208,7 +210,7 @@ def wizard(c, path, report, menu, guided=False):
                 if pick=="G":
                     generate(candidate)
                 else:
-                    raw = ask(f"Absolute private key path [{candidate}] > ").strip('"')
+                    raw = ask(f"Local deployment private key for Jenkins [{candidate}] > ").strip('"')
                     if raw:
                         candidate = Path(raw).expanduser()
                 fingerprint = identity(candidate)[2]
@@ -222,14 +224,15 @@ def wizard(c, path, report, menu, guided=False):
             data, public, actual = identity(candidate)
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
-            if action=="A" or (action=="W" and (pick=="G" or ask("Step 2 | Append public key on destination? [y/N] > ").lower()=="y")):
-                authorize(target,public,actual,port)
+            if action=="A" or (action=="W" and (pick=="G" or ask(f"Step 2 | Install public key for {target}? N tests existing access [y/N] > ").lower()=="y")):
+                print("Destination login only. Use your existing access, separate from the Jenkins controller login.")
+                authorize(target,public,actual,port,menu)
             print("Step 3 | Testing selected key from this machine",target,actual)
             confirm("TEST",target+":"+port)
             connect(target,access.test_command(target),candidate,port)
             print("SSH command succeeded. Verify account and hostname above.")
             if action in ("W","C"):
-                print("Step 4 | Review Jenkins storage and verify metadata")
+                print("Step 4 | Store the deployment private key in Jenkins. The operator login is excluded.")
                 publish(c,folder,key,data,actual)
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)

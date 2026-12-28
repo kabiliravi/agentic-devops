@@ -19,6 +19,24 @@ class Enrollment(unittest.TestCase):
             self.assertIn("chmod 600 authorized_keys",args[-1])
             self.assertIn("2222",args)
 
+    def test_current_login_menu(self):
+        for choice in ("D","K","0"):
+            run = Mock(return_value=Mock(returncode=0))
+            prompt = Mock(side_effect=["operator",str(Path(__file__).resolve())])
+            def install():
+                access.authorize("deploy@host.example","ssh-ed25519 AAAA","fp",
+                    ask=prompt,confirm=Mock(),menu=Mock(return_value=choice),run_external=run)
+            if choice=="0":
+                self.assertRaises(access.AccessError,install)
+                run.assert_not_called()
+                continue
+            install()
+            args=run.call_args.args[0]
+            self.assertEqual(prompt.call_count,2 if choice=="K" else 1)
+            self.assertEqual("-i" in args,choice=="K")
+            self.assertEqual(args[-2],"operator@host.example")
+            self.assertNotIn(str(Path(__file__).resolve()),args[-1])
+
     def test_strict_and_key_only(self):
         run=Mock(return_value=Mock(returncode=0))
         access.connect("deploy@192.0.2.10","hostname",Path("key"),port="2200",run_external=run)

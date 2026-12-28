@@ -12,6 +12,18 @@
 
 If **J** reports a missing credential without Pipeline source, choose **E** directly if you have verified the SSH Secret file binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **E** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Choose **S** for HTTP-only Jenkins. Enter the controller SSH account and port, confirm the destination and verify the SSH fingerprint. Jenkins must listen on the controller loopback at the original HTTP port. OpenSSH runs in this terminal. The CLI selects a free local port, verifies your current API login and rechecks the build. Enter at the username or N at confirmation cancels. The tunnel closes when repair ends. **H** requires a working HTTPS endpoint. A failed test gate still requires a separate application fix.
 
+### Which key or password do I use?
+
+| Prompt | Connection | What to supply |
+| --- | --- | --- |
+| Controller tunnel | This computer to Jenkins | Your SSH login on the Jenkins machine |
+| Deployment key | Jenkins agent to deployment server | **I** selects a private key on the computer running the CLI. **G** creates one there. Jenkins receives this key after approval. |
+| Current destination login | This computer to the deployment server | Choose **D** for normal login. Enter a password only when SSH prompts. **K** selects a local private key that already grants access to that server. |
+
+No remote key paths are required. The new public key goes into the destination account's `authorized_keys`. If already installed, skip installation and run TEST. If you have no existing access, ask a server administrator to authorize the public key.
+
+### Guided setup
+
 1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse an existing key or **G** to generate one here using the shared Linux SSH helper. No separate Linux menu step is needed. Approve public key installation only if needed.
 3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.

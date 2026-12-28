@@ -68,15 +68,35 @@ def connect(target, command, path=None, *, port="22", login_key=None, run_extern
         raise AccessError("SSH failed. Verify host trust, account, port and key permissions.")
 
 
-def authorize(target, public, fingerprint, *, ask, confirm, port="22", run_external=subprocess.run):
+def authorize(target, public, fingerprint, *, ask, confirm, port="22", run_external=subprocess.run, menu=None):
     validate(target,port)
     user, host = target.split("@")
-    operator = ask("SSH login (Enter uses destination account, other user requires sudo) > ") or user
+    print("Install the public key for",target,"on port",port)
+    print("Use an account that can already log in to this destination. Another account needs sudo as",user)
+    operator = ask(f"Existing SSH username on {host} [Enter = {user}] > ") or user
     if not re.fullmatch(USER,operator):
         raise AccessError("Invalid operator account.")
-    login_key = ask("Existing SSH login key path (Enter uses normal login) > ").strip('"')
-    if login_key and not Path(login_key).is_file():
-        raise AccessError("Login key unavailable.")
+    title = f"Current login from this computer to {operator}@{host} on port {port}"
+    choices = {"D":"Normal SSH login | password if prompted, agent or default key",
+               "K":"Select an existing login key file on this computer",
+               "0":"Cancel public key installation"}
+    print("Enter passwords only at the SSH password prompt after approval.")
+    print("The login key stays on this computer. Only the selected public key goes to the server.")
+    if menu:
+        method = menu(title,choices)
+    else:
+        print(title)
+        method = ask("[Enter] Normal login  [K] Local login key  [X] Cancel > ").upper() or "D"
+    if method not in ("D","K"):
+        raise AccessError("Public key installation cancelled.")
+    login_key = None
+    if method=="K":
+        value = ask(f"Private key already used for {operator}@{host} on THIS computer (Enter cancels) > ").strip('"')
+        if not value:
+            raise AccessError("Public key installation cancelled.")
+        login_key = Path(value).expanduser()
+        if not login_key.is_absolute() or login_key.suffix.lower()==".pub" or not login_key.is_file():
+            raise AccessError("Choose an existing local private key by absolute path, or use normal SSH login.")
     print("Grant persistent shell access to", target, fingerprint, "using", operator)
     print("Appends a public key to authorized_keys and restricts permissions to its owner.")
     confirm("AUTHORIZE", target+":"+str(port))

@@ -32,16 +32,18 @@ def wait_ready(proc):
 
 
 @contextmanager
-def open_tunnel(original):
+def open_tunnel(original, pipeline=""):
     host = original.parts.hostname
     remote = original.parts.port or 80
-    print("SSH to Jenkins controller",host,"| Jenkins loopback port",remote)
-    print("Verify the host fingerprint against trusted inventory. Use the controller SSH login.")
-    user = ask("Controller SSH username (Enter cancels) > ").strip()
+    print(pipeline)
+    print("Your computer -> machine running Jenkins",host,"| Jenkins web port",remote)
+    print("This login opens a secure connection to the Jenkins API. Deployment access comes later.")
+    print("Verify the host fingerprint against trusted inventory. Use your operating system account on the Jenkins machine.")
+    user = ask(f"SSH username on Jenkins machine {host} (Enter cancels) > ").strip()
     if not user:
         yield None
         return
-    port = ask("Controller SSH port [22] > ").strip() or "22"
+    port = ask("Jenkins machine SSH port [22] > ").strip() or "22"
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.-]{0,62}",user) or not re.fullmatch(
             "[0-9]{1,5}",port) or not 1 <= int(port) <= 65535:
         raise Problem("Invalid SSH username or port.")

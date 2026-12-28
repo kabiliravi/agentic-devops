@@ -159,10 +159,22 @@ def manage(c,path,report,menu):
     if key in known:
         print("Check job permissions, domain and kind. Existing credentials are never overwritten.")
         return
+    if not refs[key] and key in report.bindings:
+        from dataclasses import replace
+        wizard(c,path,replace(report,bindings={key}),menu,guided=True)
+        return
     if len(refs[key]) != 1:
         print("Unknown or conflicting binding type. Review the exact revision with S or W before provisioning.")
         return
     kind = next(iter(refs[key]))
+    if kind=="file" and key in report.bindings and not any(k==key for k,_ in discover(report)):
+        mode = menu("Secret file | "+key,{"S":"SSH deployment key | specify destination",
+                                         "F":"Upload another type of Secret file","0":"Cancel"})
+        if mode=="0":
+            return
+        if mode=="S":
+            from dataclasses import replace
+            return wizard(c,path,replace(report,bindings={key}),menu,guided=True)
     if kind=="file" and any(k==key for k,_ in discover(report)):
         from dataclasses import replace
         wizard(c,path,replace(report,bindings={key}),menu,guided=True)

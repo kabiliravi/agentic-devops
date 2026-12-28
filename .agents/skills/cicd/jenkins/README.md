@@ -10,13 +10,15 @@
 
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
 
-If **J** reports a missing credential without Pipeline source, choose **E** directly if you have verified the SSH Secret file binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **E** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Choose **S** for HTTP-only Jenkins. Enter the controller SSH account and port, confirm the destination and verify the SSH fingerprint. Jenkins must listen on the controller loopback at the original HTTP port. OpenSSH runs in this terminal. The CLI selects a free local port, verifies your current API login and rechecks the build. Enter at the username or N at confirmation cancels. The tunnel closes when repair ends. **H** requires a working HTTPS endpoint. A failed test gate still requires a separate application fix.
+If **J** reports a missing credential without Pipeline source, choose **B** directly if you have verified the SSH Secret file binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **B** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Choose **S** for HTTP-only Jenkins. Enter the SSH account on the machine running Jenkins and port, confirm the destination and verify the SSH fingerprint. Jenkins must listen on the Jenkins machine loopback interface at the original HTTP port. OpenSSH runs in this terminal. The CLI selects a free local port, verifies your current API login and rechecks the build. Enter at the username or N at confirmation cancels. The tunnel closes when repair ends. **H** requires a working HTTPS endpoint. A failed test gate still requires a separate application fix.
+
+**B** starts repair for the displayed Pipeline, build and missing ID. **W** and **S** in the missing credential menu inspect source only. On the secure connection menu, **S** opens SSH to the machine running Jenkins so the CLI can manage credentials. Later, the deployment destination prompt asks about the server the Pipeline will access with SSH and SCP.
 
 ### Which key or password do I use?
 
 | Prompt | Connection | What to supply |
 | --- | --- | --- |
-| Controller tunnel | This computer to Jenkins | Your SSH login on the Jenkins machine |
+| Jenkins machine tunnel | This computer to Jenkins | Your SSH login on the Jenkins machine |
 | Deployment key | Jenkins agent to deployment server | **I** selects a private key on the computer running the CLI. **G** creates one there. Jenkins receives this key after approval. |
 | Current destination login | This computer to the deployment server | Choose **D** for normal login. Enter a password only when SSH prompts. **K** selects a local private key that already grants access to that server. |
 
@@ -24,7 +26,7 @@ No remote key paths are required. The new public key goes into the destination a
 
 ### Guided setup
 
-1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
+1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **B** for missing deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse an existing key or **G** to generate one here using the shared Linux SSH helper. No separate Linux menu step is needed. Approve public key installation only if needed.
 3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
 4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
@@ -57,7 +59,7 @@ Credential repair ends a pending build confirmation. It does not disable schedul
 
 ## Deployment SSH wizard
 
-When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up E to start guided repair immediately. Esc skips the offer. Port 22 is assumed.
+When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up B to start guided repair immediately. Esc skips the offer. Port 22 is assumed.
 
 Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
 

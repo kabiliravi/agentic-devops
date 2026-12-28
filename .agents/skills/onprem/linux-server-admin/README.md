@@ -10,7 +10,7 @@
 
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
 
-1. For Jenkins deployments, start in Jenkins diagnostics **J**, select the job, then **S** or **W** for source and **E** for the SSH wizard. Jenkins owns key selection, generation, credential storage and the agent probe. No preliminary Linux setup is needed.
+1. For Jenkins deployments, start in Jenkins diagnostics **J**, select the job, then **S** or **W** for source and **B** to repair missing credentials. Jenkins owns key selection, generation, credential storage and the agent probe. No preliminary Linux setup is needed.
 2. For independent account maintenance only, choose **E** in Linux Server Administration on the workstation. Select **A** to authorize an existing key or **T** to test it without changing access.
 3. Enter the host, account, port and existing private key path. Verify host fingerprints independently. Approve AUTHORIZE only for the intended account. Only the public key is appended.
 4. Approve TEST to check noninteractive SSH. This menu never generates a key or asks for a deployment credential ID.

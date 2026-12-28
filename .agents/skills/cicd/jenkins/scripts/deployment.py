@@ -82,23 +82,26 @@ def review(text, report):
             print(advice)
 
 
-def offer(report, menu):
-    matches = [(key, host) for key, host in discover(report) if key in report.bindings]
-    if matches:
-        title = "Missing Secret file | " + " | ".join(key+" -> "+host for key,host in matches)
-        return menu(title, {"E":"Start guided SSH repair now", "B":"Manage job credentials", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
-    options = {
-        "B":"Manage job credentials" if report.groovy else "Inspect missing credential IDs",
-        "W":"Inspect Jenkins workspace for deployment target",
-        "S":"Select local Jenkinsfile at the build revision",
-        "0":"Skip repair and review diagnostics"}
-    refs = references(report)
-    if any(not refs.get(k) or refs[k]=={"file"} for k in report.bindings):
-        options["E"] = "Guided SSH setup | verify Secret file binding and destination"
-    return menu("Missing credential | "+", ".join(sorted(report.bindings)), options)
+def context(path,report):
+    from build_monitor import job_name
+    return f"Pipeline {job_name(path)} | {getattr(report,'status','')} | {', '.join(sorted(report.bindings))}"
+
+
+def offer(report, menu, path=None):
+    title = context(path,report) if path else "Missing credential | "+", ".join(sorted(report.bindings))
+    targets = sorted({host for key,host in discover(report) if key in report.bindings})
+    if targets:
+        title += " | Deployment destination " + ", ".join(targets)
+    options = {"B":"Guided credential repair | check access, set up SSH or create credentials",
+               "W":"Inspect Jenkins workspace for deployment target",
+               "S":"Select local Jenkinsfile at the build revision",
+               "0":"Skip repair and review diagnostics"}
+    return menu(title,options)
 
 
 def wizard(c, path, report, menu, guided=False):
+    print(context(path,report))
+    print("Deployment destination = the machine this Pipeline connects to using SSH and SCP.")
     matches = discover(report)
     if guided:
         matches = {pair:value for pair,value in matches.items() if pair[0] in report.bindings}
@@ -126,7 +129,7 @@ def wizard(c, path, report, menu, guided=False):
             return
         if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
             raise Problem("Invalid ID or incompatible binding.")
-        destination = ask("SSH account@hostname or account@IPv4 > ")
+        destination = ask("Deployment destination (SSH account@hostname or account@IPv4) > ")
         if not re.fullmatch(TARGET,destination):
             raise Problem("Invalid destination.")
         matches[(manual,destination)] = ("manual configuration","",0)
@@ -151,7 +154,7 @@ def wizard(c, path, report, menu, guided=False):
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
     change_target = False
     while True:
-        action = "U" if change_target else "W" if guided else menu("Deployment SSH | "+target+":"+port+" | "+key, {
+        action = "U" if change_target else "W" if guided else menu(context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test selected SSH key",
@@ -197,8 +200,8 @@ def wizard(c, path, report, menu, guided=False):
             if action=="W":
                 print("Step 1 | Choose the deployment key on THIS computer for Jenkins credential",key)
                 print("Jenkins will use it for SSH and SCP to",target,"port",port)
-                print("The controller tunnel is separate. All file paths here are local to the CLI.")
-                pick = menu("Deployment key for "+target,{"I":"Use a local deployment key or resume","G":"Generate a new deployment key on this computer","U":"Change account, host or port","0":"Back"})
+                print("Choose a file on this computer. The SSH tunnel to the Jenkins machine uses a separate login.")
+                pick = menu(context(path,report)+" | Deployment key for "+target,{"I":"Use a local deployment key or resume","G":"Generate a new deployment key on this computer","U":"Change account, host or port","0":"Back"})
                 if pick in ("0","U"):
                     change_target = pick=="U"
                     continue
@@ -225,7 +228,7 @@ def wizard(c, path, report, menu, guided=False):
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
             if action=="A" or (action=="W" and (pick=="G" or ask(f"Step 2 | Install public key for {target}? N tests existing access [y/N] > ").lower()=="y")):
-                print("Destination login only. Use your existing access, separate from the Jenkins controller login.")
+                print("Deployment destination login |",context(path,report),"| Use your existing SSH access to",target)
                 authorize(target,public,actual,port,menu)
             print("Step 3 | Testing selected key from this machine",target,actual)
             confirm("TEST",target+":"+port)

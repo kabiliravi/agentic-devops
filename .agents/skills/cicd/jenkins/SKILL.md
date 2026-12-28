@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ## SSH enrollment
 
-1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
+1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **B** for missing deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse an existing key or **G** to generate one here using the shared Linux SSH helper. No separate Linux menu step is needed. Approve public key installation only if needed.
 3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
 4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
@@ -26,7 +26,7 @@ Use J diagnostics and B for job-scoped credential management. Inspect the releva
 
 ## Deployment SSH
 
-Use connected J diagnostics, S or W source scan, then E for the deployment Secret file wizard. Review the exact target, host trust, job scope and test failures. Never substitute a Git credential. See README for rotation and recovery.
+Use connected J diagnostics, S or W source scan, then B to repair missing deployment credentials. Review the exact target, host trust, job scope and test failures. Never substitute a Git credential. See README for rotation and recovery.
 
 ## When to use
 

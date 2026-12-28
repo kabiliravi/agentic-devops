@@ -28,11 +28,26 @@ class Deployment(unittest.TestCase):
     def guided(self):
         d.wizard(self.c,"job/team/job/demo/",self.report,Mock(side_effect=["W","I","0"]))
 
+    def test_b_only_from_failed_job(self):
+        import requirements_check as check
+        report=check.Report()
+        report.bindings={"qa_key"}
+        report.status="Build #13 FAILURE"
+        menu=Mock(return_value="B")
+        with patch.object(check,"inspect",return_value=report), patch.object(d,"wizard") as wizard:
+            check.review(self.c,"job/team/job/demo/",menu,build="13")
+            wizard.assert_called_once_with(self.c,"job/team/job/demo/",report,menu,guided=True)
+            title,options=menu.call_args.args
+            self.assertIn("team/demo",title)
+            self.assertIn("Build #13",title)
+            self.assertNotIn("E",options)
+
     def test_partial_ssh_setup(self):
         self.report.groovy=[]
         menu=Mock(return_value="0")
         d.offer(self.report,menu)
-        self.assertIn("E",menu.call_args.args[1])
+        self.assertEqual(next(iter(menu.call_args.args[1])),"B")
+        self.assertNotIn("E",menu.call_args.args[1])
         with patch.object(d,"ask",side_effect=["y","deploy@server.example"]), patch.object(
                 d,"inspect_ids",return_value=set()) as ids:
             d.wizard(self.c,"job/demo/",self.report,menu,guided=True)
@@ -111,7 +126,7 @@ class Deployment(unittest.TestCase):
         before, after = check.Report(), check.Report()
         before.bindings = after.bindings = {"qa_key"}
         after.groovy = self.report.groovy
-        menu = Mock(side_effect=["W","E","0"])
+        menu = Mock(side_effect=["W","B","0"])
         with patch.object(check,"inspect",side_effect=[before,after]), patch.object(
                 check,"inventory",return_value=(set(),set(),{})), patch.object(d,"wizard") as wizard:
             check.review(self.c,"job/demo/",menu,standalone=True)

@@ -530,18 +530,19 @@ def guided_ssh(c, path, report, menu, local, build):
 
 
 def _guided_ssh(c, path, report, menu, local, build, scope):
-    from deployment import wizard
-    from credential_manager import secure
+    from deployment import wizard, context, discover
+    from credential_manager import secure, references, manage
+    print(context(path,report))
     if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
         from workflow import secure_address
         from controller import Controller
-        print("SSH credential setup requires a secure Jenkins connection. The original session stays unchanged.")
+        print("First connect to the machine running Jenkins to manage its credential store. No deployment will run.")
         url = secure_address(c, repair=True)
         if not url:
             return
         if url == "SSH":
             from repair_tunnel import open_tunnel
-            c = scope.enter_context(open_tunnel(c))
+            c = scope.enter_context(open_tunnel(c,context(path,report)))
             if c is None:
                 return
         else:
@@ -553,11 +554,16 @@ def _guided_ssh(c, path, report, menu, local, build, scope):
         print("Rechecking job and build on",c.url,path,build)
         fresh = inspect(c,path,None,local,build)
         if not fresh.bindings or fresh.bindings != report.bindings or fresh.status != report.status:
-            print("Build or missing IDs changed. Reopen J on the verified controller.")
+            print("Build or missing IDs changed. Reopen J on the verified Jenkins machine.")
             return
         report = fresh
     secure(c)
-    wizard(c,path,report,menu,guided=True)
+    refs = references(report)
+    if len(report.bindings)==1:
+        key = next(iter(report.bindings))
+        if not refs.get(key) or (refs[key]=={"file"} and any(k==key for k,_ in discover(report))):
+            return wizard(c,path,report,menu,guided=True)
+    return manage(c,path,report,menu)
 
 
 def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None, first_scan=False):
@@ -573,18 +579,10 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             signature = (tuple(sorted(report.bindings)), tuple(sorted(discover(report))))
             if signature not in offered:
                 offered.add(signature)
-                suggested = offer(report, menu)
+                suggested = offer(report, menu, path)
                 if suggested == "B":
-                    from credential_manager import manage
-                    manage(c,path,report,menu)
-                    return False
-                if suggested == "E":
                     guided_ssh(c,path,report,menu,local,build)
                     return False
-                elif suggested == "P":
-                    from credential_repair import check_bindings
-                    check_bindings(c, path, report)
-                    ask("Enter to continue > ")
                 elif suggested == "W":
                     local = "workspace"
                     continue
@@ -612,7 +610,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
-        if xml is None:
+        if xml is None and not report.bindings:
             options["E"] = "Deployment SSH wizard | authorize, test, create Secret file or rotate"
         if report.bindings or report.groovy:
             options["B"] = "Manage Pipeline credentials | inspect scope and provision missing IDs"
@@ -647,6 +645,9 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if key == "E":
             from deployment import wizard
             wizard(c, path, report, menu)
+            return False
+        if key == "B" and report.bindings:
+            guided_ssh(c,path,report,menu,local,build)
             return False
         if key == "B":
             from credential_manager import manage

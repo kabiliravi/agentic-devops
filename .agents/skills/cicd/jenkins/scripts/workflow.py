@@ -31,11 +31,11 @@ def secure_address(client, *, level="login", repair=False):
     while True:
         choices = {"HTTP": "Accept the risk and authenticate over HTTP for this session",
                                 "T": "How to generate a Jenkins API token",
-                                "1": "Use the controller's HTTPS URL",
+                                "1": "Use the Jenkins HTTPS URL",
                                 "2": "Connect through an SSH tunnel",
                                 "3": "Enter a different URL", "0": "Back"}
         if repair:
-            choices = {"2":"Open a temporary SSH tunnel here", "1":"Use an existing HTTPS endpoint", "0":"Cancel repair"}
+            choices = {"2":"SSH to the machine running Jenkins | temporary tunnel", "1":"Use an existing HTTPS endpoint", "0":"Cancel repair"}
         key = menu(client.url, choices, level=level)
         if key == "0":
             return None

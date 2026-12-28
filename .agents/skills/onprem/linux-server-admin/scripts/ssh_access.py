@@ -68,20 +68,17 @@ def connect(target, command, path=None, *, port="22", login_key=None, run_extern
         raise AccessError("SSH failed. Verify host trust, account, port and key permissions.")
 
 
-def authorize(target, public, fingerprint, *, ask, confirm, port="22", run_external=subprocess.run, menu=None):
-    validate(target,port)
-    user, host = target.split("@")
-    print("Install the public key for",target,"on port",port)
-    print("Use an account that can already log in to this destination. Another account needs sudo as",user)
-    operator = ask(f"Existing SSH username on {host} [Enter = {user}] > ") or user
+def operator_login(host,user,ask,menu,port):
+    default = "Enter = "+user if user else "Enter cancels"
+    operator = ask(f"Existing SSH username on {host} [{default}] > ") or user
     if not re.fullmatch(USER,operator):
         raise AccessError("Invalid operator account.")
     title = f"Current login from this computer to {operator}@{host} on port {port}"
     choices = {"D":"Normal SSH login | password if prompted, agent or default key",
                "K":"Select an existing login key file on this computer",
-               "0":"Cancel public key installation"}
+               "0":"Cancel SSH login"}
     print("Enter passwords only at the SSH password prompt after approval.")
-    print("The login key stays on this computer. Only the selected public key goes to the server.")
+    print("The operator login key stays on this computer.")
     if menu:
         method = menu(title,choices)
     else:
@@ -97,6 +94,15 @@ def authorize(target, public, fingerprint, *, ask, confirm, port="22", run_exter
         login_key = Path(value).expanduser()
         if not login_key.is_absolute() or login_key.suffix.lower()==".pub" or not login_key.is_file():
             raise AccessError("Choose an existing local private key by absolute path, or use normal SSH login.")
+    return operator,login_key
+
+
+def authorize(target, public, fingerprint, *, ask, confirm, port="22", run_external=subprocess.run, menu=None, operator_default=None):
+    validate(target,port)
+    user, host = target.split("@")
+    print("Install the public key for",target,"on port",port)
+    print("Use an account that can already log in to this destination. Another account needs sudo as",user)
+    operator,login_key = operator_login(host,operator_default or user,ask,menu,port)
     print("Grant persistent shell access to", target, fingerprint, "using", operator)
     print("Appends a public key to authorized_keys and restricts permissions to its owner.")
     confirm("AUTHORIZE", target+":"+str(port))

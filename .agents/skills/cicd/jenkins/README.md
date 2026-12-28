@@ -6,6 +6,15 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+
+## Prepare a deployment service account
+
+In Jenkins choose **J**, the failed Pipeline, then **B** for missing credential repair. At the deployment key menu choose **L**. For standalone setup choose **A** at the first Linux Server Administration menu. Enter the destination host and port, then accept `runsys-worker-sa` or specify your service account. Confirm the application slug for RunSys or enter `-` for account only.
+
+Use an **existing administrator on the destination** with SSH and sudo. Verify the host fingerprint. Review CREATE before proceeding. The shared helper requires Linux, Python 3, useradd and Bash. It creates a home and a password-locked account without sudo grants. RunSys mode checks for conflicting system services, prepares new application and log directories, and uses loginctl to keep user services available. Existing unmanaged accounts, system units or incompatible permissions require administrator review. Rerun after resolving conflicts. Partial changes may remain.
+
+Jenkins resumes key selection for the new account. Choose **G** to create a dedicated key or **I** to test a recognized one. Use the existing administrator when installing the public key. Review TEST and STORE separately. Verify the Pipeline SSH username and trusted host keys on the build agent before release. No application is deployed by account setup.
+
 ## SSH access without deployment
 
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)

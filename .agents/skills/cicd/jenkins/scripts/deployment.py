@@ -60,8 +60,8 @@ def connect(target, command, path, port="22"):
     access.connect(target,command,path,port=port,run_external=run_external)
 
 
-def authorize(target,public,fingerprint,port="22",menu=None):
-    access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external,menu=menu)
+def authorize(target,public,fingerprint,port="22",menu=None,operator_default=None):
+    access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external,menu=menu,operator_default=operator_default)
 
 
 def publish(c, folder, key, data, fingerprint):
@@ -124,6 +124,7 @@ def key_choices(candidate):
     except (OSError,ValueError,subprocess.SubprocessError):
         print("Cannot verify this local key. Check permissions, key format and ssh-keygen. Files preserved.")
     options["F"] = "Choose a different private key on this computer and test it"
+    options["L"] = "Create or verify a Linux service account on the destination"
     options["U"] = "Correct the deployment account, host or port"
     options["R"] = "Rotate under a new Jenkins credential ID and keep existing files"
     options["0"] = "Back without selecting a key"
@@ -160,6 +161,7 @@ def wizard(c, path, report, menu, guided=False):
             return
         if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
             raise Problem("Invalid ID or incompatible binding.")
+        print("For a new service account use runsys-worker-sa@your-host and choose L next. You will sign in as an existing administrator.")
         destination = ask("Deployment destination (SSH account@hostname or account@IPv4) > ")
         if not re.fullmatch(TARGET,destination):
             raise Problem("Invalid destination.")
@@ -183,10 +185,12 @@ def wizard(c, path, report, menu, guided=False):
     if not guided:
         review(text, report)
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
+    operator_default = None
     pending = ""
     while True:
         action = pending or ("W" if guided else menu(context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
+            "L":"Create or verify deployment service account on Linux",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test selected SSH key",
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
@@ -203,7 +207,21 @@ def wizard(c, path, report, menu, guided=False):
                 print("Return to Jenkins login. Choose S for an SSH tunnel or H for HTTPS, then sign in and reopen J.")
                 ask("Enter to return to diagnostics > ")
                 return
+            if action=="L":
+                from service_account import provision, DEFAULT
+                from build_monitor import job_name
+                current,host = target.split("@")
+                app = re.sub(r"^(qa-|prod-)?runsys-(io-)?","runsys-",job_name(path).split("/")[-1])
+                if app not in {"runsys-host-crud-api","runsys-host-web-server","runsys-security-api","runsys-react-ui","runsys-oidc-server"}:
+                    app = ""
+                target,operator_default = provision(host,port,ask,confirm,menu,run_external,
+                    current if current.endswith("-sa") else DEFAULT,app)
+                selected = None
+                guided = True
+                print("Confirm the Jenkinsfile uses",target,"before any deployment. Use a dedicated key for this account.")
+                continue
             if action=="U":
+                operator_default = None
                 current, host = target.split("@")
                 user = ask(f"Destination account [{current}] > ") or current
                 host = ask(f"Hostname or IPv4 [{host}] > ") or host
@@ -234,8 +252,11 @@ def wizard(c, path, report, menu, guided=False):
                 print("This is the deployment key, separate from your login to the Jenkins machine.")
                 candidate = location(target if port=="22" else target+":"+port,key)
                 choices, expected = key_choices(candidate)
+                if not operator_default:
+                    print("New service account or blocked administrator login? Choose L first. Use your existing sudo login.")
+                    choices = {"L":choices.pop("L"),**choices}
                 pick = menu(context(path,report)+" | Deployment key for "+target,choices)
-                if pick in ("0","U","R"):
+                if pick in ("0","U","R","L"):
                     pending = "" if pick=="0" else pick
                     continue
             else:
@@ -271,7 +292,7 @@ def wizard(c, path, report, menu, guided=False):
             while True:
                 if install:
                     print("Step 2 | Install only the public key on",target,"using your existing destination login.")
-                    authorize(target,public,actual,port,menu)
+                    authorize(target,public,actual,port,menu,operator_default)
                 else:
                     print("Step 2 | Leave destination access unchanged. Check the key before installing anything.")
                 print("Step 3 | Test login from this computer to",target,"port",port,actual)

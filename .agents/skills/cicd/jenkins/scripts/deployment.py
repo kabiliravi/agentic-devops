@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Linux SSH deployment wizard for Secret file bindings."""
+import hashlib
 import ssh_access as access
 from pathlib import Path
 import re
@@ -14,7 +15,15 @@ from terminal import ask, run_external
 KIND = KINDS["file"][1]
 ID = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
 USER, TARGET = access.USER, access.TARGET
-identity, location = access.identity, access.location
+identity = access.identity
+
+
+def location(target, key):
+    suffix = hashlib.sha256((target + "/" + key).encode()).hexdigest()[:20]
+    folder = Path.home().resolve()/".ssh"
+    if folder.is_symlink() or folder.resolve() != folder:
+        raise access.AccessError("Check the SSH directory.")
+    return folder/("jenkins-deploy-" + suffix)
 
 
 def discover(report):

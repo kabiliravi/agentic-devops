@@ -14,7 +14,7 @@ tools: the agent still needs appropriate tools, scoped access, and human approva
 
 ## SSH access for Jenkins
 
-Start in [Linux server administration](.agents/skills/onprem/linux-server-admin/README.md) with **E** or use the [Jenkins deployment credential wizard](.agents/skills/cicd/jenkins/README.md) directly. Both use the same local key path for a given destination, port and credential ID. Test SSH and SCP independently before authorizing a release.
+Start in the [Jenkins deployment credential wizard](.agents/skills/cicd/jenkins/README.md) to generate or reuse a key, authorize access and store the credential. Jenkins invokes shared SSH operations directly. [Linux server administration](.agents/skills/onprem/linux-server-admin/README.md) offers standalone authorization and testing of existing keys. Test SSH and SCP independently before authorizing a release.
 
 ![Jenkins access workflow](.agents/skills/cicd/jenkins/assets/ssh-access.png)
 

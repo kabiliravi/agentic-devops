@@ -50,7 +50,7 @@
         <mxCell id="label2" vertex="1" parent="1" value="03   /   PREPARE" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#305899;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="178" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body2" vertex="1" parent="1" value="Use an existing key or authorize a new public key on Linux." style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body2" vertex="1" parent="1" value="Choose W in Jenkins. G generates a key and I reuses one." style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="215" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge2" parent="1" edge="1" source="node1" target="node2" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">

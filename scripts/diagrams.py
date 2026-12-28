@@ -67,18 +67,18 @@ if __name__=="__main__":
         save(book,guide.parent/"assets/workflow.drawio")
 
     for folder, title, steps, footer in [
-        ("onprem/linux-server-admin","Prepare SSH access for a Linux account",[
-            "Choose E on the workstation. Enter host, port and account.",
+        ("onprem/linux-server-admin","Manage an existing SSH key for a Linux account",[
+            "Choose E, then A to authorize or T to test only.",
+            "Enter the host, account, port and existing key path.",
             "Verify the host fingerprint against trusted inventory.",
-            "Generate an Ed25519 pair or select an existing private key.",
-            "Install only the public key in the destination authorized_keys.",
+            "A only. Approve adding the public key to authorized_keys.",
             "Use the selected key to check account and hostname over SSH.",
-            "Reuse the private key path in Jenkins. Never commit it."],
+            "Review the result. No credentials are created here."],
             "Same account requires no sudo. A separate operator needs permission to act as the destination user."),
         ("cicd/jenkins","Verify Jenkins SSH access without deploying",[
             "Choose J and inspect the exact job and Pipeline revision.",
             "Confirm destination, port, credential ID and folder scope.",
-            "Use an existing key or authorize a new public key on Linux.",
+            "Choose W in Jenkins. G generates a key and I reuses one.",
             "Test SSH and approve storage of the private key as a Secret file.",
             "Choose N separately. Pin trusted host keys and test SSH and SCP.",
             "Check the probe result. Resolve failing tests before release."],

@@ -45,7 +45,7 @@ class Enrollment(unittest.TestCase):
 
     def test_linux_existing(self):
         ui=Mock()
-        ui.ask.side_effect=["host.example","deploy","2200","deploy_key","I","/tmp/key","n","TEST deploy@host.example:2200"]
+        ui.ask.side_effect=["T","host.example","deploy","2200","/tmp/key","TEST deploy@host.example:2200"]
         with patch.object(access,"identity",return_value=(b"test","public","fp")), patch.object(
                 access,"connect") as ssh,patch.object(access,"authorize") as change:
             access.linux(Mock(UI=Mock(return_value=ui)))
@@ -53,10 +53,11 @@ class Enrollment(unittest.TestCase):
             self.assertEqual(ssh.call_args.args[0],"deploy@host.example")
             self.assertEqual(ssh.call_args.kwargs["port"],"2200")
 
-    def test_linux_create(self):
+    def test_linux_authorize_existing(self):
         ui=Mock()
-        ui.ask.side_effect=["host.example","release","22","deploy_key","G","TEST release@host.example:22"]
-        with patch.object(access,"generate"), patch.object(access,"identity",return_value=(b"private","public","fp")), patch.object(
+        ui.ask.side_effect=["A","host.example","release","22","/tmp/key","TEST release@host.example:22"]
+        with patch.object(access,"generate") as generate, patch.object(access,"identity",return_value=(b"private","public","fp")), patch.object(
                 access,"connect"),patch.object(access,"authorize") as change:
             access.linux(Mock(UI=Mock(return_value=ui)))
+            generate.assert_not_called()
             self.assertEqual(change.call_args.args,("release@host.example","public","fp"))

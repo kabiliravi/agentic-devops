@@ -11,7 +11,7 @@
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
 
 1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
-2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse the Linux wizard key or **G** to generate one. Approve public key installation only if needed.
+2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse an existing key or **G** to generate one here using the shared Linux SSH helper. No separate Linux menu step is needed. Approve public key installation only if needed.
 3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
 4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
 

@@ -22,14 +22,6 @@ def validate(target,port):
         raise AccessError("Expected account@hostname or account@IPv4 and port 1-65535.")
 
 
-def location(target, key):
-    suffix = hashlib.sha256((target + "/" + key).encode()).hexdigest()[:20]
-    folder = Path.home().resolve()/".ssh"
-    if folder.is_symlink() or folder.resolve() != folder:
-        raise AccessError("Check the SSH directory.")
-    return folder/("jenkins-deploy-" + suffix)
-
-
 def generate(path, confirm):
     if any((base/".git").exists() for base in path.parents):
         raise AccessError("Cannot generate a key inside Git.")
@@ -38,7 +30,7 @@ def generate(path, confirm):
         raise AccessError("Key already exists. Choose reuse or rotate instead.")
     print("Persistent key without a passphrase for unattended SSH.", path)
     confirm("GENERATE", path.name)
-    if subprocess.run(["ssh-keygen","-q","-t","ed25519","-N","","-C","jenkins-deploy","-f",str(path)],
+    if subprocess.run(["ssh-keygen","-q","-t","ed25519","-N","","-C","ssh-access","-f",str(path)],
                       stdin=subprocess.DEVNULL, timeout=30).returncode:
         raise AccessError("Key generation failed.")
 
@@ -102,7 +94,7 @@ chmod 600 authorized_keys
 if grep -Fq "$1" authorized_keys; then echo "Key already present"
 else
   test "$?" = 1
-  printf '\n%s jenkins-deploy\n' "$1" >> authorized_keys
+  printf '\n%s ssh-access\n' "$1" >> authorized_keys
 fi'''
     prefix = "" if user == operator else "sudo -H -u " + user + " -- "
     connect(operator+"@"+host,prefix+"sh -c "+shlex.quote(script)+" sh "+shlex.quote(public),
@@ -122,31 +114,26 @@ def linux(console):
         if ui.ask("Type "+phrase+" to continue") != phrase:
             raise AccessError("Cancelled.")
     try:
+        action = ui.ask("Existing SSH key | A authorize, T test only, Enter back").upper()
+        if action not in ("A","T"):
+            return
         host = ui.ask("Destination hostname or IPv4")
         account = ui.ask("Destination SSH account")
         port = ui.ask("SSH port", default="22")
         target = account+"@"+host
         validate(target,port)
         port = str(int(port))
-        key = ui.ask("Deployment credential ID or local key label")
-        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}",key):
-            raise AccessError("Invalid label.")
-        path = location(target if port=="22" else target+":"+port,key)
-        print("Target",target,"port",port,"| Local key",path)
-        choice = ui.ask("G generate new key, I use existing key, Enter back").upper()
-        if choice=="G":
-            generate(path,confirm)
-        elif choice=="I":
-            path = Path(ui.ask("Private key path",default=str(path)).strip('"')).expanduser()
-        else:
+        value = ui.ask("Existing private key path (Enter back)").strip('"')
+        if not value:
             return
+        path = Path(value).expanduser()
         _,public,fp = identity(path)
         print("Selected",path,fp)
-        if choice=="G" or ui.ask("Install public key on destination? [y/N]").lower()=="y":
+        if action=="A":
             authorize(target,public,fp,ask=ask,confirm=confirm,port=port)
         confirm("TEST",target+":"+port)
         connect(target,test_command(target),path,port=port)
-        print("SSH verified. In Jenkins select I and reuse this key path:",path)
+        print("SSH verified.",target)
     except AccessError as exc:
         print("Stopped |",exc)
     except (ValueError,OSError,subprocess.SubprocessError):

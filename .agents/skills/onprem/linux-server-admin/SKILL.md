@@ -9,10 +9,10 @@ description: Diagnose and maintain Linux servers through targeted systemd, netwo
 
 ## SSH enrollment
 
-1. Start the skill on your trusted workstation. At the first target selector choose **E**. Enter the destination hostname or IPv4, account, port and credential label such as `staging_deploy`.
-2. Choose **G** to generate a dedicated pair or **I** for an existing key. Compare the server host fingerprint with the server console before accepting. Use your existing SSH login to install the public key. Review the account and fingerprint before AUTHORIZE.
-3. Approve TEST for a noninteractive sign-in with that key. On retry choose **I** and keep the same path. Check home directory permissions and SSH policy if access fails.
-4. In Jenkins diagnostics select **E**, then **W** and **I** with the same path. Store the private key as a Secret file. Choose **N** to test SSH and SCP from a trusted agent.
+1. For Jenkins deployments, start in Jenkins diagnostics **J**, select the job, then **S** or **W** for source and **E** for the SSH wizard. Jenkins owns key selection, generation, credential storage and the agent probe. No preliminary Linux setup is needed.
+2. For independent account maintenance only, choose **E** in Linux Server Administration on the workstation. Select **A** to authorize an existing key or **T** to test it without changing access.
+3. Enter the host, account, port and existing private key path. Verify host fingerprints independently. Approve AUTHORIZE only for the intended account. Only the public key is appended.
+4. Approve TEST to check noninteractive SSH. This menu never generates a key or asks for a deployment credential ID.
 
 See [the access guide](README.md#ssh-access-without-deployment). Keep private keys outside Git. Never trigger deployment during enrollment.
 

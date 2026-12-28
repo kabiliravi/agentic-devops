@@ -351,7 +351,7 @@ def select_target(entry, local, dependencies=None, launch=None):
             print('Jenkins URL host:', hint, '| Verify the actual executor. Override proxies or tunnel aliases.')
         rows = [('S', 'SSH Linux / Windows'), ('K', 'SSH with a specific login key'), ('L', 'This machine ' + platform.node())]
         if folder.name=='linux-server-admin':
-            rows.append(('E','Set up passwordless SSH for a Linux account'))
+            rows.append(('E','Authorize or test an existing SSH key'))
         rows.append(('@', 'AI help / customize'))
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)

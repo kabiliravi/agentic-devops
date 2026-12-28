@@ -35,7 +35,7 @@ def secure_address(client, *, level="login", repair=False):
                                 "2": "Connect through an SSH tunnel",
                                 "3": "Enter a different URL", "0": "Back"}
         if repair:
-            choices = {k:choices[k] for k in ("1","2","0")}
+            choices = {"2":"Open a temporary SSH tunnel here", "1":"Use an existing HTTPS endpoint", "0":"Cancel repair"}
         key = menu(client.url, choices, level=level)
         if key == "0":
             return None
@@ -51,9 +51,16 @@ def secure_address(client, *, level="login", repair=False):
             url = input("Full trusted HTTPS URL (blank goes back): ").strip()
             if url.lower().startswith("https://"):
                 return url
+            if repair:
+                if url:
+                    print("This requires an HTTPS endpoint. For HTTP-only Jenkins choose S to open a tunnel.")
+                    continue
+                return None
             if url:
                 print("Expected https:// here. Type HTTP at the menu to use the original URL.")
             continue
+        if repair:
+            return "SSH"
         print("Only use this if SSH reaches the Jenkins machine and Jenkins listens on its loopback.")
         print("In another terminal replace USER with your SSH login. Verify the SSH host key.")
         print("Keep the command running. If forwarding fails, do not continue.")

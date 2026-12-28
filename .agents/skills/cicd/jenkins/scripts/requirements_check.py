@@ -524,6 +524,12 @@ def install_plugins(c, selected):
 
 
 def guided_ssh(c, path, report, menu, local, build):
+    from contextlib import ExitStack
+    with ExitStack() as scope:
+        return _guided_ssh(c, path, report, menu, local, build, scope)
+
+
+def _guided_ssh(c, path, report, menu, local, build, scope):
     from deployment import wizard
     from credential_manager import secure
     if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
@@ -533,10 +539,16 @@ def guided_ssh(c, path, report, menu, local, build):
         url = secure_address(c, repair=True)
         if not url:
             return
-        c = Controller(url)
-        if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
-            raise Problem("Expected HTTPS or a verified tunnel.")
-        c.login()
+        if url == "SSH":
+            from repair_tunnel import open_tunnel
+            c = scope.enter_context(open_tunnel(c))
+            if c is None:
+                return
+        else:
+            c = Controller(url)
+            if c.parts.scheme != "https":
+                raise Problem("Expected HTTPS.")
+            c.login()
         secure(c)
         print("Rechecking job and build on",c.url,path,build)
         fresh = inspect(c,path,None,local,build)

@@ -67,6 +67,8 @@ class Controller:
 
     def request(self, route, query=None, body=None, mime="application/x-www-form-urlencoded",
                 *, method=None, capture=False):
+        if getattr(self, "tunnel_process", None) is not None and self.tunnel_process.poll() is not None:
+            raise Problem("SSH tunnel closed. Restart repair before continuing.")
         u = self.parts
         factory = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
         connection = factory(u.hostname, u.port, timeout=10)

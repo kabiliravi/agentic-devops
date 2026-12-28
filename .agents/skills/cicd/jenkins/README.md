@@ -8,7 +8,7 @@
 
 ## Deployment SSH wizard
 
-Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
+When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up E to start guided repair immediately. Esc skips the offer. Port 22 is assumed.\n\nConnect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
 
 Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. Root grants full control. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
 

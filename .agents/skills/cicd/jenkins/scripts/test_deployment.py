@@ -64,3 +64,15 @@ class Deployment(unittest.TestCase):
         with self.assertRaises(d.Problem):
             d.publish(self.c,"","qa_key",b"fixture","fp")
         self.c.request.assert_called_once()
+
+    def test_guidance_after_source(self):
+        import requirements_check as check
+        before, after = check.Report(), check.Report()
+        before.bindings = after.bindings = {"qa_key"}
+        after.groovy = self.report.groovy
+        menu = Mock(side_effect=["W","E","0"])
+        with patch.object(check,"inspect",side_effect=[before,after]), patch.object(
+                check,"inventory",return_value=(set(),set(),{})), patch.object(d,"wizard") as wizard:
+            check.review(self.c,"job/demo/",menu,standalone=True)
+            wizard.assert_called_once_with(self.c,"job/demo/",after,menu,guided=True)
+            self.assertIn("root@qa.example", menu.call_args_list[1].args[0])

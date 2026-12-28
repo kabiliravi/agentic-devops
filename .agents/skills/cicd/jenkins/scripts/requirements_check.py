@@ -525,10 +525,27 @@ def install_plugins(c, selected):
 
 def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=None, first_scan=False):
     attempted = set()
+    offered = set()
     while True:
         report = inspect(c, path, xml, local, None if xml is not None else build)
         plan = checkout_review.preview(report)
         report_job(report)
+        suggested = None
+        if report.bindings and not first_scan:
+            from deployment import discover, offer, wizard
+            signature = (tuple(sorted(report.bindings)), tuple(sorted(discover(report))))
+            if signature not in offered:
+                offered.add(signature)
+                suggested = offer(report, menu)
+                if suggested == "E":
+                    wizard(c, path, report, menu, guided=True)
+                elif suggested == "P":
+                    from credential_repair import check_bindings
+                    check_bindings(c, path, report)
+                    ask("Enter to continue > ")
+                elif suggested == "W":
+                    local = "workspace"
+                    continue
         try:
             missing, inactive, installed = inventory(c, report)
         except Problem as exc:
@@ -576,7 +593,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         if not standalone:
             options["C"] = "Continue to the original confirmation"
         options["0"] = "Back / cancel"
-        key = "S" if first_scan else menu("Prerequisites", options)
+        key = "S" if first_scan or suggested == "S" else menu("Prerequisites", options)
         first_scan = False
         if key == "0":
             return False

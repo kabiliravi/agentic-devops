@@ -49,3 +49,21 @@ class Workspace(unittest.TestCase):
                 call.assert_not_called()
             with patch("builtins.input", side_effect=["1","RUN"]):
                 self.assertIn("Ran 1 test",ai.local_test(base))
+
+    def test_profile_is_opt_in(self):
+        self.assertNotIn("github_token", ai.copilot_options(ai.CLI_LOGIN))
+        self.assertFalse(ai.copilot_options("fixture")["use_logged_in_user"])
+        self.assertEqual(ai.provider_environment("empty","H","fixture")["USERPROFILE"], "empty")
+
+    def test_inference_probe(self):
+        for provider in ("O","H"):
+            with patch.object(ai,"discover",return_value=[{"id":"gpt-4.1-mini"}]), patch.object(
+                    ai,"request",return_value="OK") as send, patch("builtins.input",side_effect=["T","1","TEST"]):
+                self.assertEqual(ai.choose_model(provider,"","fixture","python"),("gpt-4.1-mini",True))
+                send.assert_called_once_with("python",provider,"gpt-4.1-mini","fixture","Reply with OK.","")
+
+    def test_cancel_probe(self):
+        with patch.object(ai,"discover",return_value=[{"id":"mini"}]), patch.object(
+                ai,"request") as send, patch("builtins.input",side_effect=["T","1","","X"]):
+            self.assertIsNone(ai.choose_model("O","","fixture","python"))
+            send.assert_not_called()

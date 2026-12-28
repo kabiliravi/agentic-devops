@@ -163,8 +163,21 @@ def review(text, report):
             print(advice)
 
 
-def wizard(c, path, report, menu):
+def offer(report, menu):
+    matches = [(key, host) for key, host in discover(report) if key in report.bindings]
+    if matches:
+        title = "Missing Secret file | " + " | ".join(key+" -> "+host+" port 22" for key,host in matches)
+        return menu(title, {"E":"Start guided SSH repair now", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
+    return menu("Missing credential | "+", ".join(sorted(report.bindings)), {
+        "W":"Inspect Jenkins workspace for deployment target",
+        "S":"Select local Jenkinsfile at the build revision",
+        "0":"Skip repair and review diagnostics"})
+
+
+def wizard(c, path, report, menu, guided=False):
     matches = discover(report)
+    if guided:
+        matches = {pair:value for pair,value in matches.items() if pair[0] in report.bindings}
     if not matches:
         print("Choose W for workspace or S for local Jenkinsfile first. Requires literal file binding and ssh/scp -i target.")
         return
@@ -182,19 +195,23 @@ def wizard(c, path, report, menu):
     review(text, report)
     print("Verify target and key against trusted inventory. Existing login required. Port 22.")
     while True:
-        action = menu("Deployment SSH | "+target+" | "+key, {
+        action = "W" if guided else menu("Deployment SSH | "+target+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test selected SSH key",
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
             "P":"Review Pipeline risks", "0":"Back"})
+        guided = False
         if action=="0":
             return
         try:
             if action=="P":
                 review(text, report)
                 continue
-            secure(c)
+            if not c.auth or not (c.parts.scheme == "https" or c.parts.hostname in ("127.0.0.1","::1")):
+                print("Return to Jenkins login. Choose S for an SSH tunnel or H for HTTPS, then sign in and reopen J.")
+                ask("Enter to return to diagnostics > ")
+                return
             if action=="R":
                 new = ask("New credential ID (Enter cancels) > ")
                 if not re.fullmatch(ID,new) or new==original or new in inspect_ids(c,folder):
@@ -208,7 +225,8 @@ def wizard(c, path, report, menu):
                 if action=="V" or exists:
                     continue
             if action=="W":
-                pick = menu("Deployment private key",{"G":"Generate new","I":"Import or reuse existing file","0":"Back"})
+                print("Step 1 | Use I if you have the QA login key. G creates a separate key that needs authorization.")
+                pick = menu("Deployment private key",{"I":"Use existing key or resume","G":"No key yet | generate and authorize","0":"Back"})
                 if pick=="0":
                     continue
             else:
@@ -233,13 +251,14 @@ def wizard(c, path, report, menu):
             data, public, actual = identity(candidate)
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
-            if action=="A" or (action=="W" and ask("Append public key on QA? [y/N] > ").lower()=="y"):
+            if action=="A" or (action=="W" and (pick=="G" or ask("Step 2 | Append public key on QA? [y/N] > ").lower()=="y")):
                 authorize(target,public,actual)
-            print("Testing selected key from this machine",target,actual)
+            print("Step 3 | Testing selected key from this machine",target,actual)
             confirm("TEST",target)
             connect(target,'test "$(id -un)" = '+target.split("@")[0]+" && id -un && hostname",candidate)
             print("SSH command succeeded. Verify account and hostname above.")
             if action in ("W","C"):
+                print("Step 4 | Review Jenkins storage and verify metadata")
                 publish(c,folder,key,data,actual)
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)

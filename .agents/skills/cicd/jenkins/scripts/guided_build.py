@@ -77,6 +77,7 @@ def run(c, menu, change):
     queue = number = saved = None
     state = ""
     step = reached = 0
+    findings = Report()
 
     def finish(build, result):
         nonlocal number, state
@@ -85,7 +86,7 @@ def run(c, menu, change):
     def show():
         nonlocal saved
         if not saved or not saved.is_file():
-            saved = monitor.capture(c, path, number, state, Report())
+            saved = monitor.capture(c, path, number, state, findings)
         if saved:
             ui.view_logs(["jenkins"], terminal.key if terminal.LIVE else None,
                          lambda: [("jenkins-build", saved)])
@@ -150,6 +151,8 @@ def run(c, menu, change):
                     step = reached = 3
                     show()
                     step = reached = 4
+                    if findings.bindings:
+                        review(c, path, menu, standalone=True, build=str(number))
             elif key == "L":
                 show()
             elif key == "A":

@@ -41,6 +41,26 @@ def clean(text):
     return re.sub(r"(?im)\b(authorization|cookie|password|passwd|secret|token|api[-_ ]?key|access_token)\b['\"]?\s*[:=]\s*[^\n]*", r"\1=[redacted]", text)
 
 
+CLI_LOGIN = "copilot-cli-account://current"
+
+
+def copilot_options(token):
+    if token == CLI_LOGIN:
+        return {"use_logged_in_user": True, "cwd": os.getcwd()}
+    return {"github_token": token, "use_logged_in_user": False, "cwd": os.getcwd()}
+
+
+def provider_environment(tmp, provider, token):
+    env = environment(tmp)
+    if provider == "H" and token == CLI_LOGIN:
+        for name in ("HOME","USERPROFILE","APPDATA","LOCALAPPDATA","XDG_CONFIG_HOME","XDG_DATA_HOME","COPILOT_HOME"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+            else:
+                env.pop(name, None)
+    return env
+
+
 async def agent(provider, model, token, prompt):
     if provider == "V":
         from google import genai
@@ -76,7 +96,7 @@ async def agent(provider, model, token, prompt):
     if provider == "H":
         from copilot import CopilotClient
         from copilot.types import PermissionRequestResult
-        client = CopilotClient({"github_token": token, "use_logged_in_user": False, "cwd": os.getcwd()})
+        client = CopilotClient(copilot_options(token))
         try:
             await client.start()
             if not (await client.get_auth_status()).isAuthenticated:
@@ -130,6 +150,8 @@ def invoke(provider, model, token, prompt, resource=""):
         url = endpoint(provider, resource)
         if url:
             kwargs["base_url"] = url
+        if provider == "O":
+            kwargs.update(use_responses_api=True, store=False, max_retries=0)
         chain = chat(model=model, **kwargs)
         response = chain.invoke(prompt)
         return response.text() if callable(response.text) else response.text
@@ -160,13 +182,13 @@ def failure_code(exc):
         return 12
     if code == 429 or "rate limit" in message or "quota" in message:
         return 4
-    if isinstance(exc, PermissionError) or code == 401 or any(term in message for term in ("unauthorized","authentication rejected","invalid token","401")):
+    if code == 401 or any(term in message for term in ("unauthorized","authentication rejected","invalid token","401")):
         return 3
     if isinstance(exc, (ImportError, FileNotFoundError, TypeError, AttributeError)):
         return 6
     if isinstance(exc, TimeoutError) or "timeout" in message:
         return 7
-    if isinstance(exc, ConnectionError) or any(term in message for term in ("network","connect","tls","certificate","enotfound","fetch failed")):
+    if isinstance(exc, (ConnectionError,PermissionError)) or any(term in message for term in ("network","connect","tls","certificate","enotfound","fetch failed")):
         return 8
     if "model" in message:
         return 9
@@ -230,7 +252,7 @@ def request(exe, provider, model, token, prompt, resource=""):
     data = dict(resource=resource, provider=provider, model=model, token=token, prompt=prompt)
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run([str(exe), "-I", str(Path(__file__).resolve()), "--worker"],
-                                cwd=tmp, env=environment(tmp), input=json.dumps(data).encode(),
+                                cwd=tmp, env=provider_environment(tmp,provider,token), input=json.dumps(data).encode(),
                                 capture_output=True, timeout=150)
     if result.returncode:
         if result.returncode == 10:
@@ -383,16 +405,21 @@ def workspace(slug, folder, evidence):
         drafts[mode] = value
         if not value.strip():
             return
-        try:
-            answer = run(slug, folder, prepared=(mode, value, history))
-        except (OSError, ValueError, ImportError, RuntimeError, subprocess.SubprocessError):
-            print("Assistant interrupted. Check provider setup or local paths. Keeping your draft.")
-            answer = None
-        if answer:
-            history = answer
-            drafts[mode] = ""
-        if input("Enter returns to this draft, X exits > ").strip().upper() == "X":
-            return
+        while True:
+            try:
+                answer = run(slug, folder, prepared=(mode, value, history))
+            except (OSError, ValueError, ImportError, RuntimeError, subprocess.SubprocessError):
+                print("Assistant interrupted. Check provider setup or local paths. Keeping your draft.")
+                answer = None
+            if answer:
+                history = answer
+                drafts[mode] = ""
+            prompt = "Enter for follow-up, X exits > " if answer else "R retry provider or change login, Enter edits this draft, X exits > "
+            step = input(prompt).strip().upper()
+            if step == "X":
+                return
+            if answer or step != "R":
+                break
 
 
 def help_session(slug, folder=None, *, evidence=""):
@@ -533,13 +560,15 @@ def catalog_get(url, headers):
         if exc.code == 429:
             raise CatalogError("Rate limited. Wait before checking access again.") from None
         raise CatalogError(f"HTTP {exc.code} | Access unverified. Check endpoint and provider settings.") from None
-    except (OSError, HTTPException, ValueError, RecursionError):
+    except (OSError, HTTPException, ValueError, RecursionError) as exc:
+        if isinstance(getattr(exc,"reason",exc), PermissionError):
+            raise CatalogError("Network access blocked before provider response. Check firewall or proxy. Token not verified.") from None
         raise CatalogError("Access unverified. Check network, TLS and provider response.") from None
 
 
 async def copilot_catalog(token):
     from copilot import CopilotClient
-    client = CopilotClient({"github_token":token,"use_logged_in_user":False,"cwd":os.getcwd()})
+    client = CopilotClient(copilot_options(token))
     try:
         await client.start()
         if not (await client.get_auth_status()).isAuthenticated:
@@ -562,9 +591,11 @@ def discover(provider, resource, token, exe=None):
             raise CatalogError("Classic PATs are unsupported. Choose N and use a fine-grained token with Copilot Requests.")
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run([str(exe),"-I",str(Path(__file__).resolve()),"--worker"],
-                cwd=tmp,env=environment(tmp),input=json.dumps({"catalog":True,"token":token}).encode(),
+                cwd=tmp,env=provider_environment(tmp,provider,token),input=json.dumps({"catalog":True,"token":token}).encode(),
                 capture_output=True,timeout=50)
         if result.returncode:
+            if token == CLI_LOGIN and result.returncode == 3:
+                raise CatalogError("No active Copilot CLI login. Sign in with /login in Copilot CLI or select token mode.")
             raise CatalogError({3:"Copilot sign-in rejected. Choose N to replace a saved token. Check expiry and Copilot Requests permission.",
                                 12:"Copilot forbidden. Check plan and organization policy.",
                                 6:"Copilot SDK incompatible. Check the installed github-copilot-sdk version.",
@@ -698,7 +729,32 @@ def choose_model(provider, resource, token, exe):
         print("Selected model:",mid)
         return mid, data is not None and provider!="L"
     while True:
-        value=input("Number/ID | B browse | R refresh | M manual | ? help | X cancel"+(" | Enter suggested" if best else "")+" > ").strip()
+        test_hint = "T test model | " if provider in ("O","H") else ""
+        value=input(test_hint+"Number/ID | B browse | R refresh | M manual | ? help | X cancel"+(" | Enter suggested" if best else "")+" > ").strip()
+        if value.upper()=="T" and provider in ("O","H"):
+            choice = input("Test model number or exact ID (Enter uses suggestion) > ").strip() or best
+            if re.fullmatch("[0-9]{1,6}",choice) and 1<=int(choice)<=len(ids):
+                choice = ids[int(choice)-1]
+            if choice not in rows:
+                print("Choose an available model.")
+                continue
+            probe = "Reply with OK."
+            print("Inference test |",provider,choice,"|",probe,"| May incur charges. No draft or logs included.")
+            if input("Type TEST to send once > ") != "TEST":
+                continue
+            runtime = exe or interpreter(provider)
+            if not runtime:
+                continue
+            try:
+                reply = request(runtime, provider, choice, token, probe, resource)
+            except subprocess.TimeoutExpired:
+                print("Inference test timed out. No automatic retry.")
+                continue
+            if reply:
+                print("Model returned text. Review your actual message separately.")
+                return selected(choice)
+            print("Choose another model, or X to return and change credentials.")
+            continue
         if value=="?":
             help_ui().provider_help(provider)
             continue
@@ -786,8 +842,18 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None):
         return
     anonymous = provider=="L" and local_auth not in ("y","yes")
     print("Credentials are checked immediately using provider metadata. No prompt is sent.")
-    saved = None if anonymous else vault.choose()
-    if anonymous:
+    cli_login = False
+    if provider == "H" and sys.stdin.isatty():
+        print("C uses your Copilot CLI profile and its settings. Sign in with /login in Copilot CLI first.")
+        login = input("Copilot | C signed-in CLI account | Enter token or saved login | X cancel > ").strip().upper()
+        if login not in ("C",""):
+            return
+        cli_login = login=="C"
+    saved = None if anonymous or cli_login else vault.choose()
+    if cli_login:
+        token = CLI_LOGIN
+        anonymous = True
+    elif anonymous:
         token = "local-no-auth-placeholder"
     elif saved:
         token = saved[1]
@@ -799,11 +865,13 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None):
                 if token != "?":
                     break
                 ui.provider_help(provider)
+    if token == CLI_LOGIN and not cli_login:
+        return
     if not token or not token.isprintable() or not token.isascii() or any(ch.isspace() for ch in token):
         return
     selection = "refresh"
     while selection=="refresh":
-        selection = choose_model(provider,resource,"" if anonymous else token,exe)
+        selection = choose_model(provider,resource,"" if anonymous and not cli_login else token,exe)
     if not selection:
         return
     model, verified = selection

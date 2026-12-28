@@ -125,6 +125,31 @@ class Deployment(unittest.TestCase):
         self.connect.assert_not_called()
         self.c.request.assert_not_called()
 
+    def test_standalone_result_stays_visible(self):
+        menu=Mock(side_effect=["I","T","0","0"])
+        d.wizard(self.c,"job/demo/",self.report,menu)
+        title,choices=menu.call_args_list[2].args
+        self.assertIn("PASS",title)
+        self.assertIn("qa_key",choices["C"])
+        self.assertIn("SSH PASSED",menu.call_args.args[0])
+        self.assertIn("Destination machine",self.connect.call_args.args[1])
+        self.c.request.assert_not_called()
+
+    def test_continue_after_test(self):
+        menu=Mock(side_effect=["I","T","C","0"])
+        d.wizard(self.c,"job/demo/",self.report,menu)
+        self.connect.assert_called_once()
+        d.confirm.assert_any_call("STORE","qa_key IN controller-wide")
+        self.c.request.assert_called_once()
+        self.assertIn("credential stored",menu.call_args.args[0])
+
+    def test_standalone_failure(self):
+        self.connect.side_effect=d.access.AccessError("denied")
+        menu=Mock(side_effect=["I","T","0"])
+        d.wizard(self.c,"job/demo/",self.report,menu)
+        self.assertIn("SSH TEST FAILED",menu.call_args.args[0])
+        self.c.request.assert_not_called()
+
     def test_guided_folder(self):
         self.guided()
         self.connect.assert_called_once()

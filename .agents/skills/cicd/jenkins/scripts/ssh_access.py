@@ -128,7 +128,7 @@ fi'''
 
 
 def test_command(target):
-    return 'test "$(id -un)" = '+shlex.quote(target.split("@")[0])+" && id -un && hostname"
+    return 'test "$(id -un)" = '+shlex.quote(target.split("@")[0])+" && printf 'Signed in as: ' && id -un && printf 'Destination machine: ' && hostname"
 
 
 def linux(console):

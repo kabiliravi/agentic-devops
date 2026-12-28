@@ -7,6 +7,11 @@
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
 
+
+## After testing a deployment key
+
+**T** tests passwordless SSH from the computer running the CLI. Check the displayed login and machine name. **PASS** opens a result menu. **Esc** finishes without storing a credential. **V** checks visibility of the Jenkins credential ID. **C** continues with the tested key and requires separate STORE approval. **N** tests an already stored credential from a Jenkins agent using a separate probe. A local pass does not establish agent access or change the original build result.
+
 ## Prepare a deployment service account
 
 In Jenkins choose **J**, the failed Pipeline, then **B** for missing credential repair. At the deployment key menu choose **L**. For standalone setup choose **A** at the first Linux Server Administration menu. Enter the destination host and port, then accept `runsys-worker-sa` or specify your service account. Confirm the application slug for RunSys or enter `-` for account only.

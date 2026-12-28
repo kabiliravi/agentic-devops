@@ -187,8 +187,9 @@ def wizard(c, path, report, menu, guided=False):
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
     operator_default = None
     pending = ""
+    result = ""
     while True:
-        action = pending or ("W" if guided else menu(context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
+        action = pending or ("W" if guided else menu(result+context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "L":"Create or verify deployment service account on Linux",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
@@ -196,10 +197,12 @@ def wizard(c, path, report, menu, guided=False):
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
             "U":"Change SSH account, host or port", "N":"Separate Jenkins SSH and SCP probe",
             "P":"Review Pipeline risks", "0":"Back"}))
-        guided, pending = bool(pending), ""
+        guided, pending = pending in ("L","U","R"), ""
         if action=="0":
             return
         try:
+            if action in ("U","L","I","G","R","W","T","A","C"):
+                result = ""
             if action=="P":
                 review(text, report)
                 continue
@@ -231,6 +234,7 @@ def wizard(c, path, report, menu, guided=False):
                 print("Wizard target changed. Update the Pipeline separately before deployment.")
                 continue
             if action=="N":
+                result = ""
                 from ssh_probe import run
                 run(c,folder,key,target,port)
                 continue
@@ -244,6 +248,8 @@ def wizard(c, path, report, menu, guided=False):
             if action in ("W","V","C"):
                 exists = key in inspect_ids(c,folder)
                 print(key, "visible, verify kind and scope" if exists else "not visible in default domains")
+                if action=="V":
+                    result = ("SSH passed | " if result.startswith("SSH PASS") else "") + ("ID visible | Check scope before N | " if exists else "ID not visible | C reviews creation | ")
                 if action=="V" or exists:
                     continue
             expected = None
@@ -288,20 +294,23 @@ def wizard(c, path, report, menu, guided=False):
             data, public, actual = identity(candidate)
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
+            if action=="T":
+                print("Test only | This computer will try the selected key. Jenkins credentials and the server stay unchanged.")
             install = action=="A" or (action=="W" and pick=="G")
             while True:
                 if install:
                     print("Step 2 | Install only the public key on",target,"using your existing destination login.")
                     authorize(target,public,actual,port,menu,operator_default)
-                else:
+                elif action!="T":
                     print("Step 2 | Leave destination access unchanged. Check the key before installing anything.")
-                print("Step 3 | Test login from this computer to",target,"port",port,actual)
+                print("SSH test |" if action=="T" else "Step 3 |", "This computer to",target,"port",port,actual)
                 confirm("TEST",target+":"+port)
                 try:
                     connect(target,access.test_command(target),candidate,port)
                     break
-                except access.AccessError:
-                    if install or action!="W":
+                except (Problem,access.AccessError,OSError,subprocess.SubprocessError) as exc:
+                    result = "SSH TEST FAILED | "
+                    if not isinstance(exc,access.AccessError) or install or action!="W":
                         raise
                     print("SSH test failed. No Jenkins credential was stored. Check network, account and host fingerprint.")
                     print("Install only if the destination is correct and this public key needs authorization.")
@@ -310,13 +319,29 @@ def wizard(c, path, report, menu, guided=False):
                     if retry not in ("A","T"):
                         raise Problem("Test cancelled. Choose W to review the key.")
                     install = retry=="A"
-            print("Destination accepted the key. Verify the account and hostname above.")
-            if action in ("W","C"):
+            result = "SSH PASSED from this computer | "
+            print("PASS | Passwordless SSH succeeded from this computer to",target,"port",port)
+            print("Verify the reported machine name above. Jenkins agent access still needs its own test.")
+            if action in ("T","A"):
+                print("No Jenkins credential was created by this test. No build or deployment ran.")
+                next_step = menu("PASS | Local SSH to "+target+":"+port+" | "+context(path,report), {
+                    "C":"Review storing this tested key in Jenkins as "+key+" (requires STORE)",
+                    "V":"Check if Jenkins already has "+key,
+                    "N":"Already stored? Test SSH and SCP from a Jenkins agent",
+                    "0":"Finish test only and return to credential tools"})
+                if next_step!="C":
+                    pending = next_step if next_step in ("V","N") else ""
+                    continue
+                if identity(candidate)[2]!=actual:
+                    result = "Key changed | Test again | "
+                    raise Problem("Key changed after testing. Select it again.")
+            if action in ("W","C","T","A"):
                 print("Step 4 | Store the deployment private key in Jenkins. The operator login is excluded.")
                 publish(c,folder,key,data,actual)
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)
                     print("Keep old access until the new binding passes agent verification. Retire old access separately.")
+                result = "Jenkins credential stored | N tests agent access | "
                 print("Provisioning finished. N separately tests SSH and SCP. No deployment submitted.")
         except (Problem,access.AccessError) as exc:
             print("Stopped |",exc)

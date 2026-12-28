@@ -7,6 +7,15 @@ description: Diagnose and maintain Linux servers through targeted systemd, netwo
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
 
+## SSH enrollment
+
+1. Start the skill on your trusted workstation. At the first target selector choose **E**. Enter the destination hostname or IPv4, account, port and credential label such as `staging_deploy`.
+2. Choose **G** to generate a dedicated pair or **I** for an existing key. Compare the server host fingerprint with the server console before accepting. Use your existing SSH login to install the public key. Review the account and fingerprint before AUTHORIZE.
+3. Approve TEST for a noninteractive sign-in with that key. On retry choose **I** and keep the same path. Check home directory permissions and SSH policy if access fails.
+4. In Jenkins diagnostics select **E**, then **W** and **I** with the same path. Store the private key as a Secret file. Choose **N** to test SSH and SCP from a trusted agent.
+
+See [the access guide](README.md#ssh-access-without-deployment). Keep private keys outside Git. Never trigger deployment during enrollment.
+
 ## When to use
 
 Investigate unhealthy services, network failures, disk pressure, or patching needs on an authorized Linux server.

@@ -350,6 +350,8 @@ def select_target(entry, local, dependencies=None, launch=None):
         if hint:
             print('Jenkins URL host:', hint, '| Verify the actual executor. Override proxies or tunnel aliases.')
         rows = [('S', 'SSH Linux / Windows'), ('K', 'SSH with a specific login key'), ('L', 'This machine ' + platform.node())]
+        if folder.name=='linux-server-admin':
+            rows.append(('E','Set up passwordless SSH for a Linux account'))
         rows.append(('@', 'AI help / customize'))
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)
@@ -374,6 +376,10 @@ def select_target(entry, local, dependencies=None, launch=None):
                     if choice[1:] in ('', code):
                         console.menu_help('Select target', (code, '>', label), folder)
                 continue
+        if choice == 'E' and folder.name=='linux-server-admin' and console:
+            import ssh_access
+            ssh_access.linux(console)
+            continue
         if choice == '@':
             from skill_ai import help_session
             help_session(folder.name, folder)

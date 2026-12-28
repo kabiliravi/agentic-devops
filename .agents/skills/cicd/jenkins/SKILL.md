@@ -9,6 +9,17 @@ description: Connect to self-hosted or managed Jenkins, troubleshoot controller 
 
 SPDX-License-Identifier: GPL-3.0-only
 
+## SSH enrollment
+
+1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
+2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse the Linux wizard key or **G** to generate one. Approve public key installation only if needed.
+3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
+4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
+
+
+
+See [the access guide](README.md#ssh-access-without-deployment). Keep private keys outside Git. Never trigger deployment during enrollment.
+
 ## Pipeline credential management
 
 Use J diagnostics and B for job-scoped credential management. Inspect the relevant build and its trusted source revision. Never guess the type from an ID or environment name. Require explicit scoped approval before creating a credential. Keep provisioning independent of triggering builds, enabling jobs or deploying. Surface test failures even if the final failure concerns a missing credential.

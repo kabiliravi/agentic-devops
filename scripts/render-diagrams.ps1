@@ -1,9 +1,12 @@
 # Render the rectangles, labels and connectors used by diagrams.py on Windows.
+param([switch]$SshOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
 $paths = @(Get-Item -LiteralPath "$root/docs/diagrams/platform.drawio")
 $paths += Get-ChildItem -Force -Recurse -LiteralPath "$root/.agents/skills" -Filter workflow.drawio
+if ($SshOnly) { $paths = @() }
+$paths += Get-ChildItem -Force -Recurse -LiteralPath "$root/.agents/skills" -Filter ssh-access.drawio
 foreach ($file in $paths) {
     [xml]$doc = Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName
     foreach ($page in $doc.mxfile.diagram) {
@@ -46,7 +49,7 @@ foreach ($file in $paths) {
             elseif ($u -lt $x) {$g.DrawLine($pen,($x-4),($y+84),($u+409),($v+84))}
             else {$g.DrawLine($pen,($x+202),($y+171),($u+202),($v-5))}
         }
-        $name=if ($file.BaseName -eq 'platform') {$page.id} else {'workflow'}
+        $name=if ($file.BaseName -eq 'platform') {$page.id} else {$file.BaseName}
         $image.Save((Join-Path $file.DirectoryName ($name+'.png')),[Drawing.Imaging.ImageFormat]::Png)
         $pen.Dispose(); $g.Dispose(); $image.Dispose()
     }

@@ -6,6 +6,17 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## SSH access without deployment
+
+![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
+
+1. Start the skill on your trusted workstation. At the first target selector choose **E**. Enter the destination hostname or IPv4, account, port and credential label such as `staging_deploy`.
+2. Choose **G** to generate a dedicated pair or **I** for an existing key. Compare the server host fingerprint with the server console before accepting. Use your existing SSH login to install the public key. Review the account and fingerprint before AUTHORIZE.
+3. Approve TEST for a noninteractive sign-in with that key. On retry choose **I** and keep the same path. Check home directory permissions and SSH policy if access fails.
+4. In Jenkins diagnostics select **E**, then **W** and **I** with the same path. Store the private key as a Secret file. Choose **N** to test SSH and SCP from a trusted agent.
+
+The trusted workstation retains the unencrypted private key outside Git. Limit access to its owner. Only the public key belongs in the destination account's `~/.ssh/authorized_keys`. The server host key identifies the server separately. Any SSH account with shell access and a writable home can enroll itself if server policy allows public keys. A different operator needs sudo permission as the target account. To revoke access, remove the matching public key line and retire the Jenkins credential after checking dependent jobs.
+
 ## Walk through the task
 
 1. Confirm target machine.

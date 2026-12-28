@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
+import base64
 import unittest
 import xml.etree.ElementTree as ET
 from unittest.mock import Mock, patch
@@ -39,7 +40,7 @@ class Deployment(unittest.TestCase):
         self.assertEqual(args[0],"job/team/credentials/store/folder/domain/_/createCredentials")
         xml=ET.fromstring(kwargs["body"])
         self.assertEqual(xml.tag,d.KIND)
-        self.assertEqual(d.base64.b64decode(xml.findtext("secretBytes")),b"fixture")
+        self.assertEqual(base64.b64decode(xml.findtext("secretBytes")),b"fixture")
         self.c.read.assert_called_once()
 
     def test_failed_ssh(self):

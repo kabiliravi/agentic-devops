@@ -6,6 +6,32 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## SSH access without deployment
+
+![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
+
+1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **E** for deployment credentials.
+2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. Select **I** to reuse the Linux wizard key or **G** to generate one. Approve public key installation only if needed.
+3. **TEST** verifies the selected identity locally. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
+4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
+
+### Example for a separate, gated release
+
+Require passing tests and release approval first. Provision the verified server host key in the executing account's known_hosts inside the agent or container. The probe's temporary trust file does not persist. This example stages a file in a user-owned directory. Service installation requires separate authorization.
+
+```groovy
+withCredentials([file(credentialsId: 'staging_deploy', variable: 'DEPLOY_KEY')]) {
+    sh '''
+        set -eu
+        ssh -i "$DEPLOY_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes deploy@server.example 'mkdir -p "$HOME/releases"'
+        scp -i "$DEPLOY_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes build/app.service deploy@server.example:releases/
+    '''
+}
+```
+For custom ports add `-p 2222` to ssh and `-P 2222` to scp.
+
+The trusted workstation retains the unencrypted private key outside Git. Limit access to its owner. Only the public key belongs in the destination account's `~/.ssh/authorized_keys`. The server host key identifies the server separately. Any SSH account with shell access and a writable home can enroll itself if server policy allows public keys. A different operator needs sudo permission as the target account. To revoke access, remove the matching public key line and retire the Jenkins credential after checking dependent jobs.
+
 ## Manage Pipeline credentials across jobs
 
 1. Sign in using HTTPS or a verified loopback tunnel. Open **J** on the connected menu and select a job and build. Use **S** for a checkout at that revision or **W** for the current workspace. Review the environment before acting.
@@ -21,7 +47,7 @@ When a guided build reports a missing credential, closing the log opens diagnost
 
 Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
 
-Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. Root grants full control. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
+Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
 
 **V** checks visible IDs. **A**, **T** and **C** perform individual steps. **P** reviews risks. **R** stages a new ID. Finish W, update the reported Jenkinsfile binding in source control and verify the agent before retiring the old ID and public key. No automatic revocation or deployment. If interrupted, check V and use I to resume. A failed upload can leave the public key authorized. Remove only the matching entry if abandoning setup. Metadata verification does not test a Jenkins build.
 

@@ -39,10 +39,20 @@ def run(c, suggestions):
     label = session.ask("agent_label", "Exact agent label", automatic=False)
     script = script_for(label, selected)
     session.remember("agent_label", label)
+    return submit(c,label,script,selected)
+
+
+def submit(c,label,script,selected,required_folder=None):
+    from session import session
+    from workflow import job_path
+    if required_folder is not None:
+        print("Use a new cli-probe- job in",required_folder or "the controller's top level")
     name = session.ask("probe_job", "New probe job path in a test folder", automatic=False)
     route = job_path(name)
     parent, _, leaf = name.rpartition("/")
     folder = job_path(parent) if parent else ""
+    if required_folder is not None and folder != required_folder:
+        raise Problem("Use the same folder as the source job.")
     if not leaf.startswith("cli-probe-"):
         raise Problem("Use a new job name beginning with cli-probe- to keep application jobs separate.")
     session.remember("probe_job", name)

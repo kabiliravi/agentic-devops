@@ -12,6 +12,12 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## SSH access for Jenkins
+
+Start in [Linux server administration](.agents/skills/onprem/linux-server-admin/README.md) with **E** or use the [Jenkins deployment credential wizard](.agents/skills/cicd/jenkins/README.md) directly. Both use the same local key path for a given destination, port and credential ID. Test SSH and SCP independently before authorizing a release.
+
+![Jenkins access workflow](.agents/skills/cicd/jenkins/assets/ssh-access.png)
+
 ## Licensing and commercial options
 
 Copyright © 2026 Nasim Kabiliravi for his original material. The community edition uses the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`). Earlier releases retain their original grants. Other authors retain their rights.

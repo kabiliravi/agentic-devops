@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
 """Linux SSH deployment wizard for Secret file bindings."""
-import base64
-import hashlib
-import os
+import ssh_access as access
 from pathlib import Path
 import re
-import shlex
 import subprocess
 from credential_manager import KINDS, create, references
 
@@ -16,8 +13,8 @@ from terminal import ask, run_external
 
 KIND = KINDS["file"][1]
 ID = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
-USER = r"[A-Za-z_][A-Za-z0-9_-]{0,31}"
-TARGET = USER + r"@[A-Za-z0-9][A-Za-z0-9.-]{0,252}"
+USER, TARGET = access.USER, access.TARGET
+identity, location = access.identity, access.location
 
 
 def discover(report):
@@ -46,83 +43,16 @@ def confirm(verb, value):
         raise Problem("Cancelled.")
 
 
-def location(target, key):
-    suffix = hashlib.sha256((target + "/" + key).encode()).hexdigest()[:20]
-    folder = Path.home().resolve()/".ssh"
-    if folder.is_symlink() or folder.resolve() != folder:
-        raise Problem("Check the SSH directory.")
-    return folder/("jenkins-deploy-" + suffix)
-
-
 def generate(path):
-    if any((base/".git").exists() for base in path.parents):
-        raise Problem("Cannot generate a key inside Git.")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if any(os.path.lexists(str(path)+ext) for ext in ("", ".pub")):
-        raise Problem("Key already exists. Choose reuse or rotate instead.")
-    print("Persistent key without a passphrase for unattended SSH.", path)
-    confirm("GENERATE", path.name)
-    if subprocess.run(["ssh-keygen","-q","-t","ed25519","-N","","-C","jenkins-deploy","-f",str(path)],
-                      stdin=subprocess.DEVNULL, timeout=30).returncode:
-        raise Problem("Key generation failed.")
+    access.generate(path,confirm)
 
 
-def identity(path):
-    if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
-        raise Problem("Select a regular private key file by absolute path.")
-    if any((base/".git").exists() for base in path.parents):
-        raise Problem("Select a private key outside Git working trees.")
-    if os.name != "nt" and (path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077):
-        raise Problem("SSH key must be private to this OS account.")
-    data = path.read_bytes()
-    result = subprocess.run(["ssh-keygen","-y","-P","","-f",str(path)], stdin=subprocess.DEVNULL,
-                            capture_output=True, timeout=15)
-    fields = result.stdout.split()
-    if result.returncode or len(fields)<2 or fields[0] not in (b"ssh-ed25519",b"ssh-rsa") or data != path.read_bytes():
-        raise Problem("Expected an unchanged, unencrypted deployment SSH key.")
-    blob = base64.b64decode(fields[1], validate=True)
-    fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
-    return data, b" ".join(fields[:2]).decode("ascii"), "SHA256:" + fingerprint
+def connect(target, command, path, port="22"):
+    access.connect(target,command,path,port=port,run_external=run_external)
 
 
-def connect(target, command, path=None):
-    if not re.fullmatch(TARGET,target):
-        raise Problem("Invalid SSH target.")
-    opts = ["ssh","-F","none","-p","22","-o","ConnectTimeout=12","-o","ForwardAgent=no"]
-    if path:
-        opts += ["-T","-o","StrictHostKeyChecking=yes","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
-                 "-o","IdentityAgent=none","-o","PreferredAuthentications=publickey","-i",str(path)]
-    else:
-        print("Verify first-use host fingerprint against the server console before accepting.")
-        opts += ["-t","-o","StrictHostKeyChecking=ask"]
-    if run_external(opts+[target,command], timeout=120).returncode:
-        raise Problem("SSH failed. Verify host trust, account, port 22 and key permissions.")
-
-
-def authorize(target, public, fingerprint):
-    user, host = target.split("@")
-    operator = ask("Existing destination SSH account with sudo (Enter uses target account) > ") or user
-    if not re.fullmatch(USER,operator):
-        raise Problem("Invalid operator account.")
-    print("Grant persistent shell access to", target, fingerprint, "using", operator)
-    print("Appends a public key to authorized_keys. Root access grants full host control.")
-    confirm("AUTHORIZE", target)
-    script = r'''set -eu
-umask 077
-cd "$HOME"
-test ! -L .ssh
-mkdir -p .ssh
-cd .ssh
-test ! -L authorized_keys
-touch authorized_keys
-test -f authorized_keys
-if grep -Fq "$1" authorized_keys; then echo "Key already present"
-else
-  test "$?" = 1
-  printf '\n%s jenkins-deploy\n' "$1" >> authorized_keys
-fi'''
-    prefix = "" if user == operator else "sudo -H -u " + user + " -- "
-    connect(operator+"@"+host,prefix+"sh -c "+shlex.quote(script)+" sh "+shlex.quote(public))
+def authorize(target,public,fingerprint,port="22"):
+    access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external)
 
 
 def publish(c, folder, key, data, fingerprint):
@@ -146,7 +76,7 @@ def review(text, report):
 def offer(report, menu):
     matches = [(key, host) for key, host in discover(report) if key in report.bindings]
     if matches:
-        title = "Missing Secret file | " + " | ".join(key+" -> "+host+" port 22" for key,host in matches)
+        title = "Missing Secret file | " + " | ".join(key+" -> "+host for key,host in matches)
         return menu(title, {"E":"Start guided SSH repair now", "B":"Manage job credentials", "P":"Review pipeline and credential scope first", "0":"Skip repair"})
     return menu("Missing credential | "+", ".join(sorted(report.bindings)), {
         "B":"Manage job credentials" if report.groovy else "Inspect missing credential IDs",
@@ -160,8 +90,16 @@ def wizard(c, path, report, menu, guided=False):
     if guided:
         matches = {pair:value for pair,value in matches.items() if pair[0] in report.bindings}
     if not matches:
-        print("Choose W for workspace or S for local Jenkinsfile first. Requires literal file binding and ssh/scp -i target.")
-        return
+        print("No SSH target detected. Check the exact revision with W or S. Enter an approved Secret file ID for manual setup.")
+        manual = ask("Secret file credential ID (Enter cancels) > ")
+        if not manual:
+            return
+        if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
+            raise Problem("Invalid ID or incompatible binding.")
+        destination = ask("SSH account@hostname or account@IPv4 > ")
+        if not re.fullmatch(TARGET,destination):
+            raise Problem("Invalid destination.")
+        matches[(manual,destination)] = ("manual configuration","",0)
     pairs = list(matches)
     for i, (key, target) in enumerate(pairs,1):
         print(i, key, target, "|", "missing in build" if key in report.bindings else "source reference")
@@ -171,18 +109,25 @@ def wizard(c, path, report, menu, guided=False):
     original, target = pairs[int(choice)-1]
     name, text, offset = matches[(original,target)]
     key = original
+    ports = set(re.findall(r"\b(?:ssh\s+[^\n]*?-p|scp\s+[^\n]*?-P)\s+(\d{1,5})\b",text))
+    port = next(iter(ports)) if len(ports)==1 else "22"
+    if len(ports)>1:
+        port = ask("Multiple SSH ports found. Confirm destination port > ")
+    access.validate(target,port)
     folder = parent(path)
     selected = None
     review(text, report)
-    print("Verify target and key against trusted inventory. Existing login required. Port 22.")
+    print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
+    change_target = False
     while True:
-        action = "W" if guided else menu("Deployment SSH | "+target+" | "+key, {
+        action = "U" if change_target else "W" if guided else menu("Deployment SSH | "+target+":"+port+" | "+key, {
             "W":"Guided setup | key, authorization, SSH test and Secret file",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test selected SSH key",
             "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
+            "U":"Change SSH account, host or port", "N":"Separate Jenkins SSH and SCP probe",
             "P":"Review Pipeline risks", "0":"Back"})
-        guided = False
+        guided = change_target = False
         if action=="0":
             return
         try:
@@ -193,6 +138,19 @@ def wizard(c, path, report, menu, guided=False):
                 print("Return to Jenkins login. Choose S for an SSH tunnel or H for HTTPS, then sign in and reopen J.")
                 ask("Enter to return to diagnostics > ")
                 return
+            if action=="U":
+                current, host = target.split("@")
+                user = ask(f"Destination account [{current}] > ") or current
+                host = ask(f"Hostname or IPv4 [{host}] > ") or host
+                value = ask(f"Port [{port}] > ") or port
+                access.validate(user+"@"+host,value)
+                target,port,selected = user+"@"+host,str(int(value)),None
+                print("Wizard target changed. Update the Pipeline separately before deployment.")
+                continue
+            if action=="N":
+                from ssh_probe import run
+                run(c,folder,key,target,port)
+                continue
             if action=="R":
                 new = ask("New credential ID (Enter cancels) > ")
                 if not re.fullmatch(ID,new) or new==original or new in inspect_ids(c,folder):
@@ -206,15 +164,16 @@ def wizard(c, path, report, menu, guided=False):
                 if action=="V" or exists:
                     continue
             if action=="W":
-                print("Step 1 | Use I if you have the QA login key. G creates a separate key that needs authorization.")
-                pick = menu("Deployment private key",{"I":"Use existing key or resume","G":"No key yet | generate and authorize","0":"Back"})
-                if pick=="0":
+                print("Step 1 | Use I if you have the deployment key. G creates a separate key that needs authorization.")
+                pick = menu("Deployment private key",{"I":"Use existing key or resume","G":"No key yet | generate and authorize","U":"Change account, host or port","0":"Back"})
+                if pick in ("0","U"):
+                    change_target = pick=="U"
                     continue
             else:
                 pick = action
             if pick in ("G","I"):
                 selected = None
-                candidate = location(target,key)
+                candidate = location(target if port=="22" else target+":"+port,key)
                 if pick=="G":
                     generate(candidate)
                 else:
@@ -233,10 +192,10 @@ def wizard(c, path, report, menu, guided=False):
             if actual != fingerprint:
                 raise Problem("Key changed. Select it again.")
             if action=="A" or (action=="W" and (pick=="G" or ask("Step 2 | Append public key on destination? [y/N] > ").lower()=="y")):
-                authorize(target,public,actual)
+                authorize(target,public,actual,port)
             print("Step 3 | Testing selected key from this machine",target,actual)
-            confirm("TEST",target)
-            connect(target,'test "$(id -un)" = '+target.split("@")[0]+" && id -un && hostname",candidate)
+            confirm("TEST",target+":"+port)
+            connect(target,access.test_command(target),candidate,port)
             print("SSH command succeeded. Verify account and hostname above.")
             if action in ("W","C"):
                 print("Step 4 | Review Jenkins storage and verify metadata")
@@ -244,8 +203,8 @@ def wizard(c, path, report, menu, guided=False):
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)
                     print("Keep old access until the new binding passes agent verification. Retire old access separately.")
-                print("No build submitted. Resolve failed tests before deploying.")
-        except Problem as exc:
+                print("Provisioning finished. N separately tests SSH and SCP. No deployment submitted.")
+        except (Problem,access.AccessError) as exc:
             print("Stopped |",exc)
         except (ValueError,OSError,subprocess.SubprocessError):
             print("Check SSH tools, file permissions and connection. Verify prior changes before retrying.")

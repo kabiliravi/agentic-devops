@@ -65,3 +65,26 @@ if __name__=="__main__":
         book=ET.Element("mxfile",host="app.diagrams.net")
         page(book,key,title,steps,guide.parent.parent.name+"   /   "+key)
         save(book,guide.parent/"assets/workflow.drawio")
+
+    for folder, title, steps, footer in [
+        ("onprem/linux-server-admin","Prepare SSH access for a Linux account",[
+            "Choose E on the workstation. Enter host, port and account.",
+            "Verify the host fingerprint against trusted inventory.",
+            "Generate an Ed25519 pair or select an existing private key.",
+            "Install only the public key in the destination authorized_keys.",
+            "Use the selected key to check account and hostname over SSH.",
+            "Reuse the private key path in Jenkins. Never commit it."],
+            "Same account requires no sudo. A separate operator needs permission to act as the destination user."),
+        ("cicd/jenkins","Verify Jenkins SSH access without deploying",[
+            "Choose J and inspect the exact job and Pipeline revision.",
+            "Confirm destination, port, credential ID and folder scope.",
+            "Use an existing key or authorize a new public key on Linux.",
+            "Test SSH and approve storage of the private key as a Secret file.",
+            "Choose N separately. Pin trusted host keys and test SSH and SCP.",
+            "Check the probe result. Resolve failing tests before release."],
+            "The probe uses a temporary marker on a trusted agent or container. No application deployment is triggered.")]:
+        key = folder.split("/")[-1]+"-ssh"
+        steps_note[key] = footer
+        book = ET.Element("mxfile",host="app.diagrams.net")
+        page(book,key,title,steps,folder.replace("/"," / "))
+        save(book,SKILLS/folder/"assets/ssh-access.drawio")

@@ -575,7 +575,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
             return True
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
-        if report.bindings or report.groovy:
+        if xml is None:
             options["E"] = "Deployment SSH wizard | authorize, test, create Secret file or rotate"
         if report.bindings or report.groovy:
             options["B"] = "Manage Pipeline credentials | inspect scope and provision missing IDs"

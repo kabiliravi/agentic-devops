@@ -170,8 +170,8 @@ Finished: FAILURE""")
         with patch("http.client.HTTPSConnection") as client:
             response=client.return_value.getresponse.return_value
             response.status=200
-            response.getheader.return_value="application/x-git-upload-pack-advertisement"
-            response.read.return_value=b"001e# service=git-upload-pack"
+            response.getheader.side_effect=lambda name,default: "application/x-git-upload-pack-advertisement" if name=="Content-Type" else default
+            response.read.side_effect=io.BytesIO(b"001e# service=git-upload-pack\n00000031"+b"a"*40+b" HEAD").read
             repair.bitbucket_read("https://bitbucket.org/team/project","user","fixture")
             client.assert_called_once_with("bitbucket.org",timeout=15)
             response.status=302
@@ -180,3 +180,18 @@ Finished: FAILURE""")
             with self.assertRaises(repair.Problem):
                 repair.bitbucket_read("https://bitbucket.org.bad.example/team/project","user","fixture")
             self.assertEqual(client.call_count,2)
+
+    def test_packet_formats(self):
+        import credential_repair as repair
+        def packet(data):
+            return ("%04x"%(len(data)+4)).encode()+data
+        ref=packet(b"b"*40+b" refs/heads/master\x00multi_ack\n")
+        for ending in (b"",b"\n",b"\r\n"):
+            marker=packet(b"# service=git-upload-pack"+ending)
+            self.assertIn("references",repair.verify_advertisement(io.BytesIO(marker+b"0000"+ref)))
+        v2=packet(b"version 2\n")+packet(b"ls-refs=unborn\n")
+        self.assertIn("v2",repair.verify_advertisement(io.BytesIO(v2)))
+        for data in (b"",b"001e# service=git-upload-pack",b"FFFF",b"<html>",packet(b"ERR private-text")):
+            with self.assertRaises(repair.Problem) as failure:
+                repair.verify_advertisement(io.BytesIO(data))
+            self.assertNotIn("private-text",str(failure.exception))

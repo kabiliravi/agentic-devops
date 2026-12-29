@@ -146,6 +146,43 @@ def check_bindings(c, path, report):
     print("No credentials changed. Passing the ID check does not verify deployment access.")
 
 
+def verify_advertisement(response):
+    """Read only Git protocol framing and the first advertised ref or capabilities."""
+    def packet():
+        header = response.read(4)
+        if not re.fullmatch(rb"[0-9a-fA-F]{4}",header):
+            raise Problem("HTTP 200 | Invalid Git packet header. Check proxies. Token status unknown.")
+        size = int(header,16)
+        if size==0:
+            return None
+        if not 4 <= size <= 65520:
+            raise Problem("HTTP 200 | Invalid Git packet length. Token status unknown.")
+        data = response.read(size-4)
+        if len(data)!=size-4:
+            raise Problem("HTTP 200 | Truncated Git packet. Retry the read check.")
+        if data.startswith(b"ERR "):
+            raise Problem("Git returned an error inside HTTP 200. Check repository access and service status.")
+        return data.rstrip(b"\r\n")
+
+    first = packet()
+    if first==b"# service=git-upload-pack":
+        if packet() is not None:
+            raise Problem("HTTP 200 | Git service header missing flush packet. Token status unknown.")
+        first = packet()
+    if first==b"version 2":
+        for _ in range(32):
+            feature = packet()
+            if feature is None:
+                break
+            if feature.split(b"=",1)[0]==b"ls-refs":
+                return "Git service advertised reference discovery (v2)"
+    elif first==b"version 1":
+        first = packet()
+    if first and re.match(rb"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}) (?:HEAD|refs/[^\x00\s]+|capabilities\^\{\})(?:\x00|$)",first):
+        return "Git repository advertised references"
+    raise Problem("HTTP 200 | No recognizable Git references. Empty repository or unexpected response. Token status unknown.")
+
+
 def bitbucket_read(repo,username,token):
     """One HTTPS request to the fixed Bitbucket host. No redirects or Git credential helper."""
     import base64
@@ -160,10 +197,11 @@ def bitbucket_read(repo,username,token):
         response=connection.getresponse()
         if response.status!=200:
             raise Problem(f"HTTP {response.status}. Check repository visibility, token type, expiry and read access.")
-        if response.getheader("Content-Type","").split(";")[0]!="application/x-git-upload-pack-advertisement":
+        if response.getheader("Content-Type","").split(";")[0].strip().lower()!="application/x-git-upload-pack-advertisement":
             raise Problem("Expected Git data. Check the repository URL or proxy.")
-        if not response.read(34).startswith(b"001e# service=git-upload-pack"):
-            raise Problem("Git read access unverified.")
+        if response.getheader("Content-Encoding","identity").lower()!="identity":
+            raise Problem("HTTP 200 | Encoded Git response. Check proxy settings. Token status unknown.")
+        return verify_advertisement(response)
     except (OSError,http.client.HTTPException):
         raise Problem("Bitbucket connection failed. Check DNS, network and TLS.") from None
     finally:
@@ -215,8 +253,9 @@ def initial_checkout(report,menu):
         if not token:
             continue
         try:
-            bitbucket_read(ev.repo,username,token)
-            print("PASS | Git read succeeded here. Jenkins stored credentials were not tested or modified.")
+            result=bitbucket_read(ev.repo,username,token)
+            print("PASS |",result,"from this computer. Jenkins credentials were not tested or modified.")
+            print("Next choose H to review the job SCM credential",key)
         except Problem as exc:
             print("Read unverified |",exc)
         finally:

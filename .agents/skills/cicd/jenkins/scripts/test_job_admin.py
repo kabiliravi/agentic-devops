@@ -49,7 +49,7 @@ class Admin(unittest.TestCase):
     def test_retire(self):
         self.c.read.return_value={"jobs":[]}
         self.c.request.return_value=(302,{},b"")
-        with patch("job_admin.approved",return_value=True),patch("job_admin.stores",side_effect=[[ROW],[]]):
+        with patch("job_admin.approved",return_value=True),patch("job_admin.ask",return_value="y"),patch("job_admin.stores",side_effect=[[ROW],[]]):
             admin.retire(self.c,"",ROW)
         self.c.request.assert_called_once_with("domain/credential/new/doDelete",body=b"")
 
@@ -63,7 +63,7 @@ class Admin(unittest.TestCase):
     def test_cancel_and_changed(self):
         self.c.read.return_value=self.data
         self.c.request.side_effect=[(200,{},x) for x in (XML,XML,NEW)]
-        with patch("job_admin.approved",side_effect=[False,True]):
+        with patch("job_admin.ask",side_effect=["","Y"]):
             admin.remove_job(self.c,"probe")
             with self.assertRaises(admin.Problem):
                 admin.remove_job(self.c,"probe")
@@ -72,7 +72,7 @@ class Admin(unittest.TestCase):
     def test_remove(self):
         self.c.read.side_effect=[self.data,self.data,{"jobs":[]}]
         self.c.request.return_value=(200,{},XML)
-        with patch("job_admin.approved",return_value=True):
+        with patch("job_admin.ask",return_value="y"):
             admin.remove_job(self.c,"probe")
         self.c.request.assert_called_with("job/probe/doDelete",body=b"")
 
@@ -88,3 +88,27 @@ class Admin(unittest.TestCase):
                 self.assertIn("D",menu.call_args_list[1].args[1])
                 self.assertEqual(session.forget_job.called,result is True)
                 self.assertIn("Build 2/5" if result is False else "Build 1/5",menu.call_args.args[0])
+
+    def test_approved_http_deletion_defaults_to_no(self):
+        self.c.parts.scheme="http"
+        self.c.http_opt_in=True
+        self.c.url="http://ci.example:8080"
+        self.c.read.return_value=self.data
+        self.c.request.return_value=(200,{},XML)
+        with patch("requirements_check.secure_job_client") as secure:
+            for answer in ("","n","N","unexpected"):
+                with patch("job_admin.ask",return_value=answer) as ask:
+                    self.assertFalse(admin.administration(self.c,Mock(),"D","job/probe/"))
+                    self.assertIn("probe on http://ci.example:8080? [y/N]",ask.call_args.args[0])
+            secure.assert_not_called()
+        self.assertTrue(all(call.args==("job/probe/config.xml",) and not call.kwargs
+                            for call in self.c.request.call_args_list))
+
+    def test_http_requires_opt_in_and_excludes_credential_management(self):
+        self.c.parts.scheme="http"
+        for key,opt_in in (("D",False),("C",True)):
+            self.c.http_opt_in=opt_in
+            with patch("requirements_check.secure_job_client",return_value=None) as secure:
+                admin.administration(self.c,Mock(),key,"job/probe/")
+                secure.assert_called_once()
+        self.c.request.assert_not_called()

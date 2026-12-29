@@ -45,6 +45,11 @@ def approved(phrase):
     return ask("Type "+phrase+" (Enter cancels) > ",completion=phrase)==phrase
 
 
+def confirm_delete(c,subject):
+    answer=ask(f"Permanently delete {subject} on {c.url}? [y/N] > ")
+    return answer.strip().lower() in ("y","yes")
+
+
 def config(c,path):
     code,_,raw=c.request(path+"config.xml")
     if code!=200 or not raw or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
@@ -150,6 +155,8 @@ def retire(c,folder,row):
     print("Deletion does not revoke Bitbucket keys or tokens. Recreating the secret may be impossible.")
     if not approved("DELETE CREDENTIAL "+scope+" "+key):
         return
+    if not confirm_delete(c,f"credential {key} ({scope})"):
+        return
     if references(c,key) or row not in stores(c,folder):
         raise Problem("Credential or references changed. Removal stopped.")
     code,_,_=c.request(domain+"credential/"+key+"/doDelete",body=b"")
@@ -231,7 +238,7 @@ def remove_job(c,name):
     last=data.get("lastBuild") or {}
     print(c.url,"|",name,"|",data["_class"],"| Last build",last.get("number","none"),clean(last.get("result")))
     print("Permanent deletion includes configuration, history and artifacts. Check dependencies and backups first.")
-    if not approved("DELETE JOB "+name):
+    if not confirm_delete(c,"job "+name):
         return False
     if snapshot(c,name)!=(data,raw):
         raise Problem("Job changed. Review again.")
@@ -248,7 +255,11 @@ def administration(client,menu,key,path=None):
     if not client or not client.auth:
         raise Problem("Sign in to the Jenkins API first.")
     with ExitStack() as scope:
-        c=secure_job_client(client,scope,"Jenkins API administration")
+        if key=="D" and client.parts.scheme=="http" and client.http_opt_in is True:
+            c=client
+            print("Using approved HTTP session. Traffic and API tokens can be intercepted or changed.")
+        else:
+            c=secure_job_client(client,scope,"Jenkins API administration")
         if not c:
             return False
         if key=="D" and path:

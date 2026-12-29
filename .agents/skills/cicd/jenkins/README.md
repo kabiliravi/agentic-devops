@@ -29,12 +29,14 @@ An SSH checkout key cannot authenticate an HTTPS remote.
    A scan of visible XML cannot prove an ID is unused. Deleting a credential does not revoke the upstream token.
 
 To delete the selected job directly, choose **R ? Browse jobs and folders ? select job ? D** in step 2.
-Review the Jenkins endpoint, full job name and last build. Enter cancels. Confirm with `DELETE JOB folder/name`
-using the exact displayed name. Verified removal returns to step 1 without submitting a build.
+Job deletion reuses an authenticated HTTP session when you explicitly accepted the risk at login.
+HTTP exposes tokens and allows traffic tampering. Prefer HTTPS. Credential administration still requires a secure connection.
+Review the endpoint, full name and last build. At **[y/N]**, enter **y** to delete. Enter defaults to No.
+Verified removal returns to step 1 without submitting a build. Credential removal also asks **[y/N]** after its typed approval.
 The main menu D still disables a job.
 
 For job cleanup use **G ? D** or **REST API ? Guided requests ? D**. Review a top-level probe or browse for a single
-Pipeline or freestyle job. Check dependencies and backups. DELETE JOB permanently removes history and artifacts.
+Pipeline or freestyle job. Check dependencies and backups. Deletion permanently removes history and artifacts.
 The CLI rechecks configuration and build state, blocks queued or running jobs, then checks the parent listing.
 Deletion depends on Jenkins permissions and plugin support. If verification fails inspect Jenkins before retrying.
 

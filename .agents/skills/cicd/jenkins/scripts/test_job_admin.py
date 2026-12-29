@@ -27,8 +27,9 @@ class Admin(unittest.TestCase):
     @patch("job_admin.approved",return_value=True)
     def test_switch(self,approve):
         self.c.request.side_effect=[(200,{},v) for v in (XML,XML,b"",NEW,NEW)]
-        with patch("job_admin.stores",return_value=[ROW]):
+        with patch("job_admin.stores",return_value=[ROW]),patch("job_admin.verify_build") as verify:
             admin.checkout(self.c,"job/demo/",Mock(side_effect=["B","A","0"]))
+        verify.assert_called_once_with(self.c,"job/demo/","new",URL)
         self.assertEqual(self.c.request.call_args_list[2].kwargs["body"],NEW)
 
     @patch("scm.store_credential")

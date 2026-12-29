@@ -105,7 +105,7 @@ def run(c, menu, change):
         if step == 0 and queue is None:
             actions.update(B="Browse jobs and folders", T="Type full Jenkins job name")
         elif step == 1 and queue is None:
-            actions.update(B="Review standard build", P="Review parameterized build",
+            actions.update(B="Review build | detect parameters", P="Review parameters and defaults",
                            D="Delete selected job | review first, no build")
         elif step == 2 and not number:
             actions["Q"] = "Continue monitoring this queue item"

@@ -7,7 +7,7 @@ from terminal import ask as input
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlsplit
 
 from controller import ApiError, Controller, Problem
 from install import install
@@ -175,22 +175,6 @@ def inventory(c, key):
     display(c.read(route, f"{group}[{fields}]").get(group), fields.split(","))
 
 
-def parameters():
-    values = {}
-    print("Only public string/choice values. Never enter secrets.")
-    while True:
-        name = input("Parameter name (blank finishes): ").strip()
-        if not name:
-            break
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name) or name in values:
-            raise Problem("Invalid or repeated parameter.")
-        values[name] = input("Public value: ")
-    if not values:
-        raise Problem("No parameters supplied.")
-    print("Parameters", ascii(values))
-    return urlencode(values).encode()
-
-
 def create_target(c, name):
     while True:
         parent, _, leaf = name.rpartition("/")
@@ -247,7 +231,8 @@ def change(c, action, name, path, check=False, *, receipt_only=False):
         body, mime = pipeline(c, folder), "application/xml"
         impact = "New disabled Pipeline. Uses storage. Removal loses job history."
     else:
-        state = c.read(path, "name,buildable,color,inQueue")
+        import build_parameters
+        state = c.read(path, build_parameters.TREE if action in ("Build","Parameters") else "name,buildable,color,inQueue")
         display([state], ["name", "buildable", "color", "inQueue"])
         if state.get("name") != name.split("/")[-1]:
             raise Problem("Job identity mismatch.")
@@ -255,8 +240,9 @@ def change(c, action, name, path, check=False, *, receipt_only=False):
         if action in ("Build", "Parameters"):
             if state.get("buildable") is not True:
                 raise Problem("Job is not buildable.")
-            if action == "Parameters":
-                route, body = path + "buildWithParameters", parameters()
+            endpoint, body, mime = build_parameters.prepare(state,input)
+            route = path + endpoint
+            action = "Build" if endpoint=="build" else "Parameters"
             impact = "May deploy, spend agent minutes and incur cloud charges. External effects may persist."
         else:
             impact = "Changes scheduling. Enabling may trigger paid builds. Reversing cannot undo executions."
@@ -330,7 +316,7 @@ def operate(c, pending=""):
                "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
                "6": "Recent builds", "7": "Build details, console log and artifacts",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
-               "A": "REST API explorer", "B": "Start new build", "P": "Start new build with parameters", "0": "Disconnect and return to main menu"}
+               "A": "REST API explorer", "B": "Start new build | detect parameters", "P": "Review build parameters and defaults", "0": "Disconnect and return to main menu"}
     compact = False
     stepping_back = False
     while True:

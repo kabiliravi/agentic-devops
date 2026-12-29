@@ -104,7 +104,19 @@ def bind(c,path,raw,old,new,repo):
     code,_,_=c.request(path+"config.xml",body=updated,mime="application/xml")
     if code!=200 or job_remote(config(c,path),new)!=repo:
         raise Problem("Save unverified. Inspect Jenkins before retrying.")
-    print("Verified job binding",new,"| Git access from Jenkins remains untested. Keep the old credential until verified.")
+    print("Verified job binding",new,"| Keep the old credential until checkout succeeds.")
+    return True
+
+
+def verify_build(c,path,key,repo):
+    from workflow import change
+    print("Full Pipeline run | may deploy or incur charges. Check test gates first.")
+    if ask(f"Review a new build of {job_name(path)} with {key}? [y/N] > ").strip().lower() not in ("y","yes"):
+        print("No build requested. V reopens verification.")
+        return
+    if job_remote(config(c,path),key)!=repo:
+        raise Problem("Checkout changed. Refresh before building.")
+    return change(c,"Build",job_name(path),path,check=True)
 
 
 def jobs(c,folder=""):
@@ -195,10 +207,14 @@ def checkout(c,path,menu):
         for row in entries:
             print("*" if row[1]==key else " ",describe(row))
         action=menu("Checkout | "+job_name(path)+" | "+key,{
+            "V":"Verify current binding | review and track a full build",
             "B":"Bind an existing HTTPS credential by ID",
             "C":"Create a new checkout credential and review switching this job",
             "D":"Review one credential for permanent removal",
             "0":"Back"})
+        if action=="V":
+            verify_build(c,path,key,repo)
+            continue
         if action not in ("B","C","D"):
             return
         if action=="D":
@@ -225,7 +241,8 @@ def checkout(c,path,menu):
                 continue
         if action=="C" and [r[1] for r in stores(c,folder) if r[1]==new]!=[new]:
             raise Problem("Cannot verify unique ID after storage.")
-        bind(c,path,raw,key,new,repo)
+        if bind(c,path,raw,key,new,repo) is True:
+            verify_build(c,path,new,repo)
 
 
 def snapshot(c,name):

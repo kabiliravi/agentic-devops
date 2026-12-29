@@ -12,6 +12,19 @@
 
 For session-only HTTP login, choose **A** and confirm with **y**. Enter declines. Prefer HTTPS or a verified SSH tunnel to protect the token.
 
+## Review a build after switching credentials
+
+After BIND, choose **y** to review a full Pipeline run or press Enter to defer. **V** reopens this step.
+A full build may deploy. Verify test gates and approvals first. Use a checkout-only job for an isolated check.
+
+Guided builds, **B**, **P** and guided REST build actions inspect job metadata. If every public field
+has a usable default, **y** accepts all and Enter opens the editor for individual values.
+Otherwise fill missing inputs and press Enter to keep displayed defaults. Use **!** to cancel a line.
+Choose by number, use comma-separated numbers for multiple choices, or enter y/n for booleans.
+Date and time inputs show examples or the exported format. File inputs require reviewed public files.
+Use Jenkins directly for sensitive, dynamic or unsupported plugin fields. Jenkins may enforce additional
+rules that its API does not expose. The final confirmation submits once and tracks the queue, result and log.
+
 ## Repair a Bitbucket HTTPS checkout and retire old jobs
 
 Use the authenticated Jenkins API. Hosted Jenkins needs no shell access.
@@ -31,7 +44,7 @@ An SSH checkout key cannot authenticate an HTTPS remote.
    The vault separates token levels and IDs. Older entries may need one-time re-entry. Local encryption cannot protect HTTP traffic.
    Review the store and approve STORE. The CLI checks Git read access from this computer before storing the token.
 3. Approve BIND separately. The CLI rechecks the configuration, saves the ID and reads it back.
-   Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. No application build is triggered by this wizard.
+   Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. Binding alone starts no build. **V** reviews a full build using the current ID.
 4. **D** inside checkout reviews one credential for removal. Check external Jenkinsfiles, shared libraries, hidden jobs and backups.
    A scan of visible XML cannot prove an ID is unused. Deleting a credential does not revoke the upstream token.
 

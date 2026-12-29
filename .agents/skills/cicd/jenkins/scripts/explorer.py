@@ -60,7 +60,7 @@ def read_file():
     return path.name, data
 
 
-def multipart(fields):
+def multipart(fields, files=None):
     boundary = secrets.token_hex(24)
     data = bytearray()
 
@@ -78,7 +78,11 @@ def multipart(fields):
 
     for key, value in fields:
         append(key, value.encode())
-    while True:
+    for name in files or []:
+        print("Upload for",name)
+        filename,content=read_file()
+        append(name,content,filename)
+    while files is None:
         name = input("File parameter name (blank finishes): ").strip()
         if not name:
             break
@@ -165,8 +169,8 @@ def result(code, headers, data):
 
 
 def shortcut(menu):
-    key = menu("Guided requests", {"B": "Start regular build and track result",
-                                   "P": "Start build with parameters and track result",
+    key = menu("Guided requests", {"B": "Build with automatic parameter detection",
+                                   "P": "Review parameters and track build",
                                    "4": "Build with file parameters", "D": "Review obsolete jobs for deletion",
                                    "1": "Copy a job in the same folder", "2": "Stop a build",
                                    "3": "Cancel queue item",
@@ -177,7 +181,7 @@ def shortcut(menu):
         raise Problem("Cancelled.")
     if key=="D":
         return "Cleanup","",""
-    if key in ("B","P"):
+    if key in ("B","P","4"):
         from workflow import job_path
         name = session.ask("job", "Full job path (folder/job)")
         path = job_path(name)
@@ -202,8 +206,8 @@ def shortcut(menu):
         session.remember("copy", name)
         print("Check copied triggers, permissions and credential references before use.")
         return "POST", parent + "createItem", [("name", name), ("mode", "copy"), ("from", parts[-1])]
-    if key in ("4", "5"):
-        return "POST", job + ("buildWithParameters" if key == "4" else "build"), []
+    if key == "5":
+        return "POST", job + "build", []
     number = session.ask("number", "Build number")
     if not re.fullmatch("[0-9]+", number):
         raise Problem("Expected a numeric build number.")
@@ -289,8 +293,7 @@ def explore(c, menu):
             raise Problem("Health check failed.")
         if key == "5":
             body = b""
-            if route.endswith("/buildWithParameters"):
-                body, mime = multipart(pairs("Form field"))
+
         else:
             body, mime = payload(menu)
         if len(body) > LIMIT:

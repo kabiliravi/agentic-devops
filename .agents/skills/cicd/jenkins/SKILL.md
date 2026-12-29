@@ -12,6 +12,19 @@ SPDX-License-Identifier: GPL-3.0-only
 
 
 
+## Review a build after switching credentials
+
+After BIND, choose **y** to review a full Pipeline run or press Enter to defer. **V** reopens this step.
+A full build may deploy. Verify test gates and approvals first. Use a checkout-only job for an isolated check.
+
+Guided builds, **B**, **P** and guided REST build actions inspect job metadata. If every public field
+has a usable default, **y** accepts all and Enter opens the editor for individual values.
+Otherwise fill missing inputs and press Enter to keep displayed defaults. Use **!** to cancel a line.
+Choose by number, use comma-separated numbers for multiple choices, or enter y/n for booleans.
+Date and time inputs show examples or the exported format. File inputs require reviewed public files.
+Use Jenkins directly for sensitive, dynamic or unsupported plugin fields. Jenkins may enforce additional
+rules that its API does not expose. The final confirmation submits once and tracks the queue, result and log.
+
 ## Repair a Bitbucket HTTPS checkout and retire old jobs
 
 Use the authenticated Jenkins API. Hosted Jenkins needs no shell access.
@@ -31,7 +44,7 @@ An SSH checkout key cannot authenticate an HTTPS remote.
    The vault separates token levels and IDs. Older entries may need one-time re-entry. Local encryption cannot protect HTTP traffic.
    Review the store and approve STORE. The CLI checks Git read access from this computer before storing the token.
 3. Approve BIND separately. The CLI rechecks the configuration, saves the ID and reads it back.
-   Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. No application build is triggered by this wizard.
+   Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. Binding alone starts no build. **V** reviews a full build using the current ID.
 4. **D** inside checkout reviews one credential for removal. Check external Jenkinsfiles, shared libraries, hidden jobs and backups.
    A scan of visible XML cannot prove an ID is unused. Deleting a credential does not revoke the upstream token.
 
@@ -121,7 +134,7 @@ Use modern Jenkins LTS with a trusted CA, direct API access and a personal API t
 2. Check for a Jenkins root JSON response. For 401 or 403 verify the trusted endpoint independently before entering a username and API token. For anonymous access use **L Login** before writes. For redirects, request the canonical URL from the provider. For TLS failures repair trust. For 404 check the prefix. For 503 check startup and provider status. Retry the full URL after correction. Never disable certificate verification. On restricted HTTP choose **A** and confirm with **y** (Enter declines) to accept the warning and use the original URL for this connection only. An observer can read or alter traffic and reuse your token. Verify the host independently and prefer a temporary least-privilege token on a trusted network. Revoke it after use. The CLI prompts privately for the token and checks identity and access. For encrypted alternatives choose **H** for the trusted HTTPS URL or **S** for SSH forwarding. Use the second option only with authorized SSH access to the Jenkins host and a verified loopback listener on the displayed port. Run the suggested command in another terminal after replacing USER. Confirm only after forwarding succeeds. The CLI checks the forwarded URL and preserves the context path. Disconnect from Jenkins before stopping the tunnel with Ctrl+C.
 3. Use **H Health**, **F Jobs**, **U Queue**, **N Agents**, **K Plugins** and **W Views** before changes. Compare expected inventory and tenant with the engineer. Use **Y Recent builds** or **I Build details** for an existing job. Times are milliseconds. Check that the required agent label has capacity.
 4. To deploy a new job choose **C Create**, supply a path such as `team/smoke` in an existing folder and a reviewed Jenkinsfile. A local file creates a disabled sandboxed inline snapshot. A Git URL creates a disabled Pipeline from SCM as described below. Review agent labels, credential references and the source before enabling. Never embed credentials. Existing names are refused. Review in Jenkins before **E Enable**. Use **D Disable** to suspend scheduling.
-5. Choose **B Build** for ordinary jobs or **P Build with parameters** for declared public string and choice parameters. Verify defaults and downstream targets. Type the exact displayed phrase, such as BUILD team/demo. Until Jenkins returns a queue receipt the submission is unverified. Each write requires its own displayed action and full job name. Cancel with Enter if unsure. No simulated Jenkins write is available. Never approve for the operator or retry an uncertain POST automatically.
+5. Both **B** and **P** discover declared parameters from Jenkins. Verify defaults and downstream targets. Type the exact displayed phrase, such as BUILD team/demo. Until Jenkins returns a queue receipt the submission is unverified. Each write requires its own displayed action and full job name. Cancel with Enter if unsure. No simulated Jenkins write is available. Never approve for the operator or retry an uncertain POST automatically.
 6. B and P submit once. Follow the printed queue ID with Q if tracking is interrupted. I reads the exact build, its artifacts and console. The latest build can belong to another request.
 
 ### Keyboard and log viewer

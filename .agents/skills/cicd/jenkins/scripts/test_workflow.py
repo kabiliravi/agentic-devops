@@ -195,9 +195,10 @@ class Tests(unittest.TestCase):
         c.health.return_value = {}
         c.read.return_value = {"name": "demo", "buildable": True}
         c.request.return_value = (201, {"Location": "/ci/queue/item/9/"}, b"")
-        with patch("builtins.input", side_effect=["", "LABEL", "a & b", "", "PARAMETERS demo"]):
+        with patch("builtins.input", side_effect=["", "a & b", "PARAMETERS demo"]):
             w.change(c, "Build", "demo", "job/demo/")
             c.request.assert_not_called()
+            c.read.return_value["property"]=[{"parameterDefinitions":[{"name":"LABEL","type":"StringParameterDefinition"}]}]
             w.change(c, "Parameters", "demo", "job/demo/")
         self.assertEqual(c.request.call_args.args[2], b"LABEL=a+%26+b")
         self.assertIn("queue ID 9", self.out.getvalue())

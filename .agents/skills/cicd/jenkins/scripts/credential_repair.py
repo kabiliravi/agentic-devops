@@ -314,7 +314,7 @@ def initial_checkout(report,menu,c,path):
     if repo!=ev.repo:
         print("Historical URL differs. Token checks use the configured URL",repo)
     print("Bitbucket Git read check from this computer. No changes to Jenkins or Bitbucket.")
-    print("Use a Bitbucket API token with read:repository:bitbucket or a repository access token with Read.")
+    print("Use a Bitbucket API token with read:repository:bitbucket or a repository, project or workspace token with repository Read.")
     print("https://id.atlassian.com/manage-profile/security/api-tokens")
     while True:
         pick=menu("Jenkinsfile access | "+repo+" | "+key,{
@@ -322,6 +322,8 @@ def initial_checkout(report,menu,c,path):
             "U":"Update this job via Jenkins API | change Bitbucket workspace",
             "T":"Check a Bitbucket API token for Git read access",
             "R":"Check a repository access token for Git read access",
+            "P":"Check a project access token for Git read access",
+            "W":"Check a workspace access token for Git read access",
             "H":"Show how to correct the Jenkins job credential",
             "D":"Continue to other diagnostics","0":"Back"})
         if pick=="0":
@@ -342,7 +344,7 @@ def initial_checkout(report,menu,c,path):
         if pick=="H":
             print("Use C for the current Jenkins API session. In a trusted browser use Configure > Pipeline > SCM > Git.")
             print("Check the URL and selected credential",key,"against the intended repository.")
-            print("Add or update Username with password. API token username x-bitbucket-api-token-auth, repository token username x-token-auth.")
+            print("Add or update Username with password. API token username x-bitbucket-api-token-auth, repository/project/workspace token username x-token-auth.")
             print("Enter the Bitbucket token as password. Save the job after selecting the correct ID.")
             print("Verify with a checkout-only job before allowing any deployment.")
             ask("Enter to return > ")

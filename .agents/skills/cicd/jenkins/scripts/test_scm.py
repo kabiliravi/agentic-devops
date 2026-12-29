@@ -66,6 +66,27 @@ class ScmTests(unittest.TestCase):
             self.assertEqual(job.findtext(".//hudson.plugins.git.BranchSpec/name"), "*/dev")
         self.c.request.assert_not_called()
 
+    def test_bitbucket_levels(self):
+        from menus import letters
+        contexts=set()
+        for kind,shortcut,level in (("1","R","Repository"),("2","A","Account"),("3","P","Project"),("4","W","Workspace")):
+            self.c.http_opt_in=True
+            self.c.read.side_effect=[{"credentials":[]},{"credentials":[{"id":"bot"}]}]
+            self.c.request.return_value=(200,{},b"")
+            with patch("sys.stdin.isatty",return_value=True), patch("menus.menu",return_value=kind) as menu, patch("scm.input",return_value="STORE bot"), patch("skill_vault.Vault") as vault, patch("credential_repair.bitbucket_read") as verify:
+                user="x-bitbucket-api-token-auth" if kind=="2" else "x-token-auth"
+                vault.return_value.choose.return_value=(user,"fixture")
+                scm.store_credential(self.c,"",self.url,"bot",check_read=True)
+                self.assertEqual(letters(*menu.call_args.args)[kind],shortcut)
+                verify.assert_called_once_with(self.url.removesuffix(".git"),user,"fixture")
+                vault.return_value.verified.assert_called_once_with(user,"fixture")
+                contexts.add(tuple(vault.call_args.args[1]))
+                xml=ET.fromstring(self.c.request.call_args.kwargs["body"])
+                self.assertEqual(xml.findtext("username"),user)
+                self.assertIn(level,xml.findtext("description"))
+                self.assertEqual(xml.findtext("id"),"bot")
+        self.assertEqual(len(contexts),4)
+
     def test_repository_token(self):
         self.c.read.side_effect = [{"credentials": []}, {"credentials": [{"id": "git"}]}]
         self.c.request.return_value = (200, {}, b"")

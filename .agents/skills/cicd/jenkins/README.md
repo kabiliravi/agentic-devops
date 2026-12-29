@@ -23,7 +23,12 @@ Compare the starred active ID, kind, folder or global store and description in v
 An SSH checkout key cannot authenticate an HTTPS remote.
 
 1. **B** selects a different, unique Username with password ID. Confirm the repository owner and read permissions first.
-2. Alternatively **C** creates a new ID. Choose **R** for a repository access token or **P** for an account API token.
+2. Alternatively **C** creates a new ID. Use the existing token name as the Jenkins ID if unique. Never enter the secret in the ID.
+   Choose **P** project, **W** workspace, **R** repository or **A** account. The first three use
+   `x-token-auth` for HTTPS Git. Account API tokens use `x-bitbucket-api-token-auth`.
+   This creates a Jenkins Username with password credential only. No Bitbucket token is generated.
+   After verification, type **SAVE** to keep an encrypted copy on this computer or press Enter to skip.
+   The vault separates token levels and IDs. Older entries may need one-time re-entry. Local encryption cannot protect HTTP traffic.
    Review the store and approve STORE. The CLI checks Git read access from this computer before storing the token.
 3. Approve BIND separately. The CLI rechecks the configuration, saves the ID and reads it back.
    Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. No application build is triggered by this wizard.
@@ -53,7 +58,7 @@ Choose **Ctrl+R ? G**. **B** reviews a regular build, **P** reviews a build with
 Choose **J** and the failed build, then **U** in Jenkinsfile access to correct a renamed Bitbucket workspace. The workspace edit uses the current authenticated Jenkins API session, including managed or container installations. No machine login is required. Prefer HTTPS because HTTP exposes the API token and job XML. Review the live job, repository owner and new URL before confirming UPDATE. The wizard edits one Pipeline SCM URL, checks for concurrent changes before saving and reads the job back. Branch, script path and credential ID stay unchanged. It submits no build. To reverse the change use **U** with the original workspace. Historical logs retain the old URL. Use **T** or **R** to test Git read access to the displayed URL separately.
 
 
-Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R** tests a repository access token. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Prefer HTTPS for credential changes. PASS means Git advertised repository references or reference discovery. HTTP 200 with malformed Git data leaves token status unknown. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
+Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R**, **P** and **W** test repository, project and workspace access tokens respectively. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Prefer HTTPS for credential changes. PASS means Git advertised repository references or reference discovery. HTTP 200 with malformed Git data leaves token status unknown. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
 
 ## Resume when the credential already exists
 

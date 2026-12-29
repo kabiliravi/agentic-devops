@@ -211,12 +211,12 @@ def checkout(c,path,menu):
             continue
         if action=="C":
             default=("git-"+repo.split("/")[-1].removesuffix(".git")+"-"+job_name(path).split("/")[-1])[:110]
-            new=ask(f"New unique ID [{default}] (! cancels) > ") or default
+            new=ask(f"Jenkins credential ID (can match the Bitbucket token name, never the secret) [{default}] (! cancels) > ") or default
             if new=="!":
                 continue
             if not re.fullmatch(ID,new) or any(r[1]==new for r in entries):
                 raise Problem("Choose a unique ID. Existing credentials are preserved.")
-            print("Use Repository access token if R passed. We will check Git read access before storage.")
+            print("Choose where you created the token. Git read access will be checked before storage.")
             scm.store_credential(c,folder,repo,new,check_read=True)
         else:
             compatible=[r for r in entries if https(r) and r[1]!=key and sum(x[1]==r[1] for x in entries)==1]

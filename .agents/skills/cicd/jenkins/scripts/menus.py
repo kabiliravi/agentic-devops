@@ -11,7 +11,7 @@ import logbook
 
 LETTERS = {"JENKINS": "MPI", "REST API": "JMPCG", "Guided requests": "CSQFMTWA",
            "Request body": "EFJTMO", "Git checkout authentication": "PENS",
-           "Git access": "MU", "Bitbucket token": "RP"}
+           "Git access": "MU", "Bitbucket token": "RAPW"}
 ICONS = {"A": "🧭", "B": "🚀", "C": "🛠", "D": "⏸", "E": "▶", "G": "🔑",
          "J": "🩺", "H": "💚", "L": "🔐", "P": "📋", "Z": "📜", "0": "↩",
          "V": "🔍", "T": "📖", "Q": "🕒", "R": "🔄", "F": "📂", "I": "📦",

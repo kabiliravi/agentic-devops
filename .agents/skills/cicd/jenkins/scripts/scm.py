@@ -68,13 +68,24 @@ def store_credential(c, folder, repo, key, *, check_read=False):
         raise Problem("Credential ID already exists. Choose existing ID or a unique new ID.")
     if not sys.stdin.isatty():
         raise Problem("Use an interactive terminal for the Git token.")
+    scope = ""
     if urlsplit(repo).hostname == "bitbucket.org":
         from menus import menu
-        kind = menu("Bitbucket token", {"1": "Repository settings > Access tokens",
-                                        "2": "Atlassian account > Security > API tokens", "0": "Cancel"})
-        if kind not in ("1", "2"):
+        print("Use an existing Bitbucket token. Only the Jenkins credential will be created.")
+        kind = menu("Bitbucket token", {
+            "1": "Repository settings > Access tokens",
+            "2": "Atlassian account > Security > API tokens",
+            "3": "Project settings > Access tokens",
+            "4": "Workspace settings > Access tokens",
+            "0": "Cancel"})
+        scope = {"1":"Repository","2":"Account","3":"Project","4":"Workspace"}.get(kind)
+        if not scope:
             raise Problem("No token type selected. Nothing stored.")
-        username = "x-token-auth" if kind == "1" else "x-bitbucket-api-token-auth"
+        username = "x-bitbucket-api-token-auth" if kind == "2" else "x-token-auth"
+        print("Bitbucket",scope,"token | Jenkins ID",key,"|",repo)
+        if kind in ("3","4"):
+            print("Verify this repository belongs to the selected",scope.lower(),
+                  "and the token has repository Read. Other repositories may also be accessible.")
         if kind == "2":
             print("Create a scoped Bitbucket API token with read:repository:bitbucket at")
             print("https://id.atlassian.com/manage-profile/security/api-tokens")
@@ -93,8 +104,11 @@ def store_credential(c, folder, repo, key, *, check_read=False):
     if input(f"Type STORE {key} to save this credential in Jenkins: ", completion="STORE " + key) != "STORE " + key:
         raise Problem("Credential creation cancelled.")
     from skill_vault import Vault
-    vault = Vault("Git checkout token", [c.url, domain, repo, username], input)
-    saved = None if c.http_opt_in else vault.choose()
+    context = [c.url, domain, repo, username]
+    if scope:
+        context.extend([scope, key])
+    vault = Vault("Git checkout token", context, input)
+    saved = vault.choose() if scope or not c.http_opt_in else None
     if saved:
         _, token = saved
     else:
@@ -109,8 +123,9 @@ def store_credential(c, folder, repo, key, *, check_read=False):
     if check_read:
         from credential_repair import bitbucket_read
         print("Read check |",bitbucket_read(repo.removesuffix(".git"),username,token))
+    purpose = f"Bitbucket {scope} token" if scope else "Git"
     root = ET.Element("com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl")
-    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", f"HTTPS Git checkout | {urlsplit(repo).hostname}{urlsplit(repo).path.removesuffix('.git')} | {key}"),
+    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", f"HTTPS Git checkout | {purpose} | {urlsplit(repo).hostname}{urlsplit(repo).path.removesuffix('.git')} | {key}"),
                        ("username", username), ("password", token)):
         ET.SubElement(root, tag).text = value
     print("Submitting once. If interrupted, check the credential ID in Jenkins before retrying.")

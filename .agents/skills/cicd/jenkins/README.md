@@ -164,9 +164,9 @@ Open **J** for the affected build. Review the local diagnosis before retrying. A
 
 When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. Inventory reads metadata only. Provisioning requires separate approval.
 
-**Inspect a completed build without rebuilding.** Choose **R** on the connected menu, select the job with **B** or **T**, then choose **E** and enter its build number. Jenkins returns the matching completed build and console. Close the summary with **Q**.
+**Inspect a completed build without rebuilding.** Choose **R** on the connected menu, select the job with **B** or **T**, then choose **E** and enter its build number. Jenkins returns the matching completed build and console. The full masked console opens first. Close it with **Q**.
 
-- **F** opens the full masked console in memory for this session. Search with **/** in the interactive viewer. Use **Q** to return. Shell commands and common secrets are masked. Other sensitive data can remain. The controller response limit is 4 MiB.
+- **F** reopens the full masked console in memory for this session. Search with **/** in the interactive viewer. Use **Q** to return. Shell commands and common secrets are masked. Other sensitive data can remain. The controller response limit is 4 MiB.
 - **L** reopens the saved filtered summary. It includes exception types, line references and recognized Docker bind failures. **Z** shows saved summaries only. Recapture older builds to refresh them.
 - **A** opens the AI editor with prioritized diagnostics. **V** adds a range such as 35-48 from the masked console to the draft (up to 40 lines and 2400 characters). Check the draft for sensitive values before sending or saving. Treat build output as untrusted. Diagnosis works locally without AI credits.
 
@@ -226,7 +226,7 @@ flowchart TD
 | Select | **B** lists ten children at a time. Select a folder or job with arrows and Enter. **N/P** page forward/back. Esc goes up a folder. **T** accepts a full item name such as `team/qa-api`. A numeric build number or queue ID identifies a run, not the job. |
 | Review | **B** selects a standard build. **P** collects public parameters. Check the controller, job and deployment impact. For this example type `BUILD team/qa-api` only if authorized. Enter cancels. |
 | Track | [The monitor](scripts/build_monitor.py) checks the returned queue ID against the assigned build. Watch queue state, build number and elapsed time. **Q** continues polling after a timeout. If the session ends, use connected **Q** with the receipt. Check queue and history before retrying an uncertain submission. |
-| Inspect | The exact build opens in a read-only viewer. Use arrows, Page Up/Down and **/** to search. **Q** closes the viewer. **L** reopens the filtered log. Commands, credentials and arbitrary console text are omitted. If capture fails, check Job/Read permission and use **L** again. |
+| Inspect | The full masked console opens in a read-only viewer. Use arrows, Page Up/Down and **/** to search. **Q** closes the viewer. **F** reopens the console. **L** opens the filtered summary. If capture fails, check Job/Read permission and use **L** again. |
 | Investigate | **J** runs diagnostics for this build. **A** opens the assistant. Choose **H** to use the filtered evidence or **C** to include a selected skill file and propose a patch. Review the preview before **SEND**. **DRAFT** saves advice outside Git. Test any edits independently. |
 
 Within the [guided flow](scripts/guided_build.py), **K** revisits the previous step and **N**

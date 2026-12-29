@@ -85,11 +85,23 @@ def run(c, menu, change):
         nonlocal number, state
         number, state = build, result
 
-    def show():
+    def console_view():
+        title = f"{job} #{number} | FULL console (masked) | / find | Q back"
+        if ui.VT:
+            with ui.screen():
+                ui.reader(title, full, terminal.key)
+        else:
+            print(title)
+            for i, line in enumerate(full, 1):
+                print(i, line)
+
+    def show(*, summary=False):
         nonlocal saved
         if not saved or not saved.is_file():
             saved = monitor.capture(c, path, number, state, findings, viewer=full)
-        if saved:
+        if full and not summary:
+            console_view()
+        elif saved:
             ui.view_logs(["jenkins"], terminal.key if terminal.LIVE else None,
                          lambda: [("jenkins-build", saved)])
         else:
@@ -199,16 +211,9 @@ def run(c, menu, change):
             elif key == "G" and monitor.initial_https(findings):
                 monitor.review_initial(c,path,findings,menu)
             elif key == "L":
-                show()
+                show(summary=True)
             elif key == "F" and full:
-                title = f"{job} #{number} | LOCAL masked console | / find | Q back"
-                if ui.VT:
-                    with ui.screen():
-                        ui.reader(title, full, terminal.key)
-                else:
-                    print(title)
-                    for i, line in enumerate(full, 1):
-                        print(i, line)
+                console_view()
             elif key in ("A", "V"):
                 excerpt = ""
                 if key == "V":

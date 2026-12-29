@@ -87,10 +87,13 @@ Finished: FAILURE"""
         self.c.request.side_effect = [RECEIPT, self.c.request.return_value]
         menu = Mock(side_effect=["T", "B", "K", "K", "K", "K", "N", "N", "N", "L", "N", "A", "0"])
         with patch("builtins.input", side_effect=["team/demo", "BUILD team/demo"]), patch.object(
-                ui, "view_logs") as viewer, patch("skill_ai.help_session") as assistant:
+                ui, "view_logs") as viewer, patch.object(ui, "VT", True), patch.object(
+                ui, "reader") as reader, patch("skill_ai.help_session") as assistant:
             guided_build.run(self.c, menu, workflow.change)
         self.assertEqual([x.args[0] for x in self.c.request.call_args_list], [PATH+"build", PATH+"42/consoleText"])
-        self.assertEqual(viewer.call_count, 2)
+        reader.assert_called_once()
+        self.assertIn("FULL console", reader.call_args.args[0])
+        viewer.assert_called_once()
         self.assertIn("build-42-", viewer.call_args.args[2]()[0][1].name)
         evidence = assistant.call_args.kwargs["evidence"]
         self.assertIn("FAILURE", evidence)
@@ -120,10 +123,12 @@ Finished: FAILURE"""
         with patch("builtins.input", side_effect=["team/demo", "42", "1-10"]), \
                 patch.object(ui, "view_logs") as summary, patch.object(ui, "VT", True), \
                 patch.object(ui, "reader") as reader, patch("skill_ai.help_session") as assistant:
-            guided_build.run(self.c, Mock(side_effect=["T","E","F","A","V","0"]), change)
+            guided_build.run(self.c, Mock(side_effect=["T","E","F","L","A","V","0"]), change)
         change.assert_not_called()
         self.c.read.assert_called_once_with(PATH+"42/","number,building,result")
         self.c.request.assert_called_once_with(PATH+"42/consoleText")
+        self.assertEqual(reader.call_count, 2)
+        summary.assert_called_once()
         local = reader.call_args.args[1]
         self.assertEqual(len(local),len(lines))
         self.assertIn("Docker.run", local[9])

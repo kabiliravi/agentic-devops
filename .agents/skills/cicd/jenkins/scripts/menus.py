@@ -126,7 +126,7 @@ def menu(title, choices, *, level="connected"):
             raise ExitCLI
         key = next((k for k, letter in display.items() if letter == answer), answer)
         if key in choices:
-            if field and key != "0" and (key.isdigit() or field == "guide"):
+            if field and key != "0" and (key.isdigit() or field in ("guide","guided")):
                 session.remember(field, key)
             logbook.event("MENU", "selected " + display[key])
             return key

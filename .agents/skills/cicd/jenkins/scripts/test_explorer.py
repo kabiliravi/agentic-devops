@@ -78,6 +78,12 @@ class ApiTests(unittest.TestCase):
             explorer.explore(self.c, w.menu)
         request.assert_not_called()
 
+    def test_guided_builds(self):
+        for key,action in (("B","Build"),("P","Parameters")):
+            with patch.object(w,"change") as change, patch("builtins.input",side_effect=["G",key,"team/demo"]):
+                explorer.explore(self.c,w.menu)
+                change.assert_called_once_with(self.c,action,"team/demo","job/team/job/demo/",check=True)
+
     def test_copy(self):
         self.c.auth = "fixture"
         with patch.object(self.c, "health", return_value={}), \

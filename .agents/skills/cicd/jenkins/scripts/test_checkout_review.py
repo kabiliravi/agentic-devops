@@ -226,6 +226,22 @@ class WorkspaceUpdate(unittest.TestCase):
             self.change(self.old,self.new)
         self.assertEqual(self.c.request.call_count,2)
 
+    def test_remote_http_uses_approved_api_session(self):
+        self.c.parts.scheme="http"
+        self.c.parts.hostname="ci.example"
+        self.c.http_opt_in=True
+        with patch("repair_tunnel.open_tunnel") as tunnel:
+            self.change(self.old,self.old,b"",self.new)
+            tunnel.assert_not_called()
+        self.assertEqual(self.c.request.call_count,4)
+
+    def test_http_without_approval(self):
+        self.c.parts.scheme="http"
+        self.c.http_opt_in=False
+        with self.assertRaises(self.repair.Problem):
+            self.change(self.old)
+        self.c.request.assert_not_called()
+
     def test_stale_readback(self):
         with self.assertRaises(self.repair.Problem):
             self.change(self.old,self.old,b"",self.old)

@@ -165,13 +165,22 @@ def result(code, headers, data):
 
 
 def shortcut(menu):
-    key = menu("Guided requests", {"1": "Copy a job in the same folder", "2": "Stop a build",
-                                   "3": "Cancel queue item", "4": "Build with file parameters",
+    key = menu("Guided requests", {"B": "Start regular build and track result",
+                                   "P": "Start build with parameters and track result",
+                                   "4": "Build with file parameters",
+                                   "1": "Copy a job in the same folder", "2": "Stop a build",
+                                   "3": "Cancel queue item",
                                    "5": "Scan multibranch or organization folder",
                                    "6": "Read build test report", "7": "Read Pipeline stages",
                                    "8": "Download artifact", "0": "Back"})
     if key == "0":
         raise Problem("Cancelled.")
+    if key in ("B","P"):
+        from workflow import job_path
+        name = session.ask("job", "Full job path (folder/job)")
+        path = job_path(name)
+        session.remember("job",name)
+        return ("Build" if key=="B" else "Parameters"),path,name
     if key == "3":
         item = session.ask("number", "Queue ID")
         if not re.fullmatch("[0-9]+", item):
@@ -248,6 +257,9 @@ def explore(c, menu):
     query = []
     if key == "5":
         method, route, query = shortcut(menu)
+        if method in ("Build","Parameters"):
+            from workflow import change
+            return change(c,method,query,route,check=True)
     elif custom:
         method = session.ask("method", "Method GET / HEAD / OPTIONS / POST / PUT / PATCH / DELETE", "GET").upper()
         if method not in METHODS:

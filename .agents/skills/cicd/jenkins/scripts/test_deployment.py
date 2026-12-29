@@ -23,7 +23,7 @@ class Deployment(unittest.TestCase):
         self.c = Mock(auth=True,url="https://ci.example")
         self.c.parts.scheme = "https"
         self.c.request.return_value = (200,{},b"")
-        self.c.read.return_value = {"credentials":[{"id":"qa_key","_class":d.KIND,"description":"Deployment fp"}]}
+        self.c.read.return_value = {"credentials":[{"id":"qa_key","_class":d.KIND,"description":"SSH deployment | root@qa.example | qa_key | fp"}]}
         self.ids = self.enterContext(patch.object(d,"inspect_ids",return_value=set()))
         self.enterContext(patch.object(d,"confirm"))
         self.connect = self.enterContext(patch.object(d,"connect"))

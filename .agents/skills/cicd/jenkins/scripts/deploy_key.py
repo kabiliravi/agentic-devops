@@ -21,7 +21,7 @@ from workflow import job_path
 def ssh_credential(key, private):
     kind = "com.cloudbees.jenkins.plugins.sshcredentials.impl.BasicSSHUserPrivateKey"
     doc = ET.Element(kind)
-    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", "Read-only Git deploy key"),
+    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", "SSH Git checkout | read-only deploy key | "+key),
                        ("username", "git")):
         ET.SubElement(doc, tag).text = value
     source = ET.SubElement(doc, "privateKeySource", {"class": kind + "$DirectEntryPrivateKeySource"})

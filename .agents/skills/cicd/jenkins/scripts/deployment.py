@@ -64,9 +64,9 @@ def authorize(target,public,fingerprint,port="22",menu=None,operator_default=Non
     access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external,menu=menu,operator_default=operator_default)
 
 
-def publish(c, folder, key, data, fingerprint):
+def publish(c, folder, key, data, fingerprint, target=""):
     print("Selected SSH fingerprint", fingerprint)
-    create(c, folder, key, "file", "Deployment "+fingerprint, confirm, data=data, lookup=inspect_ids)
+    create(c, folder, key, "file", f"SSH deployment | {target} | {key} | {fingerprint}", confirm, data=data, lookup=inspect_ids)
 
 
 def review(text, report):
@@ -387,7 +387,7 @@ def wizard(c, path, report, menu, guided=False):
                     raise Problem("Key changed after testing. Select it again.")
             if action in ("W","C","T","A"):
                 print("Step 4 | Store the deployment private key in Jenkins. The operator login is excluded.")
-                publish(c,folder,key,data,actual)
+                publish(c,folder,key,data,actual,target)
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)
                     print("Keep old access until the new binding passes agent verification. Retire old access separately.")

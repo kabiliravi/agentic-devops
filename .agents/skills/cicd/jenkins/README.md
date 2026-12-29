@@ -1,6 +1,6 @@
 # Diagnose a failed checkout
 
-**Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+**Nasim Kabiliravi** · Updated 2026-12-29 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
 
 ![Diagnose a failed checkout workflow](assets/workflow.png)
 
@@ -11,6 +11,27 @@
 
 
 For session-only HTTP login, choose **A** and confirm with **y**. Enter declines. Prefer HTTPS or a verified SSH tunnel to protect the token.
+
+## Repair a Bitbucket HTTPS checkout and retire old jobs
+
+Use the authenticated Jenkins HTTPS API or verified loopback connection. Hosted Jenkins needs no shell access.
+From **G ? C**, browse to the Pipeline or type its full path. From a failed Jenkinsfile fetch choose **C** directly.
+The wizard supports a single Bitbucket Cloud HTTPS remote with an existing credential ID.
+Compare the starred active ID, kind, folder or global store and description in visible default domains.
+An SSH checkout key cannot authenticate an HTTPS remote.
+
+1. **B** selects a different, unique Username with password ID. Confirm the repository owner and read permissions first.
+2. Alternatively **C** creates a new ID. Choose **R** for a repository access token or **P** for an account API token.
+   Review the store and approve STORE. The CLI checks Git read access from this computer before storing the token.
+3. Approve BIND separately. The CLI rechecks the configuration, saves the ID and reads it back.
+   Verify checkout from Jenkins in a checkout-only job. Keep the previous ID for rollback. No application build is triggered by this wizard.
+4. **D** inside checkout reviews one credential for removal. Check external Jenkinsfiles, shared libraries, hidden jobs and backups.
+   A scan of visible XML cannot prove an ID is unused. Deleting a credential does not revoke the upstream token.
+
+For job cleanup use **G ? D** or **REST API ? Guided requests ? D**. Review a top-level probe or browse for a single
+Pipeline or freestyle job. Check dependencies and backups. DELETE JOB permanently removes history and artifacts.
+The CLI rechecks configuration and build state, blocks queued or running jobs, then checks the parent listing.
+Deletion depends on Jenkins permissions and plugin support. If verification fails inspect Jenkins before retrying.
 
 ## Start a build from the REST API explorer
 

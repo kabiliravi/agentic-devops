@@ -180,4 +180,5 @@ def manage(c,path,report,menu):
         wizard(c,path,replace(report,bindings={key}),menu,guided=True)
         return
     if menu("Provision "+key+" | "+KINDS[kind][0],{"C":"Create in selected job scope","0":"Cancel"})=="C":
-        create(c,folder,key,kind,"Pipeline binding "+key,confirm)
+        from build_monitor import job_name
+        create(c,folder,key,kind,f"Pipeline {kind} | {job_name(path)} | {key}",confirm)

@@ -22,10 +22,10 @@ class Stop(Exception):
     pass
 
 
-def ssh_credential(key, private, mark):
+def ssh_credential(key, private, mark, repo):
     kind = "com.cloudbees.jenkins.plugins.sshcredentials.impl.BasicSSHUserPrivateKey"
     doc = ET.Element(kind)
-    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", "Bitbucket deploy " + mark),
+    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", f"Bitbucket SSH checkout | {repo} | {key} | {mark}"),
                        ("username", "git")):
         ET.SubElement(doc, tag).text = value
     source = ET.SubElement(doc, "privateKeySource", {"class": kind + "$DirectEntryPrivateKeySource"})
@@ -182,9 +182,9 @@ def run(repo, label, domain, port, expected, context):
     print("Private key retained on host:", key, "| fingerprint", mark)
     if label not in entries:
         print("Creating Jenkins credential once. Check the store after interruption.")
-        request(port, domain + "createCredentials", auth, ssh_credential(label, key.read_text("ascii"), mark))
+        request(port, domain + "createCredentials", auth, ssh_credential(label, key.read_text("ascii"), mark, repo))
         entries = request(port, listing, auth)
-    if entries.get(label) != "Bitbucket deploy " + mark:
+    if entries.get(label) not in ("Bitbucket deploy " + mark, f"Bitbucket SSH checkout | {repo} | {label} | {mark}"):
         raise Stop("ID or fingerprint description mismatch. Inspect Jenkins. Nothing overwritten.")
     print("Verified Jenkins credential ID and stored fingerprint description.")
     try:

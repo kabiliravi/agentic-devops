@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import unittest
+from unittest.mock import Mock, patch
+import job_admin as admin
+
+URL="https://bitbucket.org/team/repo.git"
+XML=("<flow-definition><definition><scm><userRemoteConfigs><hudson.plugins.git.UserRemoteConfig>"
+     "<url>"+URL+"</url><credentialsId>old</credentialsId></hudson.plugins.git.UserRemoteConfig>"
+     "</userRemoteConfigs></scm></definition></flow-definition>").encode()
+NEW=XML.replace(b">old<",b">new<")
+ROW=("domain/","new","Username with password","Git checkout","global")
+
+
+class Admin(unittest.TestCase):
+    def setUp(self):
+        self.c=Mock()
+        self.data={"fullName":"probe","_class":"org.jenkinsci.plugins.workflow.job.WorkflowJob",
+                   "lastBuild":None,"inQueue":False,"builds":[{"building":False}]}
+
+    def test_duplicate_descriptions(self):
+        self.c.read.side_effect=[{"credentials":[{"id":key,"description":"Git checkout",
+                                  "typeName":"Username with password"}]} for key in ("old","new")]
+        rows=admin.stores(self.c,"job/team/")
+        self.assertEqual([(r[1],r[4]) for r in rows],[("old","team"),("new","global")])
+        self.assertFalse(admin.https(("domain","ssh","SSH Username with private key")))
+
+    @patch("job_admin.approved",return_value=True)
+    def test_switch(self,approve):
+        self.c.request.side_effect=[(200,{},v) for v in (XML,XML,b"",NEW,NEW)]
+        with patch("job_admin.stores",return_value=[ROW]):
+            admin.checkout(self.c,"job/demo/",Mock(side_effect=["B","A","0"]))
+        self.assertEqual(self.c.request.call_args_list[2].kwargs["body"],NEW)
+
+    @patch("scm.store_credential")
+    def test_create(self,create):
+        self.c.request.return_value=(200,{},XML)
+        with patch("job_admin.stores",side_effect=[[],[ROW],[ROW]]),patch("job_admin.ask",return_value="new"),patch("job_admin.bind") as bind:
+            admin.checkout(self.c,"job/demo/",Mock(side_effect=["C","0"]))
+        create.assert_called_once_with(self.c,"",URL,"new",check_read=True)
+        bind.assert_called_once_with(self.c,"job/demo/",XML,"old","new",URL)
+
+    def test_referenced(self):
+        self.c.read.return_value={"jobs":[{"name":"demo","_class":"WorkflowJob"}]}
+        self.c.request.return_value=(200,{},NEW)
+        with patch("job_admin.approved") as approve:
+            admin.retire(self.c,"",ROW)
+            approve.assert_not_called()
+
+    def test_retire(self):
+        self.c.read.return_value={"jobs":[]}
+        self.c.request.return_value=(302,{},b"")
+        with patch("job_admin.approved",return_value=True),patch("job_admin.stores",side_effect=[[ROW],[]]):
+            admin.retire(self.c,"",ROW)
+        self.c.request.assert_called_once_with("domain/credential/new/doDelete",body=b"")
+
+    def test_busy_or_folder(self):
+        for change in ({"inQueue":True},{"builds":[{"building":True}]},{"_class":"Folder"}):
+            self.c.read.return_value={**self.data,**change}
+            with self.assertRaises(admin.Problem):
+                admin.remove_job(self.c,"probe")
+        self.c.request.assert_not_called()
+
+    def test_cancel_and_changed(self):
+        self.c.read.return_value=self.data
+        self.c.request.side_effect=[(200,{},x) for x in (XML,XML,NEW)]
+        with patch("job_admin.approved",side_effect=[False,True]):
+            admin.remove_job(self.c,"probe")
+            with self.assertRaises(admin.Problem):
+                admin.remove_job(self.c,"probe")
+        self.assertFalse(any(call.kwargs for call in self.c.request.call_args_list))
+
+    def test_remove(self):
+        self.c.read.side_effect=[self.data,self.data,{"jobs":[]}]
+        self.c.request.return_value=(200,{},XML)
+        with patch("job_admin.approved",return_value=True):
+            admin.remove_job(self.c,"probe")
+        self.c.request.assert_called_with("job/probe/doDelete",body=b"")

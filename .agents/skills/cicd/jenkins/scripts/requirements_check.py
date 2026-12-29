@@ -536,7 +536,7 @@ def secure_job_client(c, scope, title):
     if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
         from workflow import secure_address
         from controller import Controller
-        print("First connect to the machine running Jenkins to manage its job configuration. No deployment will run.")
+        print("Use the Jenkins HTTPS API directly for managed or container installations. SSH forwarding is optional for HTTP-only servers.")
         url = secure_address(c, repair=True)
         if not url:
             return

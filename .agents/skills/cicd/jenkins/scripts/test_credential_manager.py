@@ -73,7 +73,7 @@ class Manager(unittest.TestCase):
         self.c.health.return_value={}
         self.c.read.side_effect=[{"name":"api","buildable":True},
             {"credentials":[{"id":"staging_token","_class":manager.KINDS["string"][1],
-                             "description":"Pipeline binding staging_token"}]}]
+                             "description":"Pipeline string | team/staging/api | staging_token"}]}]
         with patch.object(check,"inspect",return_value=report),patch.object(workflow,"input",return_value="J"), \
              patch.object(workflow,"menu",side_effect=["B","C"]),patch.object(manager,"ask",return_value="1"), \
              patch("deployment.confirm",self.confirm):

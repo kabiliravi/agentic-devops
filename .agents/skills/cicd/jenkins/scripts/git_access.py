@@ -203,6 +203,8 @@ def remote_setup(hint=""):
 def guide(menu, client=None):
     while True:
         key = menu("Git access | independent of your Jenkins API login", {
+            "C": "Pipeline checkout | identify, replace or remove credentials",
+            "D": "Clean up verification jobs or obsolete jobs",
             "E": "Bitbucket REST API explorer / scoped API token",
             "B": "Bitbucket Cloud - generate a new deploy key via SSH (no existing deploy key needed)",
             "1": "Windows / any OS - add credentials manually without machine login",
@@ -210,6 +212,10 @@ def guide(menu, client=None):
             "0": "Return"})
         if key == "0":
             return
+        if key in ("C","D"):
+            from job_admin import administration
+            administration(client,menu,key)
+            continue
         if key == "E":
             script = Path(__file__).resolve().parents[2]/"bitbucket/scripts/cli.py"
             if not script.is_file() or script.resolve() != script:

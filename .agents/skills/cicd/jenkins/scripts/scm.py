@@ -62,7 +62,7 @@ def ids(c, domain):
     return {item["id"] for item in entries}
 
 
-def store_credential(c, folder, repo, key):
+def store_credential(c, folder, repo, key, *, check_read=False):
     domain = folder + "credentials/store/" + ("folder" if folder else "system") + "/domain/_/"
     if key in ids(c, domain):
         raise Problem("Credential ID already exists. Choose existing ID or a unique new ID.")
@@ -106,8 +106,11 @@ def store_credential(c, folder, repo, key):
                 raise Problem("Hidden input unavailable.") from None
     if not token or not token.isprintable():
         raise Problem("Missing or invalid Git token.")
+    if check_read:
+        from credential_repair import bitbucket_read
+        print("Read check |",bitbucket_read(repo.removesuffix(".git"),username,token))
     root = ET.Element("com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl")
-    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", "Git checkout"),
+    for tag, value in (("scope", "GLOBAL"), ("id", key), ("description", f"HTTPS Git checkout | {urlsplit(repo).hostname}{urlsplit(repo).path.removesuffix('.git')} | {key}"),
                        ("username", username), ("password", token)):
         ET.SubElement(root, tag).text = value
     print("Submitting once. If interrupted, check the credential ID in Jenkins before retrying.")

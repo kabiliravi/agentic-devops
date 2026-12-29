@@ -306,12 +306,17 @@ def initial_checkout(report,menu,c,path):
     print("https://id.atlassian.com/manage-profile/security/api-tokens")
     while True:
         pick=menu("Jenkinsfile access | "+repo+" | "+key,{
+            "C":"Review or replace checkout credentials for this job",
             "U":"Update this job via Jenkins API | change Bitbucket workspace",
             "T":"Check a Bitbucket API token for Git read access",
             "R":"Check a repository access token for Git read access",
             "H":"Show how to correct the Jenkins job credential",
             "D":"Continue to other diagnostics","0":"Back"})
         if pick=="0":
+            return True
+        if pick=="C":
+            from job_admin import administration
+            administration(c,menu,pick,path)
             return True
         if pick=="U":
             try:

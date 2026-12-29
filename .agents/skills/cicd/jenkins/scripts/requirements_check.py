@@ -576,6 +576,13 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         plan = checkout_review.preview(report)
         report_job(report)
         suggested = None
+        ev = report.checkout
+        if (ev.initial_fetch and ev.failed and not ev.ambiguous and ev.protocol=="HTTPS"
+                and not first_scan and "scm" not in offered):
+            offered.add("scm")
+            from credential_repair import initial_checkout
+            if initial_checkout(report,menu):
+                return False
         if report.bindings and not first_scan:
             from deployment import discover, offer
             signature = (tuple(sorted(report.bindings)), tuple(sorted(discover(report))))

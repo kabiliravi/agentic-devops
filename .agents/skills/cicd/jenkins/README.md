@@ -8,6 +8,11 @@
 
 
 
+
+## Jenkinsfile checkout failed before Pipeline start
+
+Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R** tests a repository access token. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Use a verified secure connection for credential changes. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
+
 ## Resume when the credential already exists
 
 **J ? B** opens repair for the selected Pipeline and failed build. For manual setup, confirm the saved destination only if the account, hostname and port match. The CLI remembers the last destination for the matching Jenkins session, job and credential ID. It never restores an approval. The historical build can still report a missing credential after provisioning.

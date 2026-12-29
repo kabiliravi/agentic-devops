@@ -140,3 +140,43 @@ class Checkout(unittest.TestCase):
                 'checkout_review.ask', return_value='DRAFT'):
             check.offline()
         self.assertTrue(self.copy.exists())
+
+
+class InitialFetch(unittest.TestCase):
+    def test_initial_auth(self):
+        report=check.Report()
+        check.console(report,"""Checking out git https://bitbucket.org/team/project.git into /job@script to read qa.Jenkinsfile
+using credential ci-reader
+ > git fetch --tags -- https://bitbucket.org/team/project.git +refs/heads/*
+fatal: Authentication failed for 'https://bitbucket.org/team/project.git/'
+Finished: FAILURE""")
+        self.assertTrue(report.checkout.initial_fetch)
+        self.assertEqual(report.checkout.selected_id,"ci-reader")
+        self.assertFalse(report.checkout.missing)
+        self.assertEqual(report.checkout.repo,"https://bitbucket.org/team/project")
+        menu=Mock(return_value="0")
+        with patch.object(check,"inspect",return_value=report),patch.object(check,"inventory") as inventory:
+            check.review(Mock(),"job/demo/",menu,standalone=True)
+            inventory.assert_not_called()
+            self.assertIn("ci-reader",menu.call_args.args[0])
+
+    def test_later_failure(self):
+        evidence=fix.Evidence()
+        evidence.read("Checking out git repo into path to read Jenkinsfile"+chr(10)+"[Pipeline] Start of Pipeline"+chr(10)+LOG)
+        self.assertFalse(evidence.initial_fetch)
+
+    def test_git_read(self):
+        import credential_repair as repair
+        with patch("http.client.HTTPSConnection") as client:
+            response=client.return_value.getresponse.return_value
+            response.status=200
+            response.getheader.return_value="application/x-git-upload-pack-advertisement"
+            response.read.return_value=b"001e# service=git-upload-pack"
+            repair.bitbucket_read("https://bitbucket.org/team/project","user","fixture")
+            client.assert_called_once_with("bitbucket.org",timeout=15)
+            response.status=302
+            with self.assertRaises(repair.Problem):
+                repair.bitbucket_read("https://bitbucket.org/team/project","user","fixture")
+            with self.assertRaises(repair.Problem):
+                repair.bitbucket_read("https://bitbucket.org.bad.example/team/project","user","fixture")
+            self.assertEqual(client.call_count,2)

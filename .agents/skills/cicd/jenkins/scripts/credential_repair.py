@@ -144,3 +144,81 @@ def check_bindings(c, path, report):
             print("If absent, use folder Credentials or Manage Jenkins > Credentials > Add Credentials.")
             print("Use the exact ID and the approved environment secret of the required kind. Recheck with B.")
     print("No credentials changed. Passing the ID check does not verify deployment access.")
+
+
+def bitbucket_read(repo,username,token):
+    """One HTTPS request to the fixed Bitbucket host. No redirects or Git credential helper."""
+    import base64
+    import http.client
+    if not re.fullmatch(r"https://bitbucket\.org/[\w.-]+/[\w.-]+",repo,re.ASCII) or checkout.repository(repo)!=repo:
+        raise Problem("Expected a clean Bitbucket Cloud repository URL.")
+    connection=http.client.HTTPSConnection("bitbucket.org",timeout=15)
+    try:
+        auth=base64.b64encode((username+":"+token).encode()).decode()
+        connection.request("GET",urlsplit(repo).path+".git/info/refs?service=git-upload-pack",
+                           headers={"Authorization":"Basic "+auth})
+        response=connection.getresponse()
+        if response.status!=200:
+            raise Problem(f"HTTP {response.status}. Check repository visibility, token type, expiry and read access.")
+        if response.getheader("Content-Type","").split(";")[0]!="application/x-git-upload-pack-advertisement":
+            raise Problem("Expected Git data. Check the repository URL or proxy.")
+        if not response.read(34).startswith(b"001e# service=git-upload-pack"):
+            raise Problem("Git read access unverified.")
+    except (OSError,http.client.HTTPException):
+        raise Problem("Bitbucket connection failed. Check DNS, network and TLS.") from None
+    finally:
+        connection.close()
+
+
+def initial_checkout(report,menu):
+    import sys
+    from terminal import hidden
+    ev=report.checkout
+    key=ev.selected_id or ev.missing
+    if not key or not ev.repo:
+        return False
+    matched=(key,ev.repo) in report.remotes
+    print("Job configuration matches this failed fetch." if matched else
+          "Current job configuration unavailable or different. Check Configure > Pipeline > SCM before making changes.")
+    print("In Jenkins check Username with password for",key,"in the job folder or inherited store.")
+    print("Check other jobs using this ID before rotation. A separate credential ID limits changes to this job.")
+    if not re.fullmatch(r"https://bitbucket\.org/[\w.-]+/[\w.-]+",ev.repo,re.ASCII):
+        return False
+    print("Bitbucket Git read check from this computer. No changes to Jenkins or Bitbucket.")
+    print("Use a Bitbucket API token with read:repository:bitbucket or a repository access token with Read.")
+    print("https://id.atlassian.com/manage-profile/security/api-tokens")
+    while True:
+        pick=menu("Jenkinsfile access | "+ev.repo+" | "+key,{
+            "T":"Check a Bitbucket API token for Git read access",
+            "R":"Check a repository access token for Git read access",
+            "H":"Show how to correct the Jenkins job credential",
+            "D":"Continue to other diagnostics","0":"Back"})
+        if pick=="0":
+            return True
+        if pick=="D":
+            return False
+        if pick=="H":
+            print("Open Jenkins over HTTPS or a verified SSH tunnel. Configure > Pipeline > SCM > Git.")
+            print("Check the URL and selected credential",key,"against the intended repository.")
+            print("Add or update Username with password. API token username x-bitbucket-api-token-auth, repository token username x-token-auth.")
+            print("Enter the Bitbucket token as password. Save the job after selecting the correct ID.")
+            print("Verify with a checkout-only job before allowing any deployment.")
+            ask("Enter to return > ")
+            continue
+        if not sys.stdin.isatty():
+            raise Problem("Use an interactive terminal for hidden token input.")
+        username="x-bitbucket-api-token-auth" if pick=="T" else "x-token-auth"
+        print("Confirm the intended repository",ev.repo,"| Git username",username)
+        if ask("Send one read request to bitbucket.org? [y/N] > ").lower()!="y":
+            continue
+        token=hidden("Bitbucket token only (hidden, Enter cancels) > ")
+        if not token:
+            continue
+        try:
+            bitbucket_read(ev.repo,username,token)
+            print("PASS | Git read succeeded here. Jenkins stored credentials were not tested or modified.")
+        except Problem as exc:
+            print("Read unverified |",exc)
+        finally:
+            del token
+        ask("Enter to return > ")

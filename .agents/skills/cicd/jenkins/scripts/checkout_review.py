@@ -32,6 +32,8 @@ def repository(url):
 @dataclass
 class Evidence:
     stage: str = ""
+    initial_fetch: bool = False
+    selected_id: str = ""
     missing: str = ""
     repo: str = ""
     verified: dict = field(default_factory=dict)
@@ -46,8 +48,13 @@ class Evidence:
     def read(self, text):
         stage = credential = current = missing = ""
         started = False
+        loading = False
         for raw in text.splitlines():
             line = raw.strip()
+            if line.startswith("Checking out git ") and " to read " in line:
+                loading = True
+            if line.startswith("[Pipeline]"):
+                loading = False
             if line.startswith("[Pipeline] { ("):
                 stage = line[14:-1] if line.endswith(")") else ""
             if line in ("[Pipeline] git", "[Pipeline] checkout", "[Pipeline] // stage",
@@ -86,6 +93,8 @@ class Evidence:
                 self.repo = repository(m[1]) if m else current
                 if missing and self.repo:
                     self.requests.add((missing, self.repo))
+                self.initial_fetch = loading
+                self.selected_id = credential
                 self.missing = missing
                 self.stage = stage if re.fullmatch(r"[\w .()/:-]{1,100}", stage) else ""
                 if current and current != self.repo:
@@ -105,6 +114,11 @@ class Evidence:
 
     def describe(self):
         if not self.failures:
+            return
+        if self.initial_fetch and self.failed and not self.ambiguous:
+            print("Jenkins could not fetch the Jenkinsfile. No Pipeline stages ran.")
+            print("Job configuration > Pipeline script from SCM |",self.repo,"| selected ID",self.selected_id or self.missing or "unknown")
+            print("Check repository read access and the job SCM credential. Deployment keys are separate.")
             return
         print("SCM |", self.stage or "Check stage", "|", self.protocol, "Git authentication failed.")
         if self.missing:
@@ -174,7 +188,7 @@ def matches(text, evidence=None):
 def preview(report):
     evidence = report.checkout
     evidence.describe()
-    if not evidence.missing:
+    if evidence.initial_fetch or not evidence.missing:
         return
     candidates = []
     references = 0

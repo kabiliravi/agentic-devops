@@ -53,6 +53,8 @@ def filtered(text, report):
     evidence = report.checkout
     if evidence.failures:
         lines.append(f"Diagnosis | {evidence.protocol} checkout failed." + (" Credential ID unavailable to the job." if evidence.missing else ""))
+        if evidence.initial_fetch and evidence.failed and not evidence.ambiguous:
+            lines.append("Diagnosis | Jenkinsfile fetch failed before Pipeline start. Use J to check job SCM access.")
         if evidence.replacement():
             lines.append("Fix | Same repository checked out earlier. Use J then S to review the credential change.")
         if evidence.docker:

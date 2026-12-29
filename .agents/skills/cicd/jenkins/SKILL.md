@@ -15,7 +15,9 @@ SPDX-License-Identifier: GPL-3.0-only
 ## Repair a Bitbucket HTTPS checkout and retire old jobs
 
 Use the authenticated Jenkins HTTPS API or verified loopback connection. Hosted Jenkins needs no shell access.
-From **G ? C**, browse to the Pipeline or type its full path. From a failed Jenkinsfile fetch choose **C** directly.
+From **G ? C**, browse to the Pipeline or type its full path. For a failed Bitbucket HTTPS Jenkinsfile fetch, choose **G** after a standard build or in guided step 5, then **C**.
+From **J** diagnostics choose **C** directly. Compare the failed build with the live job before replacing an ID.
+A successful local token check does not update Jenkins. Check the configured branch for stale URLs after a workspace move.
 The wizard supports a single Bitbucket Cloud HTTPS remote with an existing credential ID.
 Compare the starred active ID, kind, folder or global store and description in visible default domains.
 An SSH checkout key cannot authenticate an HTTPS remote.

@@ -89,6 +89,19 @@ def filtered(text, report):
     return lines + ["Diagnosis | " + hint for hint in vars(report).get("findings", [])]
 
 
+def initial_https(report):
+    ev=report.checkout
+    return (ev.initial_fetch and ev.failed and not ev.ambiguous and ev.protocol=="HTTPS"
+            and ev.repo.startswith("https://bitbucket.org/") and bool(ev.selected_id or ev.missing))
+
+
+def review_initial(c,path,report,menu):
+    from requirements_check import inspect
+    from credential_repair import initial_checkout
+    report.remotes=inspect(c,path,build=None).remotes
+    return initial_checkout(report,menu,c,path)
+
+
 def capture(c, path, number, state, report=None, *, announce=True):
     from requirements_check import Report, console
     from checkout_review import preview
@@ -115,6 +128,14 @@ def capture(c, path, number, state, report=None, *, announce=True):
         for hint in dict.fromkeys(lines):
             if hint.startswith(("Review |", "Exit code |")) or hint in GUIDANCE.values():
                 print(hint)
+        if initial_https(findings):
+            print("Use J for", job, "build", number, "then C to review the job checkout credential.")
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                from terminal import ask
+                from menus import menu
+                if ask("G reviews the Jenkinsfile checkout credential, Enter returns > ").strip().upper()=="G":
+                    review_initial(c,path,findings,menu)
+            return saved
         print("Use J for", job, "build", number, "then W for workspace or S for local source.")
         if (findings.checkout.failures or findings.checkout.requests) and sys.stdin.isatty() and sys.stdout.isatty():
             from terminal import ask

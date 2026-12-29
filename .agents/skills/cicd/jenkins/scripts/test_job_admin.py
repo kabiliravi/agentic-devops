@@ -112,3 +112,11 @@ class Admin(unittest.TestCase):
                 admin.administration(self.c,Mock(),key,"job/probe/")
                 secure.assert_called_once()
         self.c.request.assert_not_called()
+
+    def test_duplicate_labels_and_branch(self):
+        from io import StringIO
+        self.c.request.return_value=(200,{},XML.replace(b"</scm>",b"<branches><branch><name>*/master</name></branch></branches></scm><scriptPath>qa.Jenkinsfile</scriptPath>"))
+        with patch("job_admin.stores",return_value=[ROW,(ROW[0],"old",*ROW[2:])]),patch("sys.stdout",new_callable=StringIO) as out:
+            admin.checkout(self.c,"job/demo/",Mock(return_value="0"))
+        for text in ("Duplicate descriptions","*/master","qa.Jenkinsfile","* old |","new |"):
+            self.assertIn(text,out.getvalue())

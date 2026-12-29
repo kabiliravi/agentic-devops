@@ -180,7 +180,18 @@ def checkout(c,path,menu):
         repo=job_remote(raw,key)
         entries=stores(c,folder)
         print("Pipeline",job_name(path),"|",repo,"| current ID",key)
+        branches=root.findall("./definition/scm/branches/*/name")
+        print("Branch",", ".join(clean(b.text) for b in branches) or "(unspecified)",
+              "| Script",clean(root.findtext("./definition/scriptPath")) or "Jenkinsfile")
         print("HTTPS checkout requires Username with password. SSH keys are separate.")
+        print("* = configured ID | ID | type | store | description")
+        if sum(r[1]==key for r in entries)!=1:
+            print("Current ID missing or duplicated in visible stores. Verify folder inheritance.")
+        if any(r[1]==key and not https(r) for r in entries):
+            print("Current ID has an incompatible or unrecognized type. Verify Username with password.")
+        labels=[r[3] for r in entries if r[3]]
+        if len(labels)!=len(set(labels)):
+            print("Duplicate descriptions detected. Select by ID and store. A matching label does not verify access.")
         for row in entries:
             print("*" if row[1]==key else " ",describe(row))
         action=menu("Checkout | "+job_name(path)+" | "+key,{

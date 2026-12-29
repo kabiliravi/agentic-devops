@@ -282,6 +282,13 @@ def change_workspace(c,path,key,repo):
     return checkout.repository(new)
 
 
+def initial_changed(c,path,menu):
+    if menu("Historical checkout failure",{"C":"Inspect current job checkout","0":"Back"})=="C":
+        from job_admin import administration
+        administration(c,menu,"C",path)
+    return True
+
+
 def initial_checkout(report,menu,c,path):
     import sys
     from terminal import hidden
@@ -289,6 +296,11 @@ def initial_checkout(report,menu,c,path):
     key=ev.selected_id or ev.missing
     if not key or not ev.repo:
         return False
+    if len(report.remotes)==1:
+        current,url=next(iter(report.remotes))
+        if current!=key:
+            print("Build used",key,"| current checkout ID differs. Choose C to inspect the live job before changing anything.")
+            return initial_changed(c,path,menu)
     matched=(key,ev.repo) in report.remotes
     print("Job configuration matches this failed fetch." if matched else
           "Current job configuration unavailable or different. Check Configure > Pipeline > SCM before making changes.")
@@ -348,7 +360,7 @@ def initial_checkout(report,menu,c,path):
             result=bitbucket_read(repo,username,token)
             print("PASS |",result,"from this computer. Jenkins credentials were not tested or modified.")
             print("For Jenkins credential",key,"use Username with password | Username",username)
-            print("Use the token just tested as the password. H shows where to check it. No need to change the workspace again.")
+            print("Choose C then B to select a working ID, or C then C to create and bind a replacement.")
         except Problem as exc:
             print("Read unverified |",exc)
         finally:

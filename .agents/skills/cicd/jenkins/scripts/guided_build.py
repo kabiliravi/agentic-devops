@@ -114,6 +114,8 @@ def run(c, menu, change):
             if step == 3:
                 actions["N"] = "Next | Troubleshoot"
             else:
+                if monitor.initial_https(findings):
+                    actions["G"] = "Repair Jenkinsfile checkout | review job Git credential"
                 actions.update(A="AI editor with build diagnostics | Alt+A for modes",
                                J="Diagnose build | W source, B missing deployment bindings")
         if step:
@@ -171,6 +173,8 @@ def run(c, menu, change):
                     step = reached = 4
                     if findings.bindings:
                         review(c, path, menu, standalone=True, build=str(number))
+            elif key == "G" and monitor.initial_https(findings):
+                monitor.review_initial(c,path,findings,menu)
             elif key == "L":
                 show()
             elif key == "A":

@@ -143,6 +143,23 @@ class Checkout(unittest.TestCase):
 
 
 class InitialFetch(unittest.TestCase):
+    def test_early_checkout_routes_to_job_not_script(self):
+        import build_monitor as monitor
+        c=Mock()
+        c.request.return_value=(200,{},b"""Checking out git https://bitbucket.org/team/project.git into /job@script to read qa.Jenkinsfile
+using credential ci-reader
+ > git fetch --tags -- https://bitbucket.org/team/project.git +refs/heads/*
+fatal: Authentication failed for 'https://bitbucket.org/team/project.git/'
+Finished: FAILURE""")
+        with (patch("sys.stdin.isatty",return_value=True),patch("sys.stdout.isatty",return_value=True),
+              patch("terminal.ask",return_value="G"),patch("menus.menu",return_value="C"),
+              patch.object(check,"inspect",return_value=check.Report()) as inspect,
+              patch("job_admin.administration") as admin,patch("build_monitor.logbook.capture")):
+            monitor.capture(c,"job/demo/",17,"FAILURE")
+            inspect.assert_called_once_with(c,"job/demo/",build=None)
+            admin.assert_called_once()
+            self.assertEqual(admin.call_args.args[2:],("C","job/demo/"))
+
     def test_initial_auth(self):
         report=check.Report()
         check.console(report,"""Checking out git https://bitbucket.org/team/project.git into /job@script to read qa.Jenkinsfile

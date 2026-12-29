@@ -227,7 +227,7 @@ class Diagnostics(unittest.TestCase):
         self.assertNotIn(other, logbook.files())
         logbook.event("TEST", "sample")
         paths = logbook.files()
-        with patch.object(ui, "key", side_effect=["down", "pgdn", "pgup", "right", "left", "tab",
+        with patch.object(viewer, "key", side_effect=["F10", "ESC", "down", "pgdn", "pgup", "right", "left", "tab",
                                                  "d", "n", "d", "y", "q"]), patch.object(ui, "LIVE", True):
             logbook.view()
         self.assertEqual(logbook.files(), paths)

@@ -89,4 +89,4 @@ def view():
                 return [latest]
         return rows
     first = True
-    viewer.view_logs(['jenkins'], ui.key if ui.LIVE else None, source)
+    viewer.view_logs(['jenkins'], viewer.key if ui.LIVE else None, source)

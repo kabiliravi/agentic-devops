@@ -170,7 +170,7 @@ From the connected Jenkins menu, choose **Y Build history** and browse to a job.
 
 In the full console, search with **/** and press **A** on a relevant line or use **F10 > AI > Ask about this log**. The editor includes a temporary absolute path, up to 4,800 characters for short logs or a nearby excerpt for long ones, and space for your question. The full masked text is attached as a source. Close the editor to remove the temporary file and return to the console. If temporary storage is unavailable the source stays in memory. **U** opens the same editor from Troubleshoot. **A** in Troubleshoot still opens the compact diagnostic summary.
 
-Use **F10 > AI > Sources** to add the matching Jenkinsfile or public troubleshooting documentation. See [source selection and limits](../../common/README.md#ask-ai-about-logs-files-and-links). Check the preview for secrets. Masking is best effort.
+Use **F10 > AI > Sources** to add the matching Jenkinsfile or public troubleshooting documentation. See [source selection and limits](../../common/README.md#ask-ai-about-logs-files-and-links). Press **Ctrl+O** once. Check the preview for secrets. **S** sends and **E** returns to the draft. Masking is best effort. After the reply, press **Q** and use **F10 > AI > Apply recommendation** for reviewed actions or **Save session report** for a readable Markdown copy.
 
 **Inspect a completed build without rebuilding.** Choose **R** on the connected menu, select the job with **B** or **T**, then choose **E** and enter its build number. Jenkins returns the matching completed build and console. The full masked console opens first. Close it with **Q**.
 

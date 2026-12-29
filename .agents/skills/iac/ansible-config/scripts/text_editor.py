@@ -122,8 +122,8 @@ def keyboard():
         import msvcrt
         def read():
             c = msvcrt.getwch()
-            if c=='\x1b' and msvcrt.kbhit():
-                return ui.escape_key(msvcrt.getwch()) or 'ESC'
+            if c=='\x1b':
+                return ui.windows_escape(msvcrt,'ESC')
             if c in ('\0','\xe0'):
                 scan = msvcrt.getwch()
                 return dict(H='UP',P='DOWN',K='LEFT',M='RIGHT',G='HOME',O='END',
@@ -222,6 +222,8 @@ def draw(buf,title,top,left,notice='',bar=None):
     hint = '  '.join((bar.shortcut(name,code) if bar else key)+' '+label for name,code,key,label in [
         ('Generate or refine','\x05','F4','AI'),('Accept','\x0f','^O','Accept'),('Cancel','\x18','^X','Cancel'),
         ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
+    if getattr(bar,'assistant',False):
+        hint = bar.shortcut('Accept','\x0f')+' Review request   S Send / E Edit on review   F10 or Ctrl+] Menu'
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
     if bar:
@@ -278,7 +280,10 @@ def edit(title, initial='', limit=24000, *, assistant=False):
 
 
 def edit_loop(title,initial,limit,assistant):
-    buf = Buffer(initial,limit)
+    previous = assistant.get('buffer') if isinstance(assistant,dict) else None
+    buf = previous if previous is not None and previous.text==initial else Buffer(initial,limit)
+    if isinstance(assistant,dict):
+        assistant['buffer'] = buf
     while True:
         value = _edit(title,initial,limit,buf,assistant)
         if value is not _AI:
@@ -295,13 +300,13 @@ def _edit(title,initial,limit,buf,assistant=False):
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
         print(title, '| . accepts, /ai assists, /cancel cancels. Type lines to replace.')
         if assistant:
-            print("/h troubleshoot | /r guides | /c customize | /test run a local test | /agent repair | /sources attach")
+            print("/h troubleshoot | /r guides | /c customize | /test run a local test | /agent repair | /apply recommendation | /report Markdown | /sources attach")
         if buf.text:
             print(buf.text)
         lines = []
         while True:
             line = input('| ')
-            if assistant and line in ('/h','/r','/c','/sources','/agent','/test','/select','/login','/chat','/clear','/save','/load'):
+            if assistant and line in ('/h','/r','/c','/apply','/report','/sources','/agent','/test','/select','/login','/chat','/clear','/save','/load'):
                 return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
@@ -316,8 +321,9 @@ def _edit(title,initial,limit,buf,assistant=False):
                 raise ValueError('Editor limit exceeded.')
     bar=ui.MenuBar('editor')
     if assistant:
+        bar.assistant = True
         bar.reply = assistant.get('reply','') if isinstance(assistant,dict) else ''
-        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Sources: file or URL','MODE_SOURCES'),('Repair with agent','MODE_AGENT'),('Save conversation','MODE_SAVE'),
+        bar.groups = dict(bar.groups, File=[('Review request','\x0f'),('Cancel','\x18')], AI=[('Conversation','MODE_CHAT'),('Apply recommendation','MODE_APPLY'),('Save session report','MODE_REPORT'),('Sources: file or URL','MODE_SOURCES'),('Repair with agent','MODE_AGENT'),('Save conversation','MODE_SAVE'),
                                          ('Load conversation','MODE_LOAD'),('Change provider or model','MODE_SELECT'),
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
@@ -351,7 +357,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                     else:
                         buf.insert(k[1])
                     continue
-                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_SOURCES','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_APPLY','MODE_REPORT','MODE_SOURCES','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text
                 if k == '\x05':
                     return _AI

@@ -149,7 +149,7 @@ def run(c, menu, change, *, existing_build=None):
             ask_ai(0)
         elif ui.VT:
             with ui.screen():
-                ui.reader(title, full, terminal.key, assistant=ask_ai)
+                ui.reader(title, full, ui.key, assistant=ask_ai)
         else:
             print(title)
             for i, line in enumerate(full, 1):
@@ -162,7 +162,7 @@ def run(c, menu, change, *, existing_build=None):
         if full and not summary:
             console_view()
         elif saved:
-            ui.view_logs(["jenkins"], terminal.key if terminal.LIVE else None,
+            ui.view_logs(["jenkins"], ui.key if terminal.LIVE else None,
                          lambda: [("jenkins-build", saved)])
         else:
             print("Log unavailable. Use L to retry this exact build.")

@@ -260,7 +260,7 @@ def reply(provider, model, prompt, interactive, runtime):
     return ai.request(runtime[key], key, model, token, prompt, resource, stream=interactive and bool(ai.PROVIDERS[key][3]))
 
 
-def handoff(context, profile):
+def handoff(context, profile, *, initial=""):
     """Start a reviewed repair session without changing the caller's working directory permanently."""
     from types import SimpleNamespace
     try:
@@ -284,10 +284,12 @@ def handoff(context, profile):
             if cached:
                 runtime["key",key] = cached[1]
         events = [["reference only", ai.chat_text(context)]]
-        print("Enter your repair request. Use /save for an encrypted checkpoint, /exit to return.")
+        opts.initial = initial
+        print("Review each proposed action. Use /exit to return the results to chat." if initial else
+              "Enter your repair request. Use /save for an encrypted checkpoint, /exit to return.")
         with contextlib.chdir(root):
             loop(opts, events, runtime)
-        return ai.bounded("\n".join(role+" | "+text for role,text in events[1:]), 12000)
+        return "\n".join(role+" | "+text for role,text in events[1:])
     except (KeyboardInterrupt, EOFError):
         return ""
     except ERRORS:
@@ -316,8 +318,10 @@ def loop(opts, events=None, runtime=None):
                 checkpoint(events)
             except ERRORS:
                 print("Encrypted autosave unavailable. Session remains in memory.",file=sys.stderr)
+    first = getattr(opts,"initial","")
     while True:
-        value = input(provider + "/" + (model or "default") + " > ") if interactive else opts.prompt
+        value = first or (input(provider + "/" + (model or "default") + " > ") if interactive else opts.prompt)
+        first = ""
         if interactive and value.startswith("/"):
             cmd, _, arg = value.partition(" ")
             if cmd == "/exit":

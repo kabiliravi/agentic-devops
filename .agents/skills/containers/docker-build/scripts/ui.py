@@ -32,8 +32,8 @@ def key():
     if os.name == 'nt':
         import msvcrt
         c = msvcrt.getwch()
-        if c == '\x1b' and msvcrt.kbhit():
-            return escape_key(msvcrt.getwch()) or 'BACK'
+        if c == '\x1b':
+            return windows_escape(msvcrt,'BACK')
         if c in ('\0', '\xe0'):
             scan = msvcrt.getwch()
             return dict(H='UP', P='DOWN', K='LEFT', M='RIGHT', I='PGUP', Q='PGDN',
@@ -611,8 +611,28 @@ def win_key(c):
 def escape_key(seq):
     if len(seq)==1 and seq.isascii() and seq.isalpha():
         return 'ALT+'+seq.upper()
-    return dict(zip(('OP','OQ','OR','OS','[15','[17','[18','[19','[20','[21','[23','[24'),
-                    ('F'+str(i) for i in range(1,13)))).get(seq.rstrip('~'),'')
+    seq = seq.rstrip('~')
+    arrows = {'A':'UP','B':'DOWN','C':'RIGHT','D':'LEFT','H':'HOME','F':'END'}
+    if len(seq)==2 and seq[0] in '[O' and seq[1] in arrows:
+        return arrows[seq[1]]
+    special = {'[1':'HOME','[4':'END','[3':'DEL','[5':'PGUP','[6':'PGDN','[21;1':'F10'}
+    return special.get(seq) or dict(zip(('OP','OQ','OR','OS','[15','[17','[18','[19','[20','[21','[23','[24'),
+                    ('F'+str(i) for i in range(1,13)))).get(seq,'')
+
+
+def windows_escape(console, fallback):
+    """Read a complete VT key, including fragmented CSI sequences."""
+    import time
+    seq = ''
+    until = time.monotonic()+0.06
+    while len(seq)<16 and time.monotonic()<until:
+        if not console.kbhit():
+            time.sleep(0.002)
+            continue
+        seq += console.getwch()
+        if seq not in ('[','O') and (seq[-1].isalpha() or seq.endswith('~')):
+            break
+    return escape_key(seq) or fallback
 
 
 def menu_event(k):
@@ -743,7 +763,9 @@ class MenuBar:
                 hit=menu_event(read())
                 if hit in ('ESC','BACK','F10','Q','\x1d'):
                     return ''
-                if hit in ('LEFT','RIGHT'):
+                if hit in ('HOME','END'):
+                    cursor=0 if hit=='HOME' else len(rows)-1
+                elif hit in ('LEFT','RIGHT'):
                     idx=(idx+(-1 if hit=='LEFT' else 1))%len(names)
                     cursor=0
                 elif hit in ('UP','DOWN'):
@@ -764,7 +786,7 @@ class MenuBar:
                     return ''
                 else:
                     for i,n in enumerate(names):
-                        if hit in (n[0],'ALT+'+n[0]):
+                        if hit in (n[0].upper(),'ALT+'+n[0].upper()):
                             idx,cursor=i,0
                             break
         for name,code in bindings(self.scope).items():
@@ -873,8 +895,10 @@ def highlight(line, spans, left, width, selected):
     return result + paint(visible[pos:], bg)
 
 
-def reader(title, lines, getkey, files=False, *, assistant=None):
+def reader(title, lines, getkey, files=False, *, assistant=None, review=False):
     bar=MenuBar('logs' if files else 'viewer')
+    if review:
+        bar.groups = dict(bar.groups, Decision=[('Send reviewed request','S'),('Edit draft','E')])
     if assistant:
         bar.groups = dict(bar.groups, AI=[('Ask about this log','A')])
     cursor = top = left = 0
@@ -891,12 +915,16 @@ def reader(title, lines, getkey, files=False, *, assistant=None):
         status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
                              f'{len(hits)} hits  Case {case} Regex {regex}')
         labels = (['A Ask AI'] if assistant else []) + (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
+        if review:
+            labels = ['S Send','E Edit draft','Esc Back','/ Find','PgUp/PgDn Scroll']
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
         k = bar.dispatch(getkey(),getkey).upper()
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):
             raise Jump(k)
+        if review and k in ('S','E'):
+            return k
         if assistant and k in ("A","@"):
             assistant(cursor)
             continue

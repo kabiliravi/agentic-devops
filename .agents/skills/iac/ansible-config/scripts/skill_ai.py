@@ -154,8 +154,9 @@ def invoke(provider, model, token, prompt, resource="", stream=False):
             kwargs.update(use_responses_api=True, store=False, max_retries=0)
         chain = chat(model=model, **kwargs)
         if stream:
+            phase("Requesting response | waiting for first text")
             parts = []
-            with open("events", "w", encoding="utf8") as out:
+            with open("events", "a", encoding="utf8") as out:
                 for chunk in chain.stream(prompt):
                     part = chunk.text() if callable(chunk.text) else chunk.text
                     if part:
@@ -205,6 +206,11 @@ def failure_code(exc):
     return 5
 
 
+def phase(label):
+    with open("events","a",encoding="utf8") as out:
+        out.write(json.dumps({"phase":label})+"\n")
+
+
 def worker():
     try:
         data = json.loads(sys.stdin.buffer.read())
@@ -215,6 +221,8 @@ def worker():
                 rows = asyncio.run(copilot_catalog(data["token"]))
                 output.write(json.dumps(rows).encode())
                 return 0
+            if data.pop("interactive",False):
+                phase("Loading provider SDK" if data["stream"] else "Running provider SDK | buffered response")
             reply = invoke(**data)
         if not isinstance(reply, str) or not reply.strip():
             return 2
@@ -289,26 +297,65 @@ def remember(provider, model, resource, login, token):
         print("Could not save provider preferences. Check the user configuration folder.")
 
 
-def progress(future, path, token):
-    # Display only complete, sanitized lines. Never display a partial credential.
+def live_request(exe, tmp, provider, model, token, data):
+    """Keep credentials on stdin. Cancel the isolated worker without resending."""
     import time
-    offset = 0
-    pending = ""
-    while not future.done():
-        time.sleep(0.08)
-        if not path.exists():
-            continue
-        with path.open("rb") as f:
-            f.seek(offset)
-            for line in f:
-                if not line.endswith(b"\n"):
-                    break
-                offset += len(line)
-                pending += json.loads(line)
-                while "\n" in pending:
-                    complete, pending = pending.split("\n", 1)
-                    print(chat_text(complete.replace(token, "[redacted]")), flush=True)
-    return future.result()
+    from concurrent.futures import ThreadPoolExecutor
+    try:
+        timeout = min(1800, max(30,int(os.getenv("SKILL_AI_TIMEOUT","300"))))
+    except ValueError:
+        timeout = 300
+    data["stream"] = bool(PROVIDERS[provider][3])
+    data["interactive"] = True
+    events = Path(tmp)/"events"
+    start = time.monotonic()
+    offset = count = 0
+    partial = ""
+    private = False
+    phase = "Starting isolated provider process"
+    print(f"\n{PROVIDERS[provider][0]} / {clean(model)} | {len(data['prompt'])} characters | {timeout}s limit | Ctrl+C cancels",flush=True)
+    cmd = [str(exe), "-I", str(Path(__file__).resolve()), "--worker"]
+    with subprocess.Popen(cmd,cwd=tmp,env=provider_environment(tmp,provider,token),
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as proc:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            work = pool.submit(proc.communicate,json.dumps(data).encode())
+            try:
+                while True:
+                    elapsed = time.monotonic()-start
+                    if elapsed >= timeout:
+                        raise subprocess.TimeoutExpired(cmd,timeout)
+                    done = work.done()
+                    if events.exists():
+                        with events.open("rb") as reader:
+                            reader.seek(offset)
+                            for line in reader:
+                                if not line.endswith(b"\n"):
+                                    break
+                                offset += len(line)
+                                item = json.loads(line)
+                                if isinstance(item,dict):
+                                    phase = item["phase"]
+                                    continue
+                                count += len(item)
+                                partial += item
+                                phase = f"Receiving response | {count} characters"
+                                while "\n" in partial:
+                                    row,partial = partial.split("\n",1)
+                                    if private or re.search(r"-----BEGIN .*PRIVATE KEY-----",row):
+                                        private = not re.search(r"-----END .*PRIVATE KEY-----",row)
+                                        continue
+                                    print("\r\033[K"+chat_text(row.replace(token,"[redacted]")),flush=True)
+                    if done:
+                        output,_ = work.result()
+                        print(f"\r\033[KWorker finished in {elapsed:.1f}s. Checking response.",flush=True)
+                        return subprocess.CompletedProcess(cmd,proc.returncode,output)
+                    tip = " | still no text, check connection or cancel" if elapsed>=30 and not count else ""
+                    print(f"\r\033[K{'|/-+'[int(elapsed*5)%4]} {int(elapsed)}s | {phase}{tip}",end="",flush=True)
+                    time.sleep(.16)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                print("\r\033[K",end="",flush=True)
 
 
 def request(exe, provider, model, token, prompt, resource="", stream=False):
@@ -319,10 +366,7 @@ def request(exe, provider, model, token, prompt, resource="", stream=False):
                                 cwd=tmp, env=provider_environment(tmp,provider,token), input=json.dumps(data).encode(),
                                 capture_output=True, timeout=150)
         if stream:
-            from concurrent.futures import ThreadPoolExecutor
-            data["stream"] = True
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                result = progress(pool.submit(send), Path(tmp)/"events", token)
+            result = live_request(exe,tmp,provider,model,token,data)
         else:
             result = send()
     if result.returncode:
@@ -350,7 +394,9 @@ def request(exe, provider, model, token, prompt, resource="", stream=False):
         return
     _rejected.discard((provider,resource))
     reply = json.loads(result.stdout)["reply"]
-    return clean(reply.replace(token, "[redacted]"))
+    if stream:
+        print(f"Received {len(reply)} characters. Preparing the response viewer.",flush=True)
+    return chat_text(reply.replace(token, "[redacted]"))
 
 
 def context(folder, customize):
@@ -565,6 +611,40 @@ def choose_chat(ui):
     return snapshot if approved else None
 
 
+EDIT_DRAFT = object()
+
+
+def save_report(slug, report):
+    """Explicit, readable export kept separate from encrypted chat snapshots."""
+    from datetime import datetime, timezone
+    from secrets import token_hex
+    folder = chat_folder().parent/"reports"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    if not help_ui().private(folder) or (folder/".git").exists():
+        raise OSError("Private report directory required.")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    path = folder / (stamp+"-"+token_hex(6)+".md")
+    with os.fdopen(os.open(path,os.O_EXCL|os.O_CREAT|os.O_WRONLY,0o600),"w",encoding="utf8") as out:
+        out.write("# AI session | "+chat_text(slug)+"\n\n"+chat_text(report)+"\n")
+    return path
+
+
+def export_report(ui, slug, body):
+    body = chat_text(body)
+    ui.show_help("Review plaintext Markdown export | Q to choose whether to save",body)
+    if ui.VT:
+        if ui.menu_key("Save this readable report on this computer?",[
+                ("N","-","Cancel"),("S","+","Save Markdown report")],ui.key,"N")!="S":
+            return
+    elif input("Type SAVE to export plaintext Markdown > ")!="SAVE":
+        return
+    try:
+        path = save_report(slug,body)
+        ui.show_help("Saved report | Q returns",f"Full path\n{path}\n\n"+body)
+    except (OSError,ValueError):
+        ui.show_help("Report unavailable","Check private user folder permissions. The chat remains open.")
+
+
 def log_session(slug, path, lines, cursor=0):
     from ai_sources import Source
     text = chat_text("\n".join(lines))
@@ -590,6 +670,8 @@ def conversation(slug, folder, evidence, attachment=None):
     if attachment:
         drafts["H"] = evidence
     mode = "H"
+    buffers = {key:{} for key in drafts}
+    records = []
     history = transcript = last = ""
     ui = help_ui()
     names = {"H":"Troubleshoot", "R":"Ground in guides", "C":"Customize script or skill"}
@@ -597,10 +679,11 @@ def conversation(slug, folder, evidence, attachment=None):
         title = names[mode] + " | " + profile_label() + " | F10 then A | Ctrl+O review"
         if sources:
             title = f"{len(sources)} sources | " + title
-        value = edit(title, drafts[mode], limit=LIMIT, assistant={"reply": last})
+        buffers[mode]["reply"] = last
+        value = edit(title, drafts[mode], limit=LIMIT, assistant=buffers[mode])
         if value is None:
             return
-        if isinstance(value, str) and value.strip() in ("/agent","/sources"):
+        if isinstance(value, str) and value.strip() in ("/agent","/sources","/apply","/report"):
             value = (value.strip()[1:].upper(), drafts[mode])
         if isinstance(value, tuple):
             command, drafts[mode] = value
@@ -610,13 +693,31 @@ def conversation(slug, folder, evidence, attachment=None):
                 except ai_sources.SOURCE_ERRORS:
                     ui.show_help("Source unavailable", "Check file, URL, part or source number. Use UTF-8 text up to 4 MiB or direct public HTTPS without query parameters.")
                 continue
-            if command == "AGENT":
+            if command == "REPORT":
+                body = "\n\n".join(records) or transcript
+                if drafts[mode]:
+                    body += "\n\n## Unsent draft\n\n" + drafts[mode]
+                export_report(ui, slug, body or "No messages yet.")
+                continue
+            if command in ("AGENT","APPLY"):
+                if command=="APPLY" and not last:
+                    ui.show_help("No recommendation yet","Ask the assistant a question first.")
+                    continue
                 import assistant
                 context = "Skill: " + slug + "\nEvidence:\n" + log + "\nChat:\n" + bounded(history,8000)
                 context += "\nDraft:\n" + bounded(drafts[mode],3000)
                 context = bounded(context,8000) + ai_sources.context(sources,drafts[mode])
-                report = assistant.handoff(context, active_profile())
+                if command == "APPLY":
+                    context = bounded(context,9000) + "\nRecommendation to verify:\n" + bounded(last,9000)
+                    report = assistant.handoff(context,active_profile(),initial=(
+                        "Check the recommendation against the workspace. Perform only approved actions, "
+                        "verify the results and report observations, changes, and remaining manual steps "
+                        "with commands, execution locations and expected results."))
+                else:
+                    report = assistant.handoff(context, active_profile())
                 if report:
+                    records.append("## Agent input\n\n" + context)
+                    records.append("## Agent actions and results\n\n"+report)
                     last = report
                     transcript = (transcript + "\nAgent session\n" + report)[-120000:]
                     history = bounded(transcript,16000)
@@ -631,6 +732,8 @@ def conversation(slug, folder, evidence, attachment=None):
                         if snapshot:
                             _,mode,transcript,last,drafts = snapshot
                             history = bounded(transcript,16000)
+                            records = [transcript]
+                            buffers = {key:{} for key in drafts}
                             sources.clear()
                 except (OSError,ValueError,RecursionError,subprocess.SubprocessError) as exc:
                     if getattr(exc,"winerror",None)==2:
@@ -642,6 +745,9 @@ def conversation(slug, folder, evidence, attachment=None):
             elif command == "CHAT":
                 ui.show_help("Conversation | Q returns",transcript or "No messages yet.")
             elif command == "CLEAR":
+                buffers = {key:{} for key in drafts}
+                records.clear()
+                log = ""
                 sources.clear()
                 history = transcript = last = ""
                 drafts = dict.fromkeys(names, "")
@@ -667,8 +773,12 @@ def conversation(slug, folder, evidence, attachment=None):
             except (OSError, ValueError, ImportError, RuntimeError, subprocess.SubprocessError):
                 print("Assistant interrupted. Check provider setup or local paths. Keeping your draft.")
                 answer = None
+            if answer is EDIT_DRAFT:
+                break
             if answer:
                 last, turn = answer
+                records.append("## Prompt and response\n\n"+turn+("\n\n## Reference excerpts\n"+references if references else ""))
+                buffers[mode] = {}
                 transcript = (transcript + "\n" + turn)[-120000:]
                 history = bounded(transcript, 16000)
                 drafts[mode] = ""
@@ -1053,6 +1163,8 @@ def choose_model(provider, resource, token, exe):
 
 def run(slug, folder, *, evidence="", composition=None, prepared=None, configure=""):
     from skill_vault import Vault
+    if prepared:
+        print("Preparing review | checking provider profile and local dependencies",flush=True)
     if folder is None:
         parent = Path(__file__).resolve().parent.parent
         folder = parent if (parent/"SKILL.md").is_file() else next(
@@ -1171,6 +1283,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         verified = True
         if not auto or not (saved or anonymous):
             try:
+                print("Checking available models for",name,flush=True)
                 catalog = discover(provider,resource,"" if login=="anonymous" else token,exe)
                 verified = catalog is not None and provider!="L"
             except (CatalogError, subprocess.TimeoutExpired) as exc:
@@ -1270,18 +1383,11 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
                        f"{history}\nQuestion: {question[:LIMIT]}{reference}".replace(token, "[redacted]"))
         original = prompt
         if prepared and ui.VT:
-            from text_editor import edit
-            revised = edit("Review | " + name + " / " + model + " | Ctrl+O continue | Esc back",
-                           prompt,limit=max(len(prompt), 48000))
-            if not revised:
-                return
-            prompt = clean(revised.replace(token,"[redacted]"))
-            if prompt != revised:
-                ui.show_help("Redacted preview | Q returns",prompt)
-            if ui.menu_key("Send to " + name + " / " + model + "?",
-                           [("S",">","Send reviewed message"),("E","<","Return to draft")],ui.key, "E") != "S":
-                return
-            print("Waiting for",name,model,flush=True)
+            decision = ui.reader(f"S Send | E Edit draft | {name} / {model} | {len(prompt)} chars",
+                                 prompt.splitlines() or [""],ui.key,review=True)
+            if decision != "S":
+                return EDIT_DRAFT
+            ui.clear()
             approval = "SEND"
         else:
             print("\nReview the message to", name, model, "\n", prompt, "\n--- End of message ---")
@@ -1299,10 +1405,13 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         import time
         start = time.monotonic()
         try:
-            reply = request(exe, provider, model, token, prompt, resource)
-        except subprocess.TimeoutExpired:
-            print("Provider timed out after 150 seconds. No automatic retry.")
+            reply = request(exe, provider, model, token, prompt, resource,stream=True) if prepared and ui.VT else request(exe, provider, model, token, prompt, resource)
+        except subprocess.TimeoutExpired as error:
+            print(f"No completed response within {error.timeout}s. Draft retained. Try a smaller source selection or another model. No automatic retry.")
             reply = None
+        except KeyboardInterrupt:
+            print("Local request cancelled. The provider may still process the request. No automatic retry.")
+            return EDIT_DRAFT
         try:
             import enterprise_ai
             enterprise_ai.audit(dict(provider=provider, action=action, ok=bool(reply),
@@ -1310,7 +1419,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         except (ImportError, ValueError, OSError):
             print("Local aggregate metrics unavailable.")
         if not reply:
-            print("Nothing forwarded automatically. Review and retry with another provider or model.")
+            print("No usable reply. Review the draft before retrying. A request may already have reached the provider.")
             return
         if action=="R":
             citations=set(re.findall(r"\[S\d+\]",reply))
@@ -1323,8 +1432,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         approved = clean(question.replace(token, "[redacted]")) if prompt == original else prompt
         turn = "You | " + approved + "\n\n" + name + " / " + model + "\n" + reply + "\n"
         if prepared and ui.VT:
-            if action == "C":
-                ui.show_help("Proposed change | Q returns",reply)
+            ui.show_help("Response | Q returns to editor | F10 then A for reports and actions",reply)
         else:
             print("\nAI suggestion | review before use\n" + reply)
         history = bounded(history + "\n" + turn,16000)

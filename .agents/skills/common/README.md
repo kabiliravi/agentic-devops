@@ -24,6 +24,16 @@ In the AI editor choose **F10 > AI > Repair with agent** or submit `/agent`. Sel
 
 For example, ask the agent to inspect the Jenkinsfile, identify the Docker daemon target, propose a minimal change and run the relevant tests. Commands start on the local machine. A remote fix requires a configured connection, permission and approval. A repository edit alone cannot provision a remote host. A copied skill also supports `python scripts/skill_ai.py --agent --help`.
 
+### Review, act and keep a session report
+
+Press **F10** and then **A** in the editor or log viewer. Use the arrow keys and Enter to select an item. If your terminal intercepts F10, press **Ctrl+]**. Esc closes the dropdown.
+
+1. Press **Ctrl+O** once in an AI draft. Read the assembled request, including context excerpts. **E** or **Esc** returns to the draft at the same cursor position. **S** submits it. The preview also has an F10 Decision menu.
+2. Watch the elapsed time, SDK status and response character count. Streaming integrations display complete lines as they arrive. Other providers return a buffered response. **Ctrl+C** stops the local worker. The provider may still complete or bill a request. The interactive worker allows 300 seconds by default. Set `SKILL_AI_TIMEOUT` to 30-1800 seconds to change this limit. SDK or network timeouts may occur sooner. No automatic resend follows a timeout.
+3. Read the response in the searchable viewer. Press **Q** to return to the editor. Choose **AI > Apply recommendation** or submit `/apply` to open the repair agent with the recommendation and a request for verification and manual steps. Check the workspace and approve individual actions. Use `/exit` to bring results back to chat.
+4. Choose **AI > Save session report** or submit `/report`. Review the readable Markdown export, press **Q**, then **S** to write it. The viewer shows the full path and content. Reports live under `~/.config/skill-cli/reports/` and include the available prompts, replies, selected reference excerpts, returned agent results and current unsent draft. No full source archive or hidden model reasoning is included. Reopened snapshots contain only their retained history.
+5. Keep reports private. They are plaintext and redaction is best effort. Use **Save conversation** for an encrypted, resumable snapshot instead.
+
 ### Ask AI about logs, files and links
 
 In the interactive log viewer press **A** or **F10 > AI > Ask about this log**. Type your question below the log preview. Exit the editor to resume at the same line. The saved-log viewer attaches the displayed preview only. Use the Jenkins full console for complete build output.
@@ -41,7 +51,7 @@ Open Sources again to see names and part counts. Close the list with **Q**, then
 
 The editor holds 24,000 characters. Sources are separate snapshots. The client divides text into 3,000-character parts and selects up to four parts total per request using question terms and error indicators. Review the numbered excerpts in the outbound preview. A model receives selected text and the draft, including any visible paths. It cannot read a local path on its own. No automatic sequence of paid requests runs. Model limits vary. Select individual parts or shorten the conversation if a provider rejects a request.
 
-Review and redact the draft and preview before sending. Removing a source leaves any text already copied into a draft or prior chat intact. Sources are not restored from saved chats. Reattach them to use them again.
+Review the preview. Press **E** to redact the draft or remove sources before sending. Removing a source leaves any text already copied into a draft or prior chat intact. Sources are not restored from saved chats. Reattach them to use them again.
 
 ### Choose a provider
 
@@ -77,7 +87,7 @@ Both repositories share ~/.config/skill-cli/conversations under the same OS user
 
 The first interactive selection saves provider, model ID, endpoint resource or local port and login mode alongside shortcut overrides in ~/.config/skill-cli/shortcuts.json. Tokens belong in the OS vault. Choose SAVE once for reuse across launches. A session-only token stays in memory. Authentication rejection prompts for login again. Network errors and quota limits preserve the selection. Restricted skills only reuse allowed providers.
 
-The editor title shows the active provider and model. Use F10 then A for Conversation, Change provider or model, Manage login or New conversation. Ctrl+O opens an editable request preview. Continue with Ctrl+O and choose S to send. Follow-ups reuse the current model and show recent reply text above your draft. Review the included excerpts before changing providers. Conversation text stays out of preferences. Plain mode supports /chat, /select, /login and /clear.
+The editor title shows the active provider and model. Use F10 then A for Conversation, Change provider or model, Manage login or New conversation. Press Ctrl+O once to review, then S to send or E to return to your draft. Follow-ups reuse the current model and show recent reply text above your draft. Review the included excerpts before changing providers. Conversation text stays out of preferences. Plain mode supports /chat, /select, /login and /clear.
 
 ## Test OpenAI or Copilot access
 
@@ -91,7 +101,7 @@ Press **@** to open the troubleshooting draft. It starts with supplied evidence 
 
 Use **F10 → A** or **Ctrl+] → A** to switch between troubleshooting, guide retrieval and script customization. Each keeps a separate draft during this session. **Run local test** lists the selected skill's Python unit tests. Review the file and command before RUN. Test code runs with your permissions and can affect files and services. Its output returns to the draft. No model-generated shell command runs automatically.
 
-**Ctrl+O** reviews the request and provider choice. Only SEND transmits the preview. After a provider failure, press Enter to reopen your draft and try another model or provider. F4 rewrites text within the editor. In plain mode use /h, /r, /c or /test and a single dot to review.
+**Ctrl+O** reviews the request and provider choice. Press **S** in the interactive review or type **SEND** in line mode. After a provider failure, press Enter to reopen your draft and try another model or provider. F4 rewrites text within the editor. In plain mode use /h, /r, /c or /test and a single dot to review.
 
 A model list only verifies catalog access. For a billing error, check your API project credits. For temporary throttling, wait before retrying. For Copilot use a fine-grained token with Copilot Requests access and a Copilot-enabled account. Choose N to replace rejected saved credentials.
 

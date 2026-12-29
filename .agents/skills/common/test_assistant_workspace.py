@@ -89,7 +89,7 @@ class Defaults(unittest.TestCase):
             self.assertFalse(ai.active_profile())
 
     def test_silent_resume(self):
-        with patch.object(self.ui,"VT",True), patch.object(self.ui,"menu_key",return_value="S") as menu, patch(
+        with patch.object(self.ui,"VT",True), patch.object(self.ui,"reader",return_value="S") as menu, patch(
                 "text_editor.edit",side_effect=lambda title,prompt,limit:prompt), patch(
                 "skill_vault.Vault.choose",return_value=("OpenAI","fixture-token")), patch.object(
                 ai,"choose_model") as picker, patch.object(ai,"interpreter",return_value="python"), patch.object(
@@ -98,7 +98,7 @@ class Defaults(unittest.TestCase):
             self.assertEqual(result[0],"done")
             self.assertEqual(send.call_args.args[1:4],("O","gpt-6.3-astra","fixture-token"))
             picker.assert_not_called()
-            menu.assert_called_once()
+            self.assertTrue(menu.call_args_list[0].kwargs["review"])
 
     def test_rejection_only(self):
         for code in (4,8,11,3):

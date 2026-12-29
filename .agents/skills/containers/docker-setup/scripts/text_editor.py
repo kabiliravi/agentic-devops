@@ -185,7 +185,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         count = min(rows//3, 12)
         for line in clean(bar.reply[-3500:]).splitlines():
             pane.extend(textwrap.wrap(line,width=max(10,cols-3)) or [''])
-        pane = ['Assistant | F10 then A > Conversation to scroll'] + pane[-count:]
+        pane = ['Assistant | F10 then A > Conversation or Repair with agent'] + pane[-count:]
         h -= len(pane)
     lines = buf.text.split('\n')
     y = buf.text.count('\n',0,buf.pos)
@@ -295,13 +295,13 @@ def _edit(title,initial,limit,buf,assistant=False):
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
         print(title, '| . accepts, /ai assists, /cancel cancels. Type lines to replace.')
         if assistant:
-            print("/h troubleshoot | /r guides | /c customize | /test run a local test")
+            print("/h troubleshoot | /r guides | /c customize | /test run a local test | /agent repair")
         if buf.text:
             print(buf.text)
         lines = []
         while True:
             line = input('| ')
-            if assistant and line in ('/h','/r','/c','/test','/select','/login','/chat','/clear','/save','/load'):
+            if assistant and line in ('/h','/r','/c','/agent','/test','/select','/login','/chat','/clear','/save','/load'):
                 return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
@@ -317,7 +317,7 @@ def _edit(title,initial,limit,buf,assistant=False):
     bar=ui.MenuBar('editor')
     if assistant:
         bar.reply = assistant.get('reply','') if isinstance(assistant,dict) else ''
-        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Save conversation','MODE_SAVE'),
+        bar.groups = dict(bar.groups, AI=[('Conversation','MODE_CHAT'),('Repair with agent','MODE_AGENT'),('Save conversation','MODE_SAVE'),
                                          ('Load conversation','MODE_LOAD'),('Change provider or model','MODE_SELECT'),
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
@@ -351,7 +351,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                     else:
                         buf.insert(k[1])
                     continue
-                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text
                 if k == '\x05':
                     return _AI

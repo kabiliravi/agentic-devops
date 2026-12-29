@@ -583,8 +583,20 @@ def conversation(slug, folder, evidence):
         value = edit(title, drafts[mode], limit=LIMIT, assistant={"reply": last})
         if value is None:
             return
+        if isinstance(value, str) and value.strip() == "/agent":
+            value = ("AGENT", drafts[mode])
         if isinstance(value, tuple):
             command, drafts[mode] = value
+            if command == "AGENT":
+                import assistant
+                context = "Skill: " + slug + "\nEvidence:\n" + log + "\nChat:\n" + bounded(history,8000)
+                context += "\nDraft:\n" + bounded(drafts[mode],3000)
+                report = assistant.handoff(context, active_profile())
+                if report:
+                    last = report
+                    transcript = (transcript + "\nAgent session\n" + report)[-120000:]
+                    history = bounded(transcript,16000)
+                continue
             if command in ("SAVE","LOAD"):
                 try:
                     if command=="SAVE":
@@ -616,10 +628,6 @@ def conversation(slug, folder, evidence):
                     drafts[mode] = (drafts[mode] + "\n" + result)[-LIMIT:]
             else:
                 mode = command
-            continue
-        if value.strip() == "/agent":
-            import assistant
-            assistant.main([])
             continue
         drafts[mode] = value
         if not value.strip():

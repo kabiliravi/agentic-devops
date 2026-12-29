@@ -75,3 +75,28 @@ class AssistantTests(unittest.TestCase):
             res.status = 302
             with self.assertRaises(ValueError):
                 agent.local("demo","ping","11434",False)
+
+    def test_repair_from_chat(self):
+        import json
+        import sys
+        root = Path.cwd()
+        project = root / "project"
+        project.mkdir()
+        sample = project / "sample.py"
+        sample.write_text("assert 2 + 2 == 5", encoding="utf8")
+        check = json.dumps({"tool":"run_tests","args":{"argv":[sys.executable,"sample.py"]}})
+        change = json.dumps({"tool":"edit_file","args":{"path":"sample.py","old":"== 5","new":"== 4"}})
+        answers = [check, "\x60\x60\x60json\n"+change+"\n\x60\x60\x60", check, "Verified sample"]
+        profile = {"provider":"O","model":"demo","resource":""}
+        with patch("text_editor.edit",side_effect=[("AGENT","inspect sample"),None]) as editor, \
+             patch.object(agent.ai,"active_profile",return_value=profile), \
+             patch("builtins.input",side_effect=[str(project),"fix sample"]+["YES"]*7+["/exit"]), \
+             patch("assistant.reply",side_effect=answers) as reply:
+            agent.ai.conversation("jenkins",root,"missing mount fixture")
+        self.assertEqual(Path.cwd(),root)
+        self.assertEqual(sample.read_text(),"assert 2 + 2 == 4")
+        self.assertEqual(reply.call_args.args[:2],("openai","demo"))
+        self.assertIn("missing mount fixture",reply.call_args.args[2])
+        report = editor.call_args.kwargs["assistant"]["reply"]
+        for text in ("exit 1","Applied sample.py","exit 0","Verified sample"):
+            self.assertIn(text,report)

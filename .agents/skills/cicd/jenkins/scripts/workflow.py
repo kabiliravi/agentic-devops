@@ -29,7 +29,7 @@ def secure_address(client, *, level="login", repair=False):
     print("WARNING | HTTP is unencrypted. Anyone on the network path can read or change")
     print("requests and steal your API token. Prefer HTTPS or SSH. Use a temporary scoped token.")
     while True:
-        choices = {"HTTP": "Accept the risk and authenticate over HTTP for this session",
+        choices = {"A": "Use unencrypted HTTP this session (asks for confirmation)",
                                 "T": "How to generate a Jenkins API token",
                                 "1": "Use the Jenkins HTTPS URL",
                                 "2": "Connect through an SSH tunnel",
@@ -42,7 +42,10 @@ def secure_address(client, *, level="login", repair=False):
         if key == "T":
             client.token_guide()
             continue
-        if key == "HTTP":
+        if key == "A" and not repair:
+            if input(f"Accept the risk of exposing your API token over HTTP to {client.url}? [y/N] > ").strip().lower() not in ("y","yes"):
+                print("HTTP declined. Choose HTTPS, SSH or Back.")
+                continue
             client.http_opt_in = True
             return client.url
         if key == "3":
@@ -57,7 +60,7 @@ def secure_address(client, *, level="login", repair=False):
                     continue
                 return None
             if url:
-                print("Expected https:// here. Type HTTP at the menu to use the original URL.")
+                print("Expected https:// here. Choose A for the original HTTP URL.")
             continue
         if repair:
             return "SSH"

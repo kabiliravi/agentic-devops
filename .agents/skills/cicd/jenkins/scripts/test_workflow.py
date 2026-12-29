@@ -65,6 +65,15 @@ class Tests(unittest.TestCase):
             with self.assertRaises(w.Problem):
                 w.Controller("https://" + suffix)
 
+    def test_http_confirmation(self):
+        for answer in ("", "N", "http", "y", "Y", "yes"):
+            c = w.Controller("http://example.org")
+            with patch("builtins.input",side_effect=["A",answer,"0"]):
+                result=w.secure_address(c)
+            allowed=answer.lower() in ("y","yes")
+            self.assertEqual(c.http_opt_in,allowed)
+            self.assertEqual(result,c.url if allowed else None)
+
     def test_http_no_login(self):
         with self.assertRaises(w.Problem):
             w.Controller("http://example.org").login()

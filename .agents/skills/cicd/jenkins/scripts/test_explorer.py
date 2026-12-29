@@ -36,7 +36,7 @@ class ApiTests(unittest.TestCase):
         responses = [(403, {}, b""), (200, {}, b'{"authenticated":true}'),
                      (200, {"X-Jenkins": "test"}, b'{"jobs":[]}')]
         with patch.object(w.Controller, "request", side_effect=responses), \
-                patch("builtins.input", side_effect=[self.c.url, "HTTP", "user"]), \
+                patch("builtins.input", side_effect=[self.c.url, "A", "y", "user"]), \
                 patch("sys.stdin.isatty", return_value=True), patch("getpass.getpass", return_value="fixture"):
             connected = w.connect()
         self.assertTrue(connected.auth)
@@ -45,7 +45,7 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("fixture", self.output.getvalue())
 
     def test_anonymous_upgrade(self):
-        with patch("builtins.input", side_effect=["L", "HTTP", "0"]), \
+        with patch("builtins.input", side_effect=["L", "A", "y", "0"]), \
                 patch.object(self.c, "login", return_value={}) as login:
             w.operate(self.c)
         login.assert_called_once()

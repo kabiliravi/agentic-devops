@@ -90,19 +90,7 @@ def menu(title, choices, *, level="connected"):
         try:
             if live and not (field and (field in session.restore or ui.pending)):
                 default = (session.scope or {}).get(field, "") if field else ""
-                def read_shortcut():
-                    key = ui.key()
-                    if key.upper() == "H" and "HTTP" in choices:
-                        typed = "H" + ui.ask("Choose > H").strip().upper()
-                        return "HTTP_CONFIRMED" if typed == "HTTP" else typed
-                    return key
-
-                answer = controls.menu_key(title, options, read_shortcut, display.get(default, ""), ui.paint)
-                if answer == "HTTP":
-                    if ui.ask("Type HTTP to accept the risk > ").strip().upper() != "HTTP":
-                        continue
-                elif answer == "HTTP_CONFIRMED":
-                    answer = "HTTP"
+                answer = controls.menu_key(title, options, ui.key, display.get(default, ""), ui.paint)
                 nav = {"ESC": "back", "CTRL+R": "api", "CTRL+U": "home", "CTRL+O": "jobs"}
                 if answer in nav or answer in ui.SHORTCUTS:
                     ui.command(nav.get(answer) or ui.SHORTCUTS[answer])
@@ -112,7 +100,7 @@ def menu(title, choices, *, level="connected"):
             elif field:
                 answer = session.choice(field, choices, display)
             else:
-                answer = ui.ask("Choose > ", single="HTTP" not in choices).strip().upper() or "0"
+                answer = ui.ask("Choose > ", single=True).strip().upper() or "0"
         except ui.Jump as nav:
             if str(nav) != "back":
                 raise

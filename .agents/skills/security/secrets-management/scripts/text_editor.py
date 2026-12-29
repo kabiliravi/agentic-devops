@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
-"""Private in-memory multiline input. No files, shell commands or system clipboard."""
+"""Private in-memory multiline input. F8 explicitly copies the buffer to the system clipboard."""
 from contextlib import contextmanager
 import os
 import shutil
@@ -224,6 +224,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
     if getattr(bar,'assistant',False):
         hint = bar.shortcut('Accept','\x0f')+' Review request   S Send / E Edit on review   F10 or Ctrl+] Menu'
+    hint = 'F8 Copy all  '+hint
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
     if bar:
@@ -328,6 +329,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
                                          ('Generate or refine','\x05')])
+    bar.groups = dict(bar.groups, Edit=bar.groups['Edit']+[('Copy all to system clipboard','F8')])
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):
@@ -356,6 +358,9 @@ def _edit(title,initial,limit,buf,assistant=False):
                         buf.message = 'Paste too large'
                     else:
                         buf.insert(k[1])
+                    continue
+                if k == 'F8':
+                    buf.message = ui.copy_system(buf.text)
                     continue
                 if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_APPLY','MODE_REPORT','MODE_SOURCES','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text

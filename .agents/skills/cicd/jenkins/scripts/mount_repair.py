@@ -126,6 +126,6 @@ to restore the previous managed configuration if verification fails.""")
                     if key=="0":
                         break
                     file = pick[key]
-                    ui.show_help(file.name,str(file)+"\n\n"+file.read_text("utf8"))
+                    ui.show_help(file.name,file.read_text("utf8"),path=file)
         except (OSError,ValueError) as error:
             print("Check input, host and private folder permissions.",type(error).__name__)

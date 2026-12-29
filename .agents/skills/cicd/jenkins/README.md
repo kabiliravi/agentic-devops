@@ -187,6 +187,10 @@ Open **J** for the affected build. Review the local diagnosis before retrying. A
 
 When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. Inventory reads metadata only. Provisioning requires separate approval.
 
+### Keep the AI response with the incident
+
+Interactive replies are saved while they arrive under `~/.config/skill-cli/reports/`. The path is above the viewer. Press **F9** to copy it for the incident export or **F8** to copy all loaded text. **Up** pauses following, **Down** returns to the bottom. **Esc** asks before cancellation. **S** after generation saves another Markdown copy. Check that the response finished before relying on its recommendations.
+
 ### Find a build and ask about its console
 
 From the connected Jenkins menu, choose **Y Build history** and browse to a job. Select a build by its displayed letter. **N** lists older builds and **P** lists newer builds. **R** refreshes history. Use **I Open console log** when you know the job path and number. Running builds show a snapshot. Reopen to refresh. Neither action submits a build.

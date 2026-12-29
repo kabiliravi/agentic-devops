@@ -93,7 +93,7 @@ def help_text(path):
     return ''
 
 
-def show_help(title, text, read=None, inside=False):
+def show_help(title, text, read=None, inside=False, *, path=None):
     """Use the log reader without a file picker, editor, persistence or network calls."""
     import textwrap
     clean = lambda s: ''.join(c if c.isprintable() else ' ' for c in s)
@@ -108,7 +108,7 @@ def show_help(title, text, read=None, inside=False):
         return
     with nullcontext() if inside else screen():
         try:
-            reader(title, lines or ['No additional help available.'], read or key)
+            reader(title, lines or ['No additional help available.'], read or key,copy_text=text,path=path)
         except Jump:
             pass
 
@@ -797,11 +797,72 @@ class MenuBar:
         return k
 
 
+def copy_system(value):
+    """Copy only after an explicit shortcut. Never interpolate content into a command."""
+    import subprocess
+    try:
+        if os.name == "nt":
+            from ctypes import wintypes as wt
+            import ctypes as ct
+            user, kernel = ct.windll.user32, ct.windll.kernel32
+            kernel.GlobalAlloc.argtypes = [wt.UINT,ct.c_size_t]
+            kernel.GlobalAlloc.restype = kernel.GlobalLock.restype = ct.c_void_p
+            kernel.GlobalLock.argtypes = kernel.GlobalUnlock.argtypes = kernel.GlobalFree.argtypes = [ct.c_void_p]
+            user.SetClipboardData.argtypes = [wt.UINT,ct.c_void_p]
+            user.SetClipboardData.restype = ct.c_void_p
+            user.OpenClipboard.argtypes = [wt.HWND]
+            kernel.GetConsoleWindow.restype = wt.HWND
+            data = value.replace("\r\n","\n").replace("\n","\r\n").encode("utf-16-le")+b"\0\0"
+            handle = kernel.GlobalAlloc(2,len(data))
+            if not handle:
+                raise OSError
+            try:
+                dest = kernel.GlobalLock(handle)
+                if not dest:
+                    raise OSError
+                ct.memmove(dest,data,len(data))
+                kernel.GlobalUnlock(handle)
+                if not user.OpenClipboard(kernel.GetConsoleWindow()):
+                    raise OSError
+                try:
+                    if not user.EmptyClipboard() or not user.SetClipboardData(13,handle):
+                        raise OSError
+                    handle = None
+                finally:
+                    user.CloseClipboard()
+            finally:
+                if handle:
+                    kernel.GlobalFree(handle)
+        else:
+            choices = [["pbcopy"]] if sys.platform=="darwin" else [
+                ["wl-copy"],["xclip","-selection","clipboard"],["xsel","--clipboard","--input"]]
+            args = next((args for args in choices if shutil.which(args[0])),None)
+            if not args:
+                raise OSError
+            subprocess.run(args,input=value.encode("utf8"),stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL,check=True,timeout=5)
+        return "Copied to system clipboard"
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return "Clipboard unavailable on this terminal host"
+
+
+def path_header(bar, path, width, offset):
+    text = ''.join(c if c.isprintable() else '?' for c in str(path))
+    available = max(1,width-5)
+    offset = max(0,min(offset,len(text)-available))
+    bar.path_header = "Path " + ("<" if offset else " ") + text[offset:offset+available] + (">" if offset+available<len(text) else "")
+    return offset
+
+
 def frame(title, body, status, labels, position, count, bar=None):
     width, height = size()
+    if getattr(bar,"path_header",None):
+        height = max(1,height-1)
     thumb = round((height-1)*position/max(1, count-1))
     rows = ['+' + (' ' + title + ' ')[:width+1].ljust(width+1, '-') + '+']
     if bar:
+        if getattr(bar,"path_header",None):
+            rows.insert(0,paint(bar.path_header[:width+3],'1;36'))
         rows.insert(0,paint(bar.caption(width+3),'30;106'))
     for i in range(height):
         rows.append('|' + (body[i] if i < len(body) else ' '*width)
@@ -895,19 +956,32 @@ def highlight(line, spans, left, width, selected):
     return result + paint(visible[pos:], bg)
 
 
-def reader(title, lines, getkey, files=False, *, assistant=None, review=False):
+def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
+           document=None, path=None, initial=0, copy_text=None):
     bar=MenuBar('logs' if files else 'viewer')
     if review:
         bar.groups = dict(bar.groups, Decision=[('Send reviewed request','S'),('Edit draft','E')])
     if assistant:
         bar.groups = dict(bar.groups, AI=[('Ask about this log','A')])
-    cursor = top = left = 0
+    file_items = [("Copy all","F8")]
+    if path or document:
+        file_items.append(("Copy path","F9"))
+    if document:
+        file_items.append(("Save As...","S"))
+    bar.groups = dict(bar.groups, File=bar.groups['File']+file_items)
+    cursor = top = initial
+    left = path_offset = 0
     query = message = ''
     case = regex = False
     hits = {}
     longest = max(map(len, lines), default=0)
     while True:
         w, h = size()
+        if document:
+            path = document.path
+        if path or document:
+            h = max(1,h-1)
+            path_offset = path_header(bar,path or "Autosave unavailable",w,path_offset)
         top = min(max(top, cursor-h+1), cursor, max(0, len(lines)-h))
         left = min(max(0, left), max(0, longest-w))
         body = [highlight(lines[i], hits.get(i, []), left, w, cursor == i)
@@ -917,12 +991,29 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False):
         labels = (['A Ask AI'] if assistant else []) + (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
         if review:
             labels = ['S Send','E Edit draft','Esc Back','/ Find','PgUp/PgDn Scroll']
+        labels[0:0] = (['S Save As'] if document else [])+['F8 Copy all']+(['F9 Copy path'] if path else [])
+        if document and top+h<len(lines):
+            labels.insert(0,'Down Back to bottom')
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
         k = bar.dispatch(getkey(),getkey).upper()
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):
             raise Jump(k)
+        if k=='F8':
+            message = copy_system(copy_text if copy_text is not None else '\n'.join(lines))
+            continue
+        if k=='F9' and (path or document):
+            message = copy_system(str(path)) if path else "No saved path"
+            continue
+        if k=='S' and document:
+            message = document.save_as()
+            path_offset = 0
+            continue
+        if k in ('LEFT','RIGHT') and (path or document):
+            path_offset += -4 if k=='LEFT' else 4
+        if document and k=='DOWN' and top+h<len(lines):
+            k='END'
         if review and k in ('S','E'):
             return k
         if assistant and k in ("A","@"):
@@ -979,7 +1070,7 @@ def view_logs(slugs, getkey=None, source=None):
                 def ask_ai(cursor):
                     import skill_ai
                     skill_ai.log_session(slug, path, lines, cursor)
-                command = reader(title, lines, getkey or key, True, assistant=ask_ai)
+                command = reader(title, lines, getkey or key, True, assistant=ask_ai, path=path.resolve())
                 if not command:
                     return
                 entries = ordered(source())

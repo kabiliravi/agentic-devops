@@ -157,7 +157,10 @@ def invoke(provider, model, token, prompt, resource="", stream=False):
             phase("Requesting response | waiting for first text")
             parts = []
             with open("events", "a", encoding="utf8") as out:
+                import time
                 for chunk in chain.stream(prompt):
+                    while Path("paused").exists():
+                        time.sleep(.1)
                     part = chunk.text() if callable(chunk.text) else chunk.text
                     if part:
                         parts.append(part)
@@ -221,12 +224,13 @@ def worker():
                 rows = asyncio.run(copilot_catalog(data["token"]))
                 output.write(json.dumps(rows).encode())
                 return 0
-            if data.pop("interactive",False):
+            interactive = data.pop("interactive",False)
+            if interactive:
                 phase("Loading provider SDK" if data["stream"] else "Running provider SDK | buffered response")
             reply = invoke(**data)
         if not isinstance(reply, str) or not reply.strip():
             return 2
-        sys.stdout.buffer.write(json.dumps({"reply": reply[:48000]}).encode())
+        sys.stdout.buffer.write(json.dumps({"reply": reply if interactive else reply[:48000]}).encode())
         return 0
     except ModelUnavailable as exc:
         sys.stdout.buffer.write(json.dumps(exc.args[0][:50]).encode())
@@ -297,7 +301,176 @@ def remember(provider, model, resource, login, token):
         print("Could not save provider preferences. Check the user configuration folder.")
 
 
-def live_request(exe, tmp, provider, model, token, data):
+class LiveResponse:
+    """Tail a masked reply, keeping a stable reading position while more rows arrive."""
+    def __init__(self, slug, name, model):
+        self.slug = slug
+        self.title = clean(name+" / "+model)
+        self.ui = help_ui()
+        self.bar = self.ui.MenuBar("viewer")
+        self.bar.groups = {"File":[("Copy all","F8"),("Copy path","F9"),("Cancel request","ESC")],
+                           "Navigate":self.ui.NAV}
+        self.path = None
+        self.offset = 0
+        self.top = None
+        self.text = ""
+        self.notice = ""
+        self.status = "Starting"
+        self.prefix = ""
+        self.last_count = -1
+        self.rows = [""]
+        self.width = 0
+
+    def start(self, prompt):
+        self.prefix = "## Prompt and response\n\nYou | "+chat_text(prompt)+"\n\n"+self.title+"\n"
+        try:
+            self.path = save_report(self.slug,self.prefix.rstrip("\n"))
+        except (OSError,ValueError):
+            self.notice = "Autosave unavailable. Use Save As when finished."
+
+    def update(self, text, final=False):
+        if text == self.text and not final:
+            return
+        previous = self.text
+        self.text = text
+        self.width = 0
+        if not self.path:
+            return
+        try:
+            if self.path.is_symlink() or self.path.stat().st_nlink != 1:
+                raise OSError
+            with self.path.open("r+b") as out:
+                if text.startswith(previous):
+                    out.seek(0,2)
+                    out.write(text[len(previous):].encode("utf8"))
+                else:
+                    out.seek(0)
+                    out.write(self.markdown().encode("utf8"))
+                    out.truncate()
+                if final:
+                    out.write(("\n\n## Request status\n\n"+self.status+"\n").encode("utf8"))
+                out.flush()
+        except OSError:
+            self.path = None
+            self.notice = "Autosave interrupted. Use Save As."
+
+    def markdown(self):
+        return "# AI session | "+chat_text(self.slug)+"\n\n"+self.prefix+self.text
+
+    def save_as(self):
+        from text_editor import edit
+        entry = edit("Save As | absolute path to new Markdown file | Ctrl+O save | Esc back",limit=2048)
+        if not isinstance(entry,str) or not entry.strip():
+            return "Save As cancelled"
+        try:
+            path = Path(entry.strip().strip('"')).expanduser()
+            if not path.is_absolute() or not path.name or path.is_reserved():
+                raise ValueError
+            if not path.suffix:
+                path = path.with_suffix(".md")
+            if path.suffix.lower()!=".md" or not path.parent.is_dir():
+                raise ValueError
+            with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w",encoding="utf8",newline="\n") as out:
+                out.write(self.markdown()+"\n\n## Request status\n\n"+self.status+"\n")
+            self.path = path.resolve()
+            return "Saved copy. F9 copies this path."
+        except FileExistsError:
+            return "File exists. Choose a new name."
+        except (OSError,ValueError):
+            return "Save failed. Use a writable absolute .md path."
+
+    def layout(self, width, height):
+        if self.width != width:
+            self.width = width
+            self.rows = []
+            for line in self.text.expandtabs(4).split("\n"):
+                self.rows.extend(line[i:i+width] for i in range(0,max(1,len(line)),width))
+        bottom = max(0,len(self.rows)-height)
+        if self.top is not None:
+            self.top = min(self.top,bottom)
+        return bottom if self.top is None else self.top,bottom
+
+    def navigate(self, k, height, bottom):
+        k = self.ui.menu_event(k)
+        top = bottom if self.top is None else self.top
+        if k in ("DOWN","END"):
+            self.top = None
+        elif k in ("UP","PGUP","HOME","PGDN"):
+            pos = max(0,min(bottom,top+{"UP":-1,"PGUP":-height,"HOME":-bottom,"PGDN":height}[k]))
+            self.top = None if pos==bottom else pos
+        elif k in ("LEFT","RIGHT"):
+            self.offset += -4 if k=="LEFT" else 4
+        elif k in ("F8","F9"):
+            self.notice = self.ui.copy_system(self.text if k=="F8" else str(self.path)) if self.path or k=="F8" else "No saved path"
+        return k
+
+    def render(self, status, confirm=False):
+        ui = self.ui
+        width,h = ui.size()
+        h = max(1,h-1)
+        top,bottom = self.layout(width,h)
+        self.offset = ui.path_header(self.bar,self.path or "Autosave unavailable",width,self.offset)
+        body = [ui.highlight(row,[],0,width,False) for row in self.rows[top:top+h]]
+        labels = ["Esc Cancel","F8 Copy all","F9 Copy path","Left/Right Path"]
+        if self.top is not None:
+            arrow = "\u2193" if "utf" in (sys.stdout.encoding or "").lower() else "Down"
+            labels.insert(0,arrow+" Back to bottom")
+        if confirm:
+            labels = ["Y Stop and keep partial reply","Enter Resume"]
+            status = "Cancel execution? [y/N] | Local view paused"
+        elif self.notice:
+            status = self.notice+" | "+status
+        ui.frame(self.title,body,status,labels,min(len(self.rows)-1,top+h-1),len(self.rows),self.bar)
+        return h,bottom
+
+    @staticmethod
+    def ready():
+        if os.name=="nt":
+            import msvcrt
+            return msvcrt.kbhit()
+        import select
+        return bool(select.select([sys.stdin],[],[],0)[0])
+
+    def poll(self, status, read, marker):
+        import time
+        h,bottom = self.render(status)
+        if not self.ready():
+            return 0
+        started = time.monotonic()
+        k = self.bar.dispatch(read(),read)
+        if self.navigate(k,h,bottom) in ("ESC","BACK","\x03"):
+            marker.touch()
+            try:
+                self.render(status,True)
+                while True:
+                    answer = self.ui.menu_event(read())
+                    if answer=="Y":
+                        raise KeyboardInterrupt
+                    if answer in ("N","ENTER","ESC","BACK"):
+                        break
+            finally:
+                marker.unlink(missing_ok=True)
+        return time.monotonic()-started
+
+    def finish(self, status, reply=None):
+        self.status = status
+        self.update(self.text if reply is None else reply,True)
+        width,height = self.ui.size()
+        top,_ = self.layout(width,max(1,height-1))
+        self.ui.reader(status+" | "+self.title,self.rows,self.ui.key,document=self,
+                       initial=top,copy_text=self.text)
+
+
+def live_request(exe, tmp, provider, model, token, data, viewer=None):
+    if viewer is None:
+        return _live_request(exe,tmp,provider,model,token,data)
+    from text_editor import keyboard
+    viewer.start(data["prompt"])
+    with keyboard() as read:
+        return _live_request(exe,tmp,provider,model,token,data,viewer,read)
+
+
+def _live_request(exe, tmp, provider, model, token, data, viewer=None, read=None):
     """Keep credentials on stdin. Cancel the isolated worker without resending."""
     import time
     from concurrent.futures import ThreadPoolExecutor
@@ -311,6 +484,7 @@ def live_request(exe, tmp, provider, model, token, data):
     start = time.monotonic()
     offset = count = 0
     partial = ""
+    received = []
     private = False
     phase = "Starting isolated provider process"
     print(f"\n{PROVIDERS[provider][0]} / {clean(model)} | {len(data['prompt'])} characters | {timeout}s limit | Ctrl+C cancels",flush=True)
@@ -337,6 +511,10 @@ def live_request(exe, tmp, provider, model, token, data):
                                     phase = item["phase"]
                                     continue
                                 count += len(item)
+                                if viewer:
+                                    received.append(item)
+                                    phase = f"Receiving response | {count} characters"
+                                    continue
                                 partial += item
                                 phase = f"Receiving response | {count} characters"
                                 while "\n" in partial:
@@ -345,20 +523,35 @@ def live_request(exe, tmp, provider, model, token, data):
                                         private = not re.search(r"-----END .*PRIVATE KEY-----",row)
                                         continue
                                     print("\r\033[K"+chat_text(row.replace(token,"[redacted]")),flush=True)
+                    if viewer and received and viewer.last_count != count:
+                        viewer.last_count = count
+                        text = "".join(received)
+                        # Hold back an unfinished credential or word at the stream boundary.
+                        if not done:
+                            text = text[:max(text.rfind(" "),text.rfind("\n"),text.rfind("\t"))+1]
+                        viewer.update(chat_text(text.replace(token,"[redacted]")))
                     if done:
                         output,_ = work.result()
                         print(f"\r\033[KWorker finished in {elapsed:.1f}s. Checking response.",flush=True)
                         return subprocess.CompletedProcess(cmd,proc.returncode,output)
                     tip = " | still no text, check connection or cancel" if elapsed>=30 and not count else ""
-                    print(f"\r\033[K{'|/-+'[int(elapsed*5)%4]} {int(elapsed)}s | {phase}{tip}",end="",flush=True)
-                    time.sleep(.16)
+                    if viewer:
+                        start += viewer.poll(f"{elapsed:.0f}s / {timeout}s | {phase}{tip}",read,Path(tmp)/"paused")
+                        time.sleep(.06)
+                    else:
+                        print(f"\r\033[K{'|/-+'[int(elapsed*5)%4]} {int(elapsed)}s | {phase}{tip}",end="",flush=True)
+                        time.sleep(.16)
+            except (KeyboardInterrupt,subprocess.TimeoutExpired):
+                if viewer and received:
+                    viewer.update(chat_text("".join(received).replace(token,"[redacted]")))
+                raise
             finally:
                 if proc.poll() is None:
                     proc.kill()
                 print("\r\033[K",end="",flush=True)
 
 
-def request(exe, provider, model, token, prompt, resource="", stream=False):
+def request(exe, provider, model, token, prompt, resource="", stream=False, viewer=None):
     data = dict(resource=resource, provider=provider, model=model, token=token, prompt=prompt)
     with tempfile.TemporaryDirectory() as tmp:
         def send():
@@ -366,7 +559,7 @@ def request(exe, provider, model, token, prompt, resource="", stream=False):
                                 cwd=tmp, env=provider_environment(tmp,provider,token), input=json.dumps(data).encode(),
                                 capture_output=True, timeout=150)
         if stream:
-            result = live_request(exe,tmp,provider,model,token,data)
+            result = live_request(exe,tmp,provider,model,token,data,viewer)
         else:
             result = send()
     if result.returncode:
@@ -615,7 +808,7 @@ EDIT_DRAFT = object()
 
 
 def save_report(slug, report):
-    """Explicit, readable export kept separate from encrypted chat snapshots."""
+    """Create a private Markdown report separate from encrypted chat snapshots."""
     from datetime import datetime, timezone
     from secrets import token_hex
     folder = chat_folder().parent/"reports"
@@ -640,7 +833,7 @@ def export_report(ui, slug, body):
         return
     try:
         path = save_report(slug,body)
-        ui.show_help("Saved report | Q returns",f"Full path\n{path}\n\n"+body)
+        ui.show_help("Saved report | Q returns",body,path=path)
     except (OSError,ValueError):
         ui.show_help("Report unavailable","Check private user folder permissions. The chat remains open.")
 
@@ -1405,11 +1598,20 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         import time
         start = time.monotonic()
         try:
-            reply = request(exe, provider, model, token, prompt, resource,stream=True) if prepared and ui.VT else request(exe, provider, model, token, prompt, resource)
+            viewer = LiveResponse(slug,name,model) if prepared and ui.VT else None
+            if viewer:
+                reply = request(exe, provider, model, token, prompt, resource,stream=True,viewer=viewer)
+            else:
+                reply = request(exe, provider, model, token, prompt, resource)
         except subprocess.TimeoutExpired as error:
+            if viewer and viewer.prefix:
+                viewer.finish(f"Timed out after {error.timeout}s | partial")
+                viewer = None
             print(f"No completed response within {error.timeout}s. Draft retained. Try a smaller source selection or another model. No automatic retry.")
             reply = None
         except KeyboardInterrupt:
+            if viewer and viewer.prefix:
+                viewer.finish("Cancelled | partial response")
             print("Local request cancelled. The provider may still process the request. No automatic retry.")
             return EDIT_DRAFT
         try:
@@ -1419,6 +1621,8 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         except (ImportError, ValueError, OSError):
             print("Local aggregate metrics unavailable.")
         if not reply:
+            if viewer and viewer.prefix:
+                viewer.finish("Provider error | partial response")
             print("No usable reply. Review the draft before retrying. A request may already have reached the provider.")
             return
         if action=="R":
@@ -1432,7 +1636,10 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         approved = clean(question.replace(token, "[redacted]")) if prompt == original else prompt
         turn = "You | " + approved + "\n\n" + name + " / " + model + "\n" + reply + "\n"
         if prepared and ui.VT:
-            ui.show_help("Response | Q returns to editor | F10 then A for reports and actions",reply)
+            if viewer and viewer.prefix:
+                viewer.finish("Complete",reply)
+            else:
+                ui.show_help("Response | Q returns to editor | F10 then A for reports and actions",reply)
         else:
             print("\nAI suggestion | review before use\n" + reply)
         history = bounded(history + "\n" + turn,16000)

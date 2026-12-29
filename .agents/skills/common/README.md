@@ -29,10 +29,28 @@ For example, ask the agent to inspect the Jenkinsfile, identify the Docker daemo
 Press **F10** and then **A** in the editor or log viewer. Use the arrow keys and Enter to select an item. If your terminal intercepts F10, press **Ctrl+]**. Esc closes the dropdown.
 
 1. Press **Ctrl+O** once in an AI draft. Read the assembled request, including context excerpts. **E** or **Esc** returns to the draft at the same cursor position. **S** submits it. The preview also has an F10 Decision menu.
-2. Watch the elapsed time, SDK status and response character count. Streaming integrations display complete lines as they arrive. Other providers return a buffered response. **Ctrl+C** stops the local worker. The provider may still complete or bill a request. The interactive worker allows 300 seconds by default. Set `SKILL_AI_TIMEOUT` to 30-1800 seconds to change this limit. SDK or network timeouts may occur sooner. No automatic resend follows a timeout.
+2. Watch the live response in the log viewer. Streaming providers append text during generation. Buffered providers display progress until the answer arrives. The interactive worker allows 300 seconds by default. Set `SKILL_AI_TIMEOUT` to 30-1800 seconds to change this limit. A provider may time out earlier.
 3. Read the response in the searchable viewer. Press **Q** to return to the editor. Choose **AI > Apply recommendation** or submit `/apply` to open the repair agent with the recommendation and a request for verification and manual steps. Check the workspace and approve individual actions. Use `/exit` to bring results back to chat.
 4. Choose **AI > Save session report** or submit `/report`. Review the readable Markdown export, press **Q**, then **S** to write it. The viewer shows the full path and content. Reports live under `~/.config/skill-cli/reports/` and include the available prompts, replies, selected reference excerpts, returned agent results and current unsent draft. No full source archive or hidden model reasoning is included. Reopened snapshots contain only their retained history.
 5. Keep reports private. They are plaintext and redaction is best effort. Use **Save conversation** for an encrypted, resumable snapshot instead.
+
+### Live viewer, autosave and clipboard
+
+Sending a request from the interactive AI editor creates a readable Markdown file in `~/.config/skill-cli/reports/` with the reviewed prompt, selected context, response and completion status. Text is saved as it arrives. The last unfinished word may be held briefly for redaction. Keep this folder private. Cancelled or timed-out runs keep partial text. The separate **Save session report** command combines the retained conversation across requests.
+
+The path appears above the box. Use **Left/Right** to scroll it. If autosave fails, use Save As when generation stops.
+
+| Key | Action |
+| --- | --- |
+| Up, Page Up, Home | Read earlier output without losing your place as more arrives |
+| Down or End | Jump back to the bottom and follow new output |
+| Esc during generation | Pause local display and ask whether to cancel. Enter or N resumes. Y terminates the local worker. The remote provider can continue processing or billing. |
+| F8 | Copy all loaded text in an editor or viewer, including off-screen lines |
+| F9 | Copy the full file path in a file-backed viewer |
+| S after generation | Save As a new absolute Markdown path. The original is kept and existing files are never overwritten. Also available through F10 > File. |
+| Q after generation | Return to the editor |
+
+Clipboard actions use the computer running the CLI. Linux needs a graphical clipboard and wl-copy, xclip or xsel. A remote SSH host may have no clipboard. Clipboard history can retain sensitive information.
 
 ### Ask AI about logs, files and links
 

@@ -531,20 +531,18 @@ def guided_ssh(c, path, report, menu, local, build):
         return _guided_ssh(c, path, report, menu, local, build, scope)
 
 
-def _guided_ssh(c, path, report, menu, local, build, scope):
-    from deployment import wizard, context, discover
-    from credential_manager import secure, references, manage
-    print(context(path,report))
+def secure_job_client(c, scope, title):
+    from credential_manager import secure
     if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
         from workflow import secure_address
         from controller import Controller
-        print("First connect to the machine running Jenkins to manage its credential store. No deployment will run.")
+        print("First connect to the machine running Jenkins to manage its job configuration. No deployment will run.")
         url = secure_address(c, repair=True)
         if not url:
             return
         if url == "SSH":
             from repair_tunnel import open_tunnel
-            c = scope.enter_context(open_tunnel(c,context(path,report)))
+            c = scope.enter_context(open_tunnel(c,title))
             if c is None:
                 return
         else:
@@ -552,7 +550,19 @@ def _guided_ssh(c, path, report, menu, local, build, scope):
             if c.parts.scheme != "https":
                 raise Problem("Expected HTTPS.")
             c.login()
-        secure(c)
+    secure(c)
+    return c
+
+
+def _guided_ssh(c, path, report, menu, local, build, scope):
+    from deployment import wizard, context, discover
+    from credential_manager import secure, references, manage
+    print(context(path,report))
+    original = c
+    c = secure_job_client(c,scope,context(path,report))
+    if c is None:
+        return
+    if c is not original:
         print("Rechecking job and build on",c.url,path,build)
         fresh = inspect(c,path,None,local,build)
         if not fresh.bindings or fresh.bindings != report.bindings or fresh.status != report.status:
@@ -581,7 +591,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
                 and not first_scan and "scm" not in offered):
             offered.add("scm")
             from credential_repair import initial_checkout
-            if initial_checkout(report,menu):
+            if initial_checkout(report,menu,c,path):
                 return False
         if report.bindings and not first_scan:
             from deployment import discover, offer

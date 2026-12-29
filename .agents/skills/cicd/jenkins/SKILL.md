@@ -14,6 +14,9 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ## Jenkinsfile checkout failed before Pipeline start
 
+Choose **J** and the failed build, then **U** in Jenkinsfile access to correct a renamed Bitbucket workspace. Use HTTPS or **S** for the temporary SSH tunnel. Review the live job, repository owner and new URL before confirming UPDATE. The wizard edits one Pipeline SCM URL, checks for concurrent changes before saving and reads the job back. Branch, script path and credential ID stay unchanged. It submits no build. To reverse the change use **U** with the original workspace. Historical logs retain the old URL. Use **T** or **R** to test Git read access to the displayed URL separately.
+
+
 Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R** tests a repository access token. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Use a verified secure connection for credential changes. PASS means Git advertised repository references or reference discovery. HTTP 200 with malformed Git data leaves token status unknown. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
 
 ## Resume when the credential already exists

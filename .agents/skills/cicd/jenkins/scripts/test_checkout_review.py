@@ -195,3 +195,43 @@ Finished: FAILURE""")
             with self.assertRaises(repair.Problem) as failure:
                 repair.verify_advertisement(io.BytesIO(data))
             self.assertNotIn("private-text",str(failure.exception))
+
+
+class WorkspaceUpdate(unittest.TestCase):
+    def setUp(self):
+        import credential_repair
+        self.repair=credential_repair
+        self.c=Mock(auth=True)
+        self.c.parts.scheme="https"
+        self.old=b"<flow-definition><definition><scm><userRemoteConfigs><hudson.plugins.git.UserRemoteConfig><url>https://bitbucket.org/kabisystems/demo.git</url><credentialsId>reader</credentialsId></hudson.plugins.git.UserRemoteConfig></userRemoteConfigs><branches>master</branches></scm><scriptPath>demo.Jenkinsfile</scriptPath></definition></flow-definition>"
+        self.new=self.old.replace(b"kabisystems",b"systeminventors")
+        self.ask=self.enterContext(patch.object(self.repair,"ask",side_effect=["","UPDATE demo"]))
+
+    def change(self,*values):
+        self.c.request.side_effect=[(200,{},raw) for raw in values]
+        return self.repair.change_workspace(self.c,"job/demo/","reader","https://bitbucket.org/kabisystems/demo")
+
+    def test_saved(self):
+        self.assertEqual(self.change(self.old,self.old,b"",self.new),"https://bitbucket.org/systeminventors/demo")
+        self.assertEqual(self.c.request.call_args_list[2].kwargs["body"],self.new)
+        self.assertTrue(all(call.args==("job/demo/config.xml",) for call in self.c.request.call_args_list))
+
+    def test_cancel(self):
+        self.ask.side_effect=["",""]
+        self.change(self.old)
+        self.c.request.assert_called_once()
+
+    def test_drift(self):
+        with self.assertRaises(self.repair.Problem):
+            self.change(self.old,self.new)
+        self.assertEqual(self.c.request.call_count,2)
+
+    def test_stale_readback(self):
+        with self.assertRaises(self.repair.Problem):
+            self.change(self.old,self.old,b"",self.old)
+
+    def test_wrong_id_or_redacted(self):
+        for value in [b"other",b"********"]:
+            with self.assertRaises(self.repair.Problem):
+                self.change(self.old.replace(b"reader",value))
+        self.ask.assert_not_called()

@@ -208,7 +208,79 @@ def bitbucket_read(repo,username,token):
         connection.close()
 
 
-def initial_checkout(report,menu):
+def job_remote(raw, key):
+    import xml.etree.ElementTree as ET
+    if b"<!" in raw or b"********" in raw or b"[REDACTED]" in raw.upper():
+        raise Problem("Cannot safely rewrite redacted or complex XML. Use Jenkins Configure.")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        raise Problem("Invalid Jenkins configuration response.") from None
+    entries=root.findall("./definition/scm/userRemoteConfigs/hudson.plugins.git.UserRemoteConfig")
+    if (root.tag!="flow-definition" or len(entries)!=1 or len(entries[0].findall("url"))!=1
+            or entries[0].findtext("credentialsId")!=key):
+        raise Problem("Expected one matching Pipeline SCM remote and credential. Review the live job.")
+    url=entries[0].findtext("url","")
+    if not re.fullmatch(r"https://bitbucket\.org/[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*",url):
+        raise Problem("Expected a clean Bitbucket HTTPS clone URL. Review Jenkins Configure.")
+    return url
+
+
+def change_workspace(c,path,key,repo):
+    from contextlib import ExitStack
+    from requirements_check import secure_job_client
+    from build_monitor import job_name
+    job=job_name(path)
+    with ExitStack() as scope:
+        client=secure_job_client(c,scope,"Update Pipeline repository | "+job)
+        if client is None:
+            return repo
+        def load():
+            code,_,raw=client.request(path+"config.xml")
+            if code!=200:
+                raise Problem(f"Cannot read job configuration (HTTP {code}). Check job permissions.")
+            return raw
+        original=load()
+        old=job_remote(original,key)
+        current=checkout.repository(old)
+        if current.split("/")[-1]!=repo.split("/")[-1]:
+            raise Problem("Repository name differs from the failed build. Inspect Jenkins Configure.")
+        print("Pipeline",job,"| current SCM URL",old,"| credential",key)
+        default="systeminventors" if old.split("/")[3]=="kabisystems" else ""
+        workspace=ask("New Bitbucket workspace "+("[systeminventors] " if default else "")+"(! cancels) > ").strip() or default
+        if workspace in ("","!"):
+            return current
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",workspace):
+            raise Problem("Enter only the workspace slug.")
+        new="https://bitbucket.org/"+workspace+"/"+old.split("/")[-1]
+        if old==new:
+            print("Already configured. No update needed.")
+            return current
+        def element(url):
+            return ("<url>"+url+"</url>").encode()
+        if original.count(element(old))!=1:
+            raise Problem("Cannot isolate one SCM URL. No changes submitted.")
+        updated=original.replace(element(old),element(new),1)
+        if job_remote(updated,key)!=new:
+            raise Problem("SCM preview mismatch.")
+        print("New URL",new,"| Branch, script path and credential ID unchanged.")
+        print("Verify the workspace owner before granting Git access. Future builds will load code from this repository.")
+        phrase="UPDATE "+job
+        if ask("Type "+phrase+" to save this job only (Enter cancels) > ",completion=phrase)!=phrase:
+            return current
+        if load()!=original:
+            raise Problem("Configuration changed during review. Reload before editing.")
+        try:
+            code,_,_=client.request(path+"config.xml",body=updated,mime="application/xml")
+            if code!=200 or job_remote(load(),key)!=new:
+                raise Problem("Update not confirmed.")
+        except Problem:
+            raise Problem("Write unverified. Check the job URL in Jenkins before retrying.") from None
+        print("Verified saved Jenkins SCM URL",new,"| No build submitted.")
+        return checkout.repository(new)
+
+
+def initial_checkout(report,menu,c,path):
     import sys
     from terminal import hidden
     ev=report.checkout
@@ -222,17 +294,30 @@ def initial_checkout(report,menu):
     print("Check other jobs using this ID before rotation. A separate credential ID limits changes to this job.")
     if not re.fullmatch(r"https://bitbucket\.org/[\w.-]+/[\w.-]+",ev.repo,re.ASCII):
         return False
+    urls=[url for credential,url in report.remotes if credential==key and
+          re.fullmatch(r"https://bitbucket\.org/[\w.-]+/[\w.-]+",url,re.ASCII)]
+    repo=urls[0] if len(urls)==1 else ev.repo
+    if repo!=ev.repo:
+        print("Historical URL differs. Token checks use the configured URL",repo)
     print("Bitbucket Git read check from this computer. No changes to Jenkins or Bitbucket.")
     print("Use a Bitbucket API token with read:repository:bitbucket or a repository access token with Read.")
     print("https://id.atlassian.com/manage-profile/security/api-tokens")
     while True:
-        pick=menu("Jenkinsfile access | "+ev.repo+" | "+key,{
+        pick=menu("Jenkinsfile access | "+repo+" | "+key,{
+            "U":"Change Bitbucket workspace in this Jenkins job and verify",
             "T":"Check a Bitbucket API token for Git read access",
             "R":"Check a repository access token for Git read access",
             "H":"Show how to correct the Jenkins job credential",
             "D":"Continue to other diagnostics","0":"Back"})
         if pick=="0":
             return True
+        if pick=="U":
+            try:
+                repo=change_workspace(c,path,key,repo)
+            except Problem as exc:
+                print("SCM update |",exc)
+            ask("Enter to return > ")
+            continue
         if pick=="D":
             return False
         if pick=="H":
@@ -246,14 +331,14 @@ def initial_checkout(report,menu):
         if not sys.stdin.isatty():
             raise Problem("Use an interactive terminal for hidden token input.")
         username="x-bitbucket-api-token-auth" if pick=="T" else "x-token-auth"
-        print("Confirm the intended repository",ev.repo,"| Git username",username)
+        print("Confirm the intended repository",repo,"| Git username",username)
         if ask("Send one read request to bitbucket.org? [y/N] > ").lower()!="y":
             continue
         token=hidden("Bitbucket token only (hidden, Enter cancels) > ")
         if not token:
             continue
         try:
-            result=bitbucket_read(ev.repo,username,token)
+            result=bitbucket_read(repo,username,token)
             print("PASS |",result,"from this computer. Jenkins credentials were not tested or modified.")
             print("Next choose H to review the job SCM credential",key)
         except Problem as exc:

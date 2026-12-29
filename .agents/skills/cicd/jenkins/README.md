@@ -12,6 +12,29 @@
 
 For session-only HTTP login, choose **A** and confirm with **y**. Enter declines. Prefer HTTPS or a verified SSH tunnel to protect the token.
 
+## Repair a Docker SSH bind failure
+
+Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. This menu does not start a build.
+
+1. **A** scans an absolute local checkout for literal `/etc/ssh/ssh_known_hosts` references and SSH transfer markers in Jenkinsfiles. Confirm the checkout matches the failed revision. This static search can miss shared libraries or dynamic arguments.
+2. **E** exports a local plaintext incident folder after typed confirmation. Optionally enter an existing Jenkins AI Markdown report for this build. Confirm the job and build yourself. The files contain a masked console, prompt and context, analysis in Markdown and text, JSON metadata, summary, Linux preflight script and Ansible playbook. The viewer lists all eight files and their paths under `~/.config/skill-cli/incidents/`. Keep this directory private. Export before leaving the session. A partial or truncated AI response cannot be recovered from missing text.
+3. **D** opens [Docker setup](../../containers/docker-setup/README.md). Select the actual Linux daemon host, then **K** inside Docker setup. **P** shows the checklist. Verify the node, Docker endpoint and deployment destination separately. Never assume the Jenkins URL identifies the build host.
+4. After a successful smoke test, leave the repair menu and use **R Guided build**. Review the parameters and deployment authorization. Confirm container startup, SSH verification, later stages and the final result.
+
+### Prevent recurrence
+
+Install the reviewed [preflight script](templates/07-jenkins-docker-preflight.sh) outside the workspace under administrator control. Run it as the executor before starting a Docker container. A pipeline with a top-level Docker agent fails before its first stage, so run the check in a separate node-based job or use a node agent with a later stage-level Docker agent on the same node. Preserve the current credentials, mounts, parameters, tests and deployment approvals.
+
+```groovy
+stage('Infrastructure preflight') {
+    steps {
+        sh 'sh /opt/jenkins/diagnostics/jenkins-docker-preflight.sh example.invalid example/runner:approved'
+    }
+}
+```
+
+Replace both example arguments. This read-only check expects a local default socket. For remote daemons check the daemon host separately. If the approved file exists under a different path, review a minimal source-path change and preserve the read-only destination. Remove a mount only after proving no stage or shared library depends on it. Use [Ansible configuration](../../iac/ansible-config/README.md) for repeatable provisioning.
+
 ## Terminal coding assistant
 
 The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.

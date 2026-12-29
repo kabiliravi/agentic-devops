@@ -6,6 +6,14 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Provision Jenkins Docker prerequisites
+
+On the approved Ansible control node select **J**. Supply a trusted inventory with a single intended alias in `jenkins_docker`, the approved public known_hosts file, and its independently approved SHA256 file digest (64 hexadecimal characters). This digest differs from a host-key fingerprint. Check all entries before system-wide use. Use a trusted inventory directory and confirm the resolved host and privilege scope.
+
+Review the [playbook](templates/08-jenkins-docker-prerequisites.yml). For a remote control node without the bundled template, first transfer the reviewed copy from the Jenkins incident folder. The CLI checks the playbook against the distributed version. **CHECK** runs syntax and check mode. **APPLY alias** separately authorizes one host. The playbook refuses configuration drift and links, creates a missing file only, and verifies the digest, owner and mode. No automatic restart or rebuild occurs.
+
+Run Docker setup **K** to verify the destination fingerprint and container mount. On failure inspect host state before retrying. Roll back through the approved configuration source or remove only the new unchanged file with the host owner's approval.
+
 ## Terminal coding assistant
 
 [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md).

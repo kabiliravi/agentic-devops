@@ -7,6 +7,10 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
 
+## Jenkins Docker SSH trust
+
+Choose the actual Linux daemon host using **S** for SSH, **K** for an SSH login key or **L** when already on that host. In the Docker menu choose **K** for Jenkins bind checks. The two K choices belong to different screens. See the [operating guide](README.md) for approvals, verification and rollback.
+
 ## When to use
 
 Choose the machine executing Docker commands locally or via SSH. A check on a workstation

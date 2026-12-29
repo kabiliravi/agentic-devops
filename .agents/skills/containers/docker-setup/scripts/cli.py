@@ -121,9 +121,13 @@ def main():
                        ("S", "▶", "Review or start inactive Linux Engine"),
                        ("P", "📋", "Read recovery plan")]
             if platform.system() == "Linux":
+                actions.insert(2, ("K", ">", "Jenkins Docker bind | verify, provision and smoke-test SSH trust"))
                 actions.insert(2, ("A", ">", "Troubleshoot login and Jenkins access, repair and run hello-world"))
             action = ui.workflow("Docker setup on " + platform.node(), actions)
-            if action == "A":
+            if action == "K":
+                from host_trust import guide
+                guide(ui)
+            elif action == "A":
                 from access import guide
                 guide(ui)
             elif action == "P":

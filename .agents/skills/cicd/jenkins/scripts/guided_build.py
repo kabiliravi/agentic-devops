@@ -192,6 +192,7 @@ def run(c, menu, change, *, existing_build=None):
         elif step == 2 and not number:
             actions["Q"] = "Continue monitoring this queue item"
         elif step >= 3:
+            actions["M"] = "Docker SSH mount | diagnose, repair and export incident"
             actions["L"] = "View this build's filtered log"
             if full:
                 actions["F"] = "Full console | local, masked, may contain sensitive output"
@@ -278,6 +279,9 @@ def run(c, menu, change, *, existing_build=None):
                         review(c, path, menu, standalone=True, build=str(number))
             elif key == "G" and monitor.initial_https(findings):
                 monitor.review_initial(c,path,findings,menu)
+            elif key == "M":
+                from mount_repair import repair
+                repair(job,number,state,full,findings.findings,menu)
             elif key == "L":
                 show(summary=True)
             elif key == "F" and full:

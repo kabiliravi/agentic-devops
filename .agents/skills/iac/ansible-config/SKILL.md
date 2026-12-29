@@ -9,6 +9,10 @@ description: Apply repeatable host configuration with explicit Ansible inventori
 
 All commands below are illustrative and unverified; adapt them to the approved target before use.
 
+## Provision Jenkins Docker prerequisites
+
+On the approved Ansible control node select **J**. Supply a trusted inventory with a single intended alias in `jenkins_docker`, the approved public known_hosts file, and its independently approved SHA256 file digest (64 hexadecimal characters). This digest differs from a host-key fingerprint. Check all entries before system-wide use. Use a trusted inventory directory and confirm the resolved host and privilege scope. See the [operating guide](README.md) for approvals, verification and rollback.
+
 ## When to use
 
 Use for host configuration, package/service management, application configuration, and controlled rolling changes.

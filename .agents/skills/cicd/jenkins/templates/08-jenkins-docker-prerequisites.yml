@@ -1,0 +1,84 @@
+---
+- name: Provision approved Jenkins Docker host trust
+  hosts: jenkins_docker
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    destination: /etc/ssh/ssh_known_hosts
+  tasks:
+    - name: Require a single explicitly limited host and independently approved SHA256 digest
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_limit is defined
+          - inventory_hostname == ansible_limit
+          - approved_sha256 is match('^[a-f0-9]{64}$')
+          - approved_file is match('^/')
+    - name: Verify file from trusted configuration management on the controller
+      ansible.builtin.stat:
+        path: "{{ approved_file }}"
+        checksum_algorithm: sha256
+        follow: false
+      delegate_to: localhost
+      become: false
+      register: approved
+    - name: Check approved source
+      ansible.builtin.assert:
+        that:
+          - approved.stat.isreg | default(false)
+          - approved.stat.size > 0
+          - approved.stat.size <= 1048576
+          - approved.stat.checksum == approved_sha256
+    - name: Inspect SSH directory
+      ansible.builtin.stat:
+        path: /etc/ssh
+        follow: false
+      register: directory
+    - name: Check directory owner and access
+      ansible.builtin.assert:
+        that:
+          - directory.stat.isdir | default(false)
+          - directory.stat.uid == 0
+          - directory.stat.mode in ['0755','0750','0700']
+    - name: Inspect existing trust file
+      ansible.builtin.stat:
+        path: "{{ destination }}"
+        follow: false
+        checksum_algorithm: sha256
+      register: previous
+    - name: Stop for links or configuration drift
+      ansible.builtin.assert:
+        that:
+          - previous.stat.isreg | default(false)
+          - previous.stat.checksum == approved_sha256
+          - previous.stat.uid == 0 and previous.stat.gid == 0
+          - previous.stat.mode == '0644'
+      when: previous.stat.exists
+    - name: Install missing file only
+      ansible.builtin.copy:
+        src: "{{ approved_file }}"
+        dest: "{{ destination }}"
+        force: false
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/bin/ssh-keygen -lf %s
+      diff: false
+      when: not previous.stat.exists
+    - name: Confirm installation
+      ansible.builtin.stat:
+        path: "{{ destination }}"
+        follow: false
+        checksum_algorithm: sha256
+      register: installed
+      when: not ansible_check_mode
+    - name: Verify digest and permissions
+      ansible.builtin.assert:
+        that:
+          - installed.stat.isreg | default(false)
+          - installed.stat.checksum == approved_sha256
+          - installed.stat.uid == 0 and installed.stat.gid == 0
+          - installed.stat.mode == '0644'
+      when: not ansible_check_mode

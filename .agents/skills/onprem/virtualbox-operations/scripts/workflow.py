@@ -463,14 +463,16 @@ def main():
         return
     while True:
         from runtime import ui as controls
+        roles = [(str(i), ROLE_ICONS[k], ROLES[k]) for i, k in enumerate(ROLES, 1)]
         if controls.TTY:
-            rows = [(str(i), ROLE_ICONS[k], ROLES[k]) for i, k in enumerate(ROLES, 1)]
+            rows = list(roles)
             rows.extend([("4", ">", "Remote physical host over SSH / SCP"), ("5", ">", "Remote guest VM over SSH / SCP")])
             if remote_role in ("4", "5") or last_role:
                 rows.append(("R", ">", "Return to previous role"))
             rows.extend([("H", ">", "Job history, search and resume"), ("T", ">", "Check software and install missing tools"),
                          ("G", ">", "Git clone, status, update or publish"), ("F", ">", "Forget saved role and defaults"),
-                         ("Z", ">", "Session logs"), ("X", ">", "Exit (0 also exits)"), ("@", "?", "AI help")])
+                         ("7", ">", "Guided local role review"), ("8", ">", "Run history"),
+                         ("9", ">", "Latest run log"), ("Z", ">", "Session logs"), ("X", ">", "Exit (0 also exits)"), ("@", "?", "AI help")])
             key = pick(controls, "VirtualBox Operations", rows, "x")
         else:
             print("\nVirtualBox Operations")
@@ -486,10 +488,21 @@ def main():
             print("T Check software and install missing tools on this machine")
             print("G Git clone, status, update or publish")
             print("F Forget saved role and input defaults")
+            print("7 Guided local role review | 8 Run history | 9 Latest run log")
             print("Z Read-only session logs")
             print("X Back to skills (0 also exits)" if os.getenv("SKILL_RETURN_TO") else "0 Exit (X also exits)")
             print("@ AI help / customize")
             key = input("Choose your role or setup: ").strip().lower()
+        if key in ("8", "9"):
+            events.history(key == "9")
+            continue
+        if key == "7":
+            try:
+                key = events.guided("VirtualBox Operations", roles)
+            except Jump:
+                continue
+            if not key:
+                continue
         if key == "@":
             from skill_ai import help_session
             help_session("virtualbox-operations")
@@ -510,6 +523,7 @@ def main():
                 pass
             continue
         if key in ("1","2","3","4","5","r","h","t","g"):
+            events.begin_run(key)
             events.event({"1":"host","2":"guest","3":"client","4":"remote_host","5":"remote_guest",
                           "r":"resume","h":"history","t":"setup","g":"git"}[key])
         if key == "h":

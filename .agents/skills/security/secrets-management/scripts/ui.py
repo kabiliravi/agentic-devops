@@ -232,6 +232,7 @@ class UI(Defaults):
             raise OSError('Unsafe log directory')
         self.log = self.folder / (datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(6) + '.log')
         self.log.touch(mode=0o600, exist_ok=False)
+        self.run_log = None
         self.trace = False
         self.api = None
         self.event('start')
@@ -243,8 +244,92 @@ class UI(Defaults):
         line = datetime.now().isoformat(timespec='seconds') + ' ' + code
         with self.log.open('a', encoding='utf8') as f:
             print(line, file=f)
+        if self.run_log:
+            try:
+                if self.run_log.is_symlink() or not private(self.run_log.parent):
+                    raise OSError
+                with self.run_log.open('a', encoding='ascii') as stream:
+                    print(line, file=stream)
+            except OSError:
+                self.run_log = None
+                print('Run history unavailable. Session events remain under Z.')
         if self.trace:
             print(line)
+
+    def prerequisites(self, required, missing):
+        """Report only declared executable identifiers, never PATH or process output."""
+        self.event('missing_tools' if missing else 'prerequisites_checked')
+        if not self.run_log:
+            return
+        try:
+            if self.run_log.is_symlink() or not private(self.run_log.parent):
+                raise OSError
+            with self.run_log.open('a', encoding='ascii') as stream:
+                for tool in required:
+                    if re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.+-]{0,95}', tool):
+                        print(tool, '|', 'missing' if tool in missing else 'found', file=stream)
+                if 'Python 3.10+' in missing:
+                    print('Python 3.10+ | missing', file=stream)
+        except OSError:
+            print('Could not append prerequisite details.')
+
+    def begin_run(self, shortcut):
+        """Only fixed menu identifiers and event codes may enter a receipt."""
+        self.run_log = None
+        if not isinstance(shortcut, str) or not re.fullmatch('[A-Za-z0-9]', shortcut):
+            return
+        try:
+            folder = self.folder / 'runs'
+            if not private(self.folder):
+                raise OSError
+            folder.mkdir(mode=0o700, exist_ok=True)
+            if not private(folder):
+                raise OSError
+            stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-')
+            path = folder / (stamp + secrets.token_hex(6) + '.log')
+            with path.open('x', encoding='ascii') as stream:
+                print('Action', shortcut.upper(), '| Selected only. Verify outcome separately.', file=stream)
+            self.run_log = path
+        except OSError:
+            print('Could not create run history. Use Z for session events.')
+
+    def history(self, latest=False):
+        folder = self.folder / 'runs'
+
+        def entries():
+            if not private(self.folder) or not private(folder):
+                return []
+            return [(self.slug, p) for p in folder.iterdir()
+                    if re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\.log', p.name)
+                    and not p.is_symlink() and p.is_file()]
+
+        view_logs([self.slug], source=entries, choose=not latest, full=True)
+
+    def guided(self, title, actions):
+        """Return a reviewed choice to the original dispatcher, never replay it."""
+        options = [row for row in actions if row[0] not in ('R', 'F', 'X', '@', 'Z', 'V')]
+        if not options:
+            return None
+        try:
+            choice = self.menu('1. Choose an action to review', options)
+            row = next(item for item in options if item[0] == choice)
+            while True:
+                decision = self.menu('2. ' + row[2] + ' / verify target and scope', [
+                    ('B', '<', 'Back without running'), ('H', '?', 'Read action help'),
+                    ('8', '#', 'Run history'), ('9', '>', 'Latest run log'),
+                    ('C', '>', 'Continue to action with normal checks and approvals')])
+                if decision == 'C':
+                    return choice
+                if decision == 'B':
+                    return None
+                if decision == 'H':
+                    menu_help(title, row, self.slug)
+                else:
+                    self.history(decision == '9')
+        except Jump as exc:
+            if exc.args and exc.args[0] == 'BACK':
+                return None
+            raise
 
     def nav(self, k):
         if k in ('LOG', '/logs'):
@@ -343,6 +428,14 @@ class UI(Defaults):
 
     def menu(self, title, actions, root=False, service=False):
         rows = list(actions)
+        shortcuts = {row[0] for row in rows}
+        # Generated starters already expose G/I/L through run_history.
+        tools = root and not shortcuts.intersection('789') and not getattr(self, 'custom_history', False)
+        if root:
+            self.run_log = None
+        if tools:
+            rows.extend([('7', '>', 'Guided action review'), ('8', '#', 'Run history'),
+                         ('9', '>', 'Latest run log')])
         rows += [('V','🔎','Toggle concise trace')]
         if self.api:
             rows.append(('Ctrl+R','🧭','API explorer'))
@@ -374,6 +467,13 @@ class UI(Defaults):
                     else:
                         show_help(title, '\n'.join(f'[{r[0]}] {r[2]}' for r in rows))
                     continue
+            if tools and k in ('8', '9'):
+                self.history(k == '9')
+                continue
+            if tools and k == '7':
+                k = self.guided(title, actions)
+                if not k:
+                    continue
             if k == 'X':
                 raise SystemExit
             if k == '@':
@@ -386,6 +486,8 @@ class UI(Defaults):
             elif k in ('Z','LOG','/LOGS'):
                 self.viewer()
             elif not self.nav(k) and k in {r[0] for r in actions}:
+                if tools and k != 'F':
+                    self.begin_run(self.data.get('action', k) if k == 'R' else k)
                 return k
 
     def viewer(self):
@@ -890,7 +992,13 @@ def picker(entries, selected, getkey, title='Logs'):
         body = []
         for slug, path in items[start:start+h]:
             stamp = lambda t: datetime.fromtimestamp(t).strftime('%Y-%m-%d %H:%M:%S')
-            line = f'{stamp(created(path))}  {stamp(path.stat().st_mtime)}  {slug}/{path.name}'
+            label = slug
+            if title == 'Run history' and path.parent.name == 'runs':
+                with path.open('rb') as stream:
+                    match = re.match(rb'Action ([A-Z0-9]) ', stream.read(16))
+                if match:
+                    label += ' [' + match[1].decode('ascii') + ']'
+            line = f'{stamp(created(path))}  {stamp(path.stat().st_mtime)}  {label}/{path.name}'
             active = (slug, path) == selected
             line = ('>' if active else ' ') + line[left:left+w-1].ljust(w-1)
             body.append(paint(line, '30;106') if active else line)
@@ -1050,7 +1158,7 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
                 hits, message = {}, 'Invalid regex or search timed out'
 
 
-def view_logs(slugs, getkey=None, source=None):
+def view_logs(slugs, getkey=None, source=None, *, choose=False, full=False):
     source = source or (lambda: logs(slugs))
     try:
         entries = ordered(source())
@@ -1059,13 +1167,26 @@ def view_logs(slugs, getkey=None, source=None):
             return
         selected = entries[0]
         with screen():
+            if choose:
+                if VT or getkey:
+                    selected = picker(entries, selected, getkey or key, 'Run history')
+                    if not selected:
+                        return
+                else:
+                    for number, (_, path) in enumerate(entries, 1):
+                        print(number, path.name, read_log(path)[0])
+                    value = input('Run number or Enter to return > ').strip()
+                    if not re.fullmatch('[0-9]{1,9}', value) or not 1 <= int(value) <= len(entries):
+                        return
+                    selected = entries[int(value)-1]
             while True:
                 slug, path = selected
                 lines = read_log(path)
                 title = f'{slug} / {path.name}'
                 if getkey is None and not VT:
                     print(title, '| READ ONLY')
-                    print('\n'.join(lines[-15:]))
+                    print(path.resolve())
+                    print('\n'.join(lines if full else lines[-15:]))
                     return
                 def ask_ai(cursor):
                     import skill_ai

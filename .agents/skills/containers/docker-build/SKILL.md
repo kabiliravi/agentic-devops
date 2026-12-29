@@ -64,6 +64,8 @@ against the verification steps below before any changes.
    Use the actual named final stage and application port; omit `--target` if the final stage is unnamed. These limits and writable paths must match application needs. Never mount the Docker socket, host root, or production data. A container-internal temporary filesystem is not a credential store.
 5. Run existing tests and the existing image scanner if available. **Obtain explicit user confirmation before destructive or production-affecting actions**, including production-tag publication, deployment, container replacement, or pruning. Publish only the approved image to the explicit repository and record its registry digest; do not rely on mutable `latest` tags.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Probe the documented health endpoint, for example `curl --fail http://127.0.0.1:18080/health`, and run application smoke tests.

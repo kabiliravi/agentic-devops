@@ -161,7 +161,7 @@ def launch(entry, actions):
                     continue
                 if key == 'D':
                     report = None
-                    discover()
+                    ui.prerequisites(REQUIRED, discover())
                     ui.event('discovery')
                     continue
                 if key == 'G':

@@ -77,6 +77,8 @@ against the verification steps below before any changes.
      --values values.dev.yaml --wait --timeout 5m
    ```
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - For a Deployment, run `kubectl --context "$CTX" -n "$NS" rollout status deployment/app --timeout=180s`; check replicas, readiness, service endpoints, and real application health.

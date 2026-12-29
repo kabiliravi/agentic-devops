@@ -7,6 +7,31 @@ In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
 Press **Q** or Esc to return. No account or package installation is required to read help.
 
+## Guided review and run history
+
+In skills using the shared Python action menu, use these controls after selecting the target.
+
+At the action menu press **7** to review an action. Choose **H** for help,
+**B** to back out or **C** to continue with the usual checks and approvals.
+**8** lists recorded actions and **9** opens the latest. **Z** opens session logs.
+A selection records intent. Verify the outcome before repeating a change.
+
+Receipts live in the skill's temporary log directory under `runs` on the
+executing host. They can expire. They contain the action key, fixed events
+and, where available, declared prerequisites and their status. They omit raw
+command output and user input. Use the service's own history for authoritative
+results. In plain mode enter a run number or press Enter to leave the list.
+
+Jenkins keeps guided builds and build history. VirtualBox uses 7 for local role review and H for job history. Native Python bootstrap scripts run independently.
+
+In a full terminal, press **A** in the viewer to prepare an AI draft with the
+path and evidence. Use **/sources** to add text files or public HTTPS sources.
+Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
+**F8** copies loaded text and **F9** copies the path when available.
+Scroll up during streaming, use **End** to follow again and **Esc** to review
+cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
+on the executing host. **Save As** creates another copy.
+
 ## Terminal coding assistant
 
 The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.

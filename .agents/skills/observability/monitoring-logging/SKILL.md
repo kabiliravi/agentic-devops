@@ -54,6 +54,8 @@ Commands in this skill are illustrative and unverified against your environment.
 8. Require explicit user confirmation before destructive or production-affecting actions, including reloads, collector rollouts, retention reductions, data deletion, broad queries with operational impact, or alert-routing changes. Roll out incrementally and watch the observability system's own health.
 9. Add actionable alerts with ownership, severity, duration, and a runbook. Test notification routing in an approved test receiver; do not page production responders without coordination.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Confirm expected Prometheus targets are up and a bounded query returns fresh samples.

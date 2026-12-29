@@ -47,6 +47,8 @@ or rootless context before choosing a system daemon.
    Enter skips any approval. Use only on a trusted host with a verified backup.
 5. R repeats diagnostics, F forgets the selection, Z shows events and X exits.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 On Windows reopen SSH after PATH changes. DOCKER_CLI_OK confirms only the client.

@@ -23,7 +23,9 @@ class Workflow(unittest.TestCase):
                 act.assert_called_once()
 
     def test_return_to_last_role_without_action(self):
-        with patch.object(w.sys, "argv", ["launcher"]), patch.object(w.os, "umask"), \
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)), \
+                patch("tempfile.tempdir", str(Path(tmp).resolve())), \
+                patch.object(w.sys, "argv", ["launcher"]), patch.object(w.os, "umask"), \
                 patch.object(w.setup_tools, "refresh"), patch.object(w, "input", side_effect=["1", "r", "0"]), \
                 patch.object(w, "run", return_value=True) as run:
             w.main()

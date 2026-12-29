@@ -66,6 +66,8 @@ against the verification steps below before any changes.
 
    Applying a saved plan does not prompt for approval. Regenerate and reapprove if configuration, variables, provider versions, state, or live conditions changed.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Check resource health and application behavior with read-only service-specific commands.

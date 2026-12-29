@@ -47,6 +47,8 @@ Choose A for the Bitbucket API or copy the displayed public line into
 Repository settings > Access keys. Confirm ADD followed by the repository
 to register only its public key. Enter cancels a confirmation.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 Compare fingerprints and check the readback of both stores. Jenkins ID

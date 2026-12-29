@@ -99,6 +99,8 @@ For service checks choose trusted client, then health checks in the launcher on 
 
 For performance questions use `./start.sh` → **1 → 11 → select VM → 3** and the [VM health dashboard](README.md#vm-health-dashboard). Choose **1** for all performance checks or **2–6** for network, latency, disk I/O, CPU or memory. Report terminal trends and the private HTML path. Distinguish guest samples from subsequent host counters, unavailable metrics from zero and SSH greeting from authentication. Never start a VM or change configuration for a diagnostic request.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 Use the original registration. Check actual VM state separately from the oneshot service status. Verify MAC, address, route, SSH and application access from an actual client. Compare repeated samples under similar load. Check timeouts even when the script exits successfully. Use `a` only after acceptance to retire automatic rollback. The host tools are designed for VirtualBox 7.x. Automated tests use simulated changes. Live mutations require validation on the target platform.

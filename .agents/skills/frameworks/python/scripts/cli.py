@@ -11,8 +11,18 @@ HERE = Path(__file__).resolve().parent
 
 def local():
     args = ['cmd.exe', '/d', '/c', 'local.cmd'] if os.name == 'nt' else ['sh', 'unix.sh', 'local']
-    if subprocess.run(args, cwd=HERE).returncode:
-        print('Check installation state and privileges before retrying.')
+    app = runtime.UI('python')
+    while True:
+        try:
+            app.workflow('Local Python setup', [('P', '>', 'Check Python and review setup options')])
+        except runtime.Jump:
+            continue
+        app.event('check_started')
+        if subprocess.run(args, cwd=HERE).returncode:
+            app.event('check_incomplete')
+            print('Check installation state and privileges before retrying.')
+        else:
+            app.event('check_complete')
 
 
 def main():

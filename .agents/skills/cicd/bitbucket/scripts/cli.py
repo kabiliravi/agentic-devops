@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from runtime import UI, Jump
-from preflight import discover
+from preflight import REQUIRED, discover
 import bitbucket_cloud as api
 from rest_explorer import launch
 
@@ -52,7 +52,7 @@ def main():
             elif choice == "J":
                 jenkins(ui)
             elif choice == "D":
-                discover()
+                ui.prerequisites(REQUIRED, discover())
             elif choice == "P":
                 print((HERE.parent/"references/plan.md").read_text("utf8"))
             elif choice == "L":

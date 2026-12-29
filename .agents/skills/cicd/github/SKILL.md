@@ -84,6 +84,8 @@ Uses the [GitHub CLI](https://cli.github.com/) (`gh`) and Python 3 from [scripts
 
 From GitHub instead of a terminal, use the repository's `.github/workflows/create-repo.yml` (Actions → Create GitHub repository → Run workflow). It runs the same scripts, previews by default, and needs a `REPO_CREATOR_TOKEN` secret plus `repo-creation` Environment approval; see the reference.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Bootstrap: `gh repo view <owner>/<name>` shows the expected visibility, description and default branch `main`, and the README renders with the purpose explained.

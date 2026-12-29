@@ -4,6 +4,18 @@
 
 Start from the skill directory on the physical host, inside a VM or on a trusted workstation. The same launcher handles local setup, diagnostics and next steps. Only the host role manages VMs. The existing Debian service names, configuration markers and backup format remain compatible.
 
+## Guided review and run history
+
+**7** reviews a local role, **8** lists menu selections and **9** opens the latest. **H** retains searchable job history and resume. **Z** opens session logs.
+
+In a full terminal, press **A** in the viewer to prepare an AI draft with the
+path and evidence. Use **/sources** to add text files or public HTTPS sources.
+Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
+**F8** copies loaded text and **F9** copies the path when available.
+Scroll up during streaming, use **End** to follow again and **Esc** to review
+cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
+on the executing host. **Save As** creates another copy.
+
 ## Terminal coding assistant
 
 [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md).

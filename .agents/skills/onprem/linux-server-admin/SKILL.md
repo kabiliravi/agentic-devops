@@ -77,6 +77,8 @@ Commands in this skill are illustrative and unverified against your environment.
 7. Back up affected configuration with the existing secure backup mechanism. Apply one bounded change at a time using the distribution's supported tools. Avoid a combined patch/reboot/storage change that obscures cause and recovery.
 8. Reload systemd only when unit definitions changed; restart or reload the service only if approved and supported. Coordinate drain/failover before rebooting cluster members, and respect quorum.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Re-run the relevant read-only checks and verify service readiness, not just process existence.

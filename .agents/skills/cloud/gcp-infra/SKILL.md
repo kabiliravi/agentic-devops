@@ -69,6 +69,8 @@ against the verification steps below before any changes.
 
    Do not substitute ad hoc `gcloud` writes for a rejected infrastructure plan.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Re-list the specific resources using explicit project and region/zone flags and non-sensitive field selections.

@@ -47,6 +47,8 @@ Commands in this skill are illustrative and unverified against your environment.
 8. Use an approved secret-management UI or SDK to transfer values directly into the backend without printing them or putting plaintext in CLI arguments. Use existing secure input mechanisms and disable shell tracing. Do not paste credentials into chat or tickets.
 9. Test delivery and rotation in non-production first. Use an application-level authenticated operation that returns only a pass/fail result and non-sensitive version metadata. Redact error messages that may echo connection strings.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Confirm authorized consumers authenticate using their own identities and can perform the intended operation without displaying the credential.

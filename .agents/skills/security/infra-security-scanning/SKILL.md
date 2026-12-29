@@ -67,6 +67,8 @@ Commands in this skill are illustrative and unverified against your environment.
 8. Propose surgical fixes such as restricted ingress, encryption, workload permissions, or a reviewed image digest. Require explicit user confirmation before destructive or production-affecting actions, including deployment, credential changes, live scans with operational impact, and weakening production security gates.
 9. Run existing tests and the same targeted scan again. For IaC deployment review, inspect the existing tool's plan, not an invented scanner `--dry-run`. Terraform plans/state can contain secrets; use the project's protected plan workflow and never share raw plan output.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Verify scanner version, rules/configuration, advisory-database freshness, target revision/digest, and exit status.

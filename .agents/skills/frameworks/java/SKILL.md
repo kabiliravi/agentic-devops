@@ -38,6 +38,8 @@ Confirm the intended host, expected JDK release and project root. Use an absolut
 5. Choose H to compare PATH with JAVA_HOME. Choose T to compile and run a fixed temporary program. See the [test plan](references/plan.md).
 6. R repeats a diagnostic action, F forgets it, Z shows events and X exits.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 Expect matching major versions and JAVA_OK. Resolve PATH warnings before relying on build tools.

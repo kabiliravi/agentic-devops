@@ -70,6 +70,8 @@ against the verification steps below before any changes.
 
    Prefer incremental deployments; do not switch to complete mode to remove unexpected resources.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Check deployment provisioning state and specific resource health without dumping outputs or credentials.

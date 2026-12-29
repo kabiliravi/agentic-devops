@@ -67,6 +67,8 @@ against the verification steps below before any changes.
 
    Confirm `app_canary` resolves to the intended subset of `app`. Verify health before explicitly approved expansion to the remaining hosts; do not casually override limits or rerun only failed tasks without dependency review.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Inspect recap for unreachable/failed hosts and expected changes.

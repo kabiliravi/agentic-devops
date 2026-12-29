@@ -6,6 +6,23 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Guided review and run history
+
+Use the Python-based catalog entry or run `python scripts/cli.py` and choose **L** for local setup. **P** checks Python. Native bootstrap scripts and remote bootstrap remain Python-free.
+
+At the action menu press **7** to review an action. Choose **H** for help,
+**B** to back out or **C** to continue with the usual checks and approvals.
+**8** lists recorded actions and **9** opens the latest. **Z** opens session logs.
+A selection records intent. Verify the outcome before repeating a change.
+
+In a full terminal, press **A** in the viewer to prepare an AI draft with the
+path and evidence. Use **/sources** to add text files or public HTTPS sources.
+Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
+**F8** copies loaded text and **F9** copies the path when available.
+Scroll up during streaming, use **End** to follow again and **Esc** to review
+cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
+on the executing host. **Save As** creates another copy.
+
 ## Terminal coding assistant
 
 [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md).

@@ -15,6 +15,21 @@ Choose the actual Linux daemon host using **S** for SSH, **K** for an SSH login 
 - **INSTALL hostname** authorizes creation of the missing system-wide file with root ownership and mode 0644. Existing files and links are never replaced. No service restart is requested. If install verification fails, inspect the destination before retrying. Coordinate rollback with the host owner. Remove only the unchanged file created by this run after confirming no other jobs depend on it.
 - Supply the approved local image and effective container user. Review the command and type **SMOKE** for a disposable no-network, no-pull container. The image must contain /bin/sh. A pass confirms readable nonempty trust data inside the container. It does not attempt SSH, deploy code or authorize a rebuild.
 
+## Guided review and run history
+
+At the action menu press **7** to review an action. Choose **H** for help,
+**B** to back out or **C** to continue with the usual checks and approvals.
+**8** lists recorded actions and **9** opens the latest. **Z** opens session logs.
+A selection records intent. Verify the outcome before repeating a change.
+
+In a full terminal, press **A** in the viewer to prepare an AI draft with the
+path and evidence. Use **/sources** to add text files or public HTTPS sources.
+Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
+**F8** copies loaded text and **F9** copies the path when available.
+Scroll up during streaming, use **End** to follow again and **Esc** to review
+cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
+on the executing host. **Save As** creates another copy.
+
 ## Terminal coding assistant
 
 [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md).

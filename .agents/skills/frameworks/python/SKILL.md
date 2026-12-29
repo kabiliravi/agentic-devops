@@ -60,6 +60,8 @@ The Python-free bootstrap uses the numeric choices below and has no saved defaul
 | macOS | Homebrew python@3.13 with Homebrew on PATH. Alternative [signed installer](https://www.python.org/downloads/macos/). |
 | FreeBSD, OpenBSD and NetBSD | pkg python313, pkg_add python3 or pkgin python313 respectively. Check availability for your release. |
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 Look for READY, the full executable path and version. In a fresh session as the actual application user run the following illustrative checks, substituting the detected versioned command if needed.

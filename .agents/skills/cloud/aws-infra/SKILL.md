@@ -71,6 +71,8 @@ against the verification steps below before any changes.
    aws cloudformation execute-change-set --stack-name app-dev --change-set-name reviewed-change
    ```
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Inspect stack status and narrowly selected resource statuses; use `stack-create-complete` or `stack-update-complete` waiters as appropriate.

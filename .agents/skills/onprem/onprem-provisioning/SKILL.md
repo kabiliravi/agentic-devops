@@ -57,6 +57,8 @@ Commands in this skill are illustrative and unverified against your environment.
 8. Apply existing configuration management only after checking its target inventory and diff. For Ansible, `ansible-playbook -i inventory site.yml --check --diff --limit approved-host` is useful only when those files exist and tasks support check mode. Diffs can expose secrets: require appropriate `no_log`/diff suppression for sensitive tasks and do not share raw output. Check mode cannot simulate every module.
 9. Provision first on an isolated pilot target. After review and required confirmation, apply the same reviewed configuration to the approved targets and record non-sensitive inventory changes.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Confirm host/VM identity, unique addressing, DNS/NTP, VLAN isolation, storage mapping, and console access.

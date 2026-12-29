@@ -69,6 +69,8 @@ Commands in this skill are illustrative and unverified against your environment.
    Review resource use first. Verify the resulting context and use explicit `--context` on subsequent commands. For reviewed manifests, run `kubectl --context kind-dev-sandbox diff -f k8s/` if that path/context exists. Diff may contact admission webhooks and reveal Secret values; exclude Secret manifests and keep output private.
 8. Run the repository's existing dependency installation and smoke-test instructions; do not introduce new tools or dependencies just to bootstrap.
 
+See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
+
 ## Verification
 
 - Confirm container/Kubernetes context remains local; verify ports, service health, and a representative application request.

@@ -12,6 +12,10 @@
 
 For session-only HTTP login, choose **A** and confirm with **y**. Enter declines. Prefer HTTPS or a verified SSH tunnel to protect the token.
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
+
 ## Review a build after switching credentials
 
 After BIND, choose **y** to review a full Pipeline run or press Enter to defer. **V** reopens this step.

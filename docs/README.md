@@ -4,6 +4,10 @@
 
 Use the same small corpus to compare implementations. The default search runs entirely on your machine. The agent and cloud exercises are optional. They need appropriate packages, model access and a trusted environment. The diagrams show both executable steps and operator decisions. [Open the editable 15-page draw.io book](diagrams/platform.drawio).
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../.agents/skills/common/README.md#terminal-coding-assistant).
+
 ## Developer execution paths
 
 ```mermaid

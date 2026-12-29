@@ -167,7 +167,7 @@ class Platform(unittest.TestCase):
         books=[ROOT/"docs/diagrams/platform.drawio"]
         for leaf in SKILLS.rglob("SKILL.md"):
             books.append(leaf.parent/"assets/workflow.drawio")
-            for script in ("enterprise_ai.py","skill_ai.py"):
+            for script in ("enterprise_ai.py","skill_ai.py","assistant.py"):
                 self.assertEqual((leaf.parent/"scripts"/script).read_text("utf8"),(SKILLS/"common"/script).read_text("utf8"))
         for book in books:
             guide=book.parents[1]/"README.md"

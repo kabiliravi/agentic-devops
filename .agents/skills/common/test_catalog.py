@@ -66,6 +66,6 @@ class Catalog(unittest.TestCase):
         keys = iter(['DOWN','PGDN','RIGHT','LEFT','UP','PGUP','END','HOME','Q'])
         with patch.object(ui, 'frame') as frame, patch.object(ui, 'size', return_value=(30, 5)):
             ui.reader('test', lines, keys.__next__)
-        self.assertEqual([x.args[-2] for x in frame.call_args_list], [0,1,6,6,6,5,0,49,0])
+        self.assertEqual([x.args[4] for x in frame.call_args_list], [0,1,6,6,6,5,0,49,0])
         self.assertIn('Col 2', frame.call_args_list[3].args[2])
         self.assertIn('Col 1', frame.call_args_list[4].args[2])

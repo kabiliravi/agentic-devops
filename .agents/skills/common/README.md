@@ -7,6 +7,43 @@ In a line-based terminal enter **?O** for OpenAI or **?** for all providers.
 At the hidden API token prompt type **?** and Enter for the selected guide.
 Press **Q** or Esc to return. No account or package installation is required to read help.
 
+## Terminal coding assistant
+
+Run from the project directory you want to work in. With Python 3.12, add this trusted checkout's root to your user PATH or invoke the launcher by absolute path. On Unix, run `chmod +x assistant` in the checkout first. Choose one checkout if both are installed. The same command works in an IDE terminal or over SSH on a configured host.
+
+```text
+assistant --provider copilot
+assistant --provider ollama --model your-installed-model
+assistant resume --provider openai
+assistant --provider openai -p "Suggest tests for the following function: ..."
+```
+
+Inside the existing AI conversation editor, submit `/agent` to start a separate terminal session in the current working directory. Check the displayed directory. A copied skill also supports `python scripts/skill_ai.py --agent --help`. Return with `/exit`. Ordinary help keeps its existing review and snapshot behavior.
+
+### Choose a provider
+
+Use `--help` for routes. Use `/provider claude`, `/provider gemini` or another name to switch. This clears the model override. Use `/model ID` to set one or `/model` to reset. Set defaults with ASSISTANT_PROVIDER and ASSISTANT_MODEL. Verify model access with your provider. Usage can incur charges.
+
+| Route | Setup |
+| --- | --- |
+| ollama, local | Default route uses the local OpenAI-compatible endpoint on port 11434. No Python SDK is required for loopback. Start the server separately and specify a model. ASSISTANT_RESOURCE overrides the port. |
+| openai, claude, gemini, groq | Enter the API key at the hidden prompt or inject ASSISTANT_O_KEY, ASSISTANT_C_KEY, ASSISTANT_G_KEY or ASSISTANT_Q_KEY respectively. |
+| azure, foundry | Set ASSISTANT_RESOURCE to the resource name and supply the deployment as the model. Use ASSISTANT_Z_KEY or ASSISTANT_F_KEY. |
+| copilot | Use the existing GitHub Copilot CLI login through the Copilot SDK. |
+| codex, claude-cli | Install and authenticate the vendor CLI separately. Interactive mode invokes it in a temporary directory with read-only sandboxing or built-in tools disabled respectively. Native clients can use local configuration, credentials and integrations. Only use trusted installations and profiles. |
+
+SDK routes use the package versions in the provider guide. Interactive setup offers installation into a provider environment. For CI install langchain-core and the provider package into the running Python environment. Inject keys from a secret store. Headless mode accepts supplied text only, disables the assistant tool loop and checkpoints, and returns nonzero on failure. It excludes native CLI routes. Never pass secrets in prompts.
+
+### Review and resume
+
+Describe an objective, such as ?Find the failing parser test, explain the cause and propose a minimal patch.? Each step previews the context sent to the selected provider. Type YES to approve. SDKs with streaming support show complete lines as they arrive, followed by the assembled response. Other routes return a complete reply. The agent accepts one JSON tool proposal per step for up to 12 steps per turn.
+
+File listing, literal search, UTF-8 reads, skill loading, Git inspection, commands and tests require review. Edits require a unique match and show a unified diff. Creation requires an unused path and an existing parent. Review changes with Git and keep a backup before editing. To undo an edit, restore just the reviewed hunk from your backup or use interactive Git restore. External actions may be irreversible.
+
+To use an optional trusted stdio MCP server, install the Python mcp package and append `--mcp python /absolute/path/server.py` last. The model can request discovery or a named call. Each call starts a new server. Commands, tests and MCP servers run with your OS permissions and can access files, credentials and networks outside the project. Review every argument and any scripts involved. Treat model output as untrusted. Redaction is best effort.
+
+Use `/history` to inspect events. The model sees the latest 24,000 characters of serialized history, including tool results. Switching providers can share prior context with a different service after approval. The latest interactive session per resolved working directory is encrypted under the user conversation folder using Windows DPAPI or Linux systemd-creds. Starting another chat in that directory replaces the checkpoint on first save. Avoid concurrent writers. Use `--no-save` to disable autosave or `/save` to checkpoint manually. When encryption is unavailable, autosave warns and keeps events in memory. Resume restores events only. Select your provider and model again. It does not replay commands or undo file changes.
+
 ## Save and resume assistant conversations
 
 In the **@** editor press **F10**, release it, then press **A**. Choose **Save conversation** or **Load conversation**. Plain terminals accept /save and /load. Each save creates a new encrypted snapshot with the current mode, all three drafts, recent conversation and last reply. Use arrows, Page Up/Down and Enter to preview a saved chat. Q returns from preview. Choose L to replace your current drafts. Save them first if needed. Loading keeps the current skill and provider, sends nothing and never runs tools.

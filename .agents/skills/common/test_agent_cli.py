@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import contextlib
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import assistant as agent
+
+
+class AssistantTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(contextlib.chdir(tmp.name))
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+
+    def test_scope(self):
+        for name in ("../outside", ".git/config", ".env.local", "token.txt"):
+            with self.assertRaises(ValueError):
+                agent.safe(name)
+
+    def test_review(self):
+        file = Path("file")
+        file.write_bytes(b"old\r\n")
+        with patch("assistant.approve", side_effect=[False, True]):
+            agent.edit("file","new","old")
+            self.assertEqual(file.read_bytes(), b"old\r\n")
+            agent.edit("file","new","old")
+            self.assertEqual(file.read_bytes(), b"new\r\n")
+        with self.assertRaises(ValueError):
+            agent.edit("file","overwrite")
+
+    def test_headless(self):
+        with patch("assistant.reply", return_value='{"tool":"run_command"}'), \
+             patch("assistant.execute") as execute, patch("assistant.checkpoint") as save:
+            self.assertEqual(agent.main(["-p","review"]), 0)
+            execute.assert_not_called()
+            save.assert_not_called()
+
+    @patch("sys.stdin.isatty",return_value=True)
+    @patch("sys.stdout.isatty",return_value=True)
+    def test_route_change(self,*_):
+        with patch("builtins.input",side_effect=["start","/provider copilot","next","/exit"]), \
+             patch("assistant.approve",return_value=True), \
+             patch("assistant.reply",side_effect=['{"tool":"list_files","args":{}}',"first","second"]) as reply:
+            self.assertEqual(agent.main(["--no-save"]),0)
+            self.assertEqual(reply.call_args.args[0],"copilot")
+            self.assertIn("first",reply.call_args.args[2])
+            self.assertIn("tool",reply.call_args.args[2])
+
+    def test_resume(self):
+        with patch("assistant.ai.chat_folder",return_value=Path.cwd()), \
+             patch("skill_vault.crypt",side_effect=lambda raw,*args:raw[::-1]):
+            agent.checkpoint([["user","resume this"]])
+            self.assertEqual(agent.checkpoint(),[["user","resume this"]])
+            self.assertNotIn(b"resume this",next(Path.cwd().glob("*.bin")).read_bytes())
+
+    def test_deny_command(self):
+        with patch("assistant.approve",return_value=False), patch("subprocess.run") as run:
+            self.assertEqual(agent.execute("run_tests",{"argv":["test"]},None),"Denied")
+            run.assert_not_called()
+
+
+    def test_loopback(self):
+        with patch("http.client.HTTPConnection") as http:
+            res = http.return_value.getresponse.return_value
+            res.status = 200
+            res.read.return_value = b'{"choices":[{"message":{"content":"ok"}}]}'
+            self.assertEqual(agent.local("demo","ping","11434",False),"ok")
+            http.assert_called_once_with("127.0.0.1",11434,timeout=120)
+            res.status = 302
+            with self.assertRaises(ValueError):
+                agent.local("demo","ping","11434",False)

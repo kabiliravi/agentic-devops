@@ -2,6 +2,10 @@
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
+
 ## REST explorer
 
 Open **E** in Bitbucket or in Jenkins Git access. Ctrl+R also opens the explorer from Bitbucket.

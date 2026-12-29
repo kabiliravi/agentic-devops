@@ -25,6 +25,10 @@ API browsing uses read-only requests. Use a least-privilege personal token at th
 Verify the signed-in identity and repository before acting. Each provider has a separate vault entry.
 Use N/P for pages and Esc to return. Scaffolding and wiki publication have separate approval steps.
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
+
 ## Feedback to issue wizard
 
 Choose **L** on your own machine, then **I**. Work stays in memory until you approve publication. Returning to the parent menu discards the session draft. No Markdown file is required.

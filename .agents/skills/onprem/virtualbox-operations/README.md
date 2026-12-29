@@ -4,6 +4,10 @@
 
 Start from the skill directory on the physical host, inside a VM or on a trusted workstation. The same launcher handles local setup, diagnostics and next steps. Only the host role manages VMs. The existing Debian service names, configuration markers and backup format remain compatible.
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
+
 ## Open the menu
 
 Download the packaged skill and extract it locally, or use an existing checkout. A downloaded copy can clone the repository from the menu, so Git is optional for the first run.

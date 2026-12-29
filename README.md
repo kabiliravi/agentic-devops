@@ -12,6 +12,10 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Terminal coding assistant
+
+Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](.agents/skills/common/README.md#terminal-coding-assistant).
+
 ## SSH access for Jenkins
 
 Start in the [Jenkins deployment credential wizard](.agents/skills/cicd/jenkins/README.md) to generate or reuse a key, authorize access and store the credential. Jenkins invokes shared SSH operations directly. [Linux server administration](.agents/skills/onprem/linux-server-admin/README.md) offers standalone authorization and testing of existing keys. Test SSH and SCP independently before authorizing a release.

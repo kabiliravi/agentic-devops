@@ -141,7 +141,7 @@ def endpoint(provider, resource):
     return ""
 
 
-def invoke(provider, model, token, prompt, resource=""):
+def invoke(provider, model, token, prompt, resource="", stream=False):
     from langchain_core.runnables import RunnableLambda
     _, _, module, cls, _, _ = PROVIDERS[provider]
     if cls:
@@ -153,6 +153,16 @@ def invoke(provider, model, token, prompt, resource=""):
         if provider == "O":
             kwargs.update(use_responses_api=True, store=False, max_retries=0)
         chain = chat(model=model, **kwargs)
+        if stream:
+            parts = []
+            with open("events", "w", encoding="utf8") as out:
+                for chunk in chain.stream(prompt):
+                    part = chunk.text() if callable(chunk.text) else chunk.text
+                    if part:
+                        parts.append(part)
+                        out.write(json.dumps(part) + "\n")
+                        out.flush()
+            return "".join(parts)
         response = chain.invoke(prompt)
         return response.text() if callable(response.text) else response.text
     chain = RunnableLambda(lambda value: asyncio.run(agent(provider, model, token, value)))
@@ -279,12 +289,42 @@ def remember(provider, model, resource, login, token):
         print("Could not save provider preferences. Check the user configuration folder.")
 
 
-def request(exe, provider, model, token, prompt, resource=""):
+def progress(future, path, token):
+    # Display only complete, sanitized lines. Never display a partial credential.
+    import time
+    offset = 0
+    pending = ""
+    while not future.done():
+        time.sleep(0.08)
+        if not path.exists():
+            continue
+        with path.open("rb") as f:
+            f.seek(offset)
+            for line in f:
+                if not line.endswith(b"\n"):
+                    break
+                offset += len(line)
+                pending += json.loads(line)
+                while "\n" in pending:
+                    complete, pending = pending.split("\n", 1)
+                    print(chat_text(complete.replace(token, "[redacted]")), flush=True)
+    return future.result()
+
+
+def request(exe, provider, model, token, prompt, resource="", stream=False):
     data = dict(resource=resource, provider=provider, model=model, token=token, prompt=prompt)
     with tempfile.TemporaryDirectory() as tmp:
-        result = subprocess.run([str(exe), "-I", str(Path(__file__).resolve()), "--worker"],
+        def send():
+            return subprocess.run([str(exe), "-I", str(Path(__file__).resolve()), "--worker"],
                                 cwd=tmp, env=provider_environment(tmp,provider,token), input=json.dumps(data).encode(),
                                 capture_output=True, timeout=150)
+        if stream:
+            from concurrent.futures import ThreadPoolExecutor
+            data["stream"] = True
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                result = progress(pool.submit(send), Path(tmp)/"events", token)
+        else:
+            result = send()
     if result.returncode:
         if result.returncode == 3:
             _sessions.pop((provider,resource),None)
@@ -576,6 +616,10 @@ def conversation(slug, folder, evidence):
                     drafts[mode] = (drafts[mode] + "\n" + result)[-LIMIT:]
             else:
                 mode = command
+            continue
+        if value.strip() == "/agent":
+            import assistant
+            assistant.main([])
             continue
         drafts[mode] = value
         if not value.strip():
@@ -1265,4 +1309,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
         raise SystemExit(worker())
+    if sys.argv[1:2] == ["--agent"]:
+        import assistant
+        raise SystemExit(assistant.main(sys.argv[2:]))
     help_session(Path(__file__).resolve().parents[1].name)

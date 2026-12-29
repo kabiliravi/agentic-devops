@@ -14,6 +14,8 @@ For session-only HTTP login, choose **A** and confirm with **y**. Enter declines
 
 ## Terminal coding assistant
 
+The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.
+
 Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
 
 ## Review a build after switching credentials

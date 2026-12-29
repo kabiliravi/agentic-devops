@@ -6,6 +6,8 @@ Use the same small corpus to compare implementations. The default search runs en
 
 ## Terminal coding assistant
 
+The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.
+
 Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../.agents/skills/common/README.md#terminal-coding-assistant).
 
 ## Developer execution paths

@@ -9,6 +9,8 @@ Press **Q** or Esc to return. No account or package installation is required to 
 
 ## Terminal coding assistant
 
+The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.
+
 Run from the project directory you want to work in. With Python 3.12, add this trusted checkout's root to your user PATH or invoke the launcher by absolute path. On Unix, run `chmod +x assistant` in the checkout first. Choose one checkout if both are installed. The same command works in an IDE terminal or over SSH on a configured host.
 
 ```text

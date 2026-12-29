@@ -27,6 +27,8 @@ Use N/P for pages and Esc to return. Scaffolding and wiki publication have separ
 
 ## Terminal coding assistant
 
+[Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md).
+
 Submit `/agent` in AI chat for reviewed workspace actions, or run `assistant --help` from a configured terminal. See the [setup, provider, safety and resume guide](../../common/README.md#terminal-coding-assistant).
 
 ## Feedback to issue wizard

@@ -13,11 +13,18 @@ from runtime import ui
 PATH = "/etc/ssh/ssh_known_hosts"
 
 
-def audit(root):
+def scan(root):
+    if root.is_file():
+        if "jenkinsfile" not in root.name.lower() or root.stat().st_size > 1048576:
+            raise ValueError("Select a Jenkinsfile up to 1 MiB or its checkout directory.")
+        candidates = [(root.parent, [], [root.name])]
+        root = root.parent
+    else:
+        candidates = os.walk(root)
     if not root.is_dir():
         raise ValueError("Choose a local pipeline checkout.")
     rows = []
-    for folder, dirs, files in os.walk(root):
+    for folder, dirs, files in candidates:
         dirs[:] = [n for n in dirs if not n.startswith(".") and n not in ("node_modules","build")
                    and (Path(folder)/n).resolve()==Path(folder)/n]
         for name in sorted(files):
@@ -31,8 +38,64 @@ def audit(root):
             if not sources:
                 continue
             ssh = any(re.search(r"\b(?:ssh|scp|rsync)\s",line) for line in lines)
-            rows.append(f"{path.relative_to(root)} | lines {','.join(sources)} | SSH transfer markers: {ssh}")
+            label = ascii(str(path.relative_to(root)))[1:-1]
+            summary = f"{label} | lines {','.join(sources)} | SSH transfer markers: {ssh}"
+            hints = {}
+            for field, pattern in (
+                ("image", r"""(?m)^\s*image\s+['"]([A-Za-z0-9][A-Za-z0-9_./:@-]{0,254})['"]"""),
+                ("user", r"""(?:^|[\s'"])(?:-u|--user)\s+([A-Za-z0-9_.:-]+)(?=\s|['"])"""),
+                ("host", r"""\b(?:ssh|scp|rsync)[ \t]+[^\n]{0,4096}?[\w.-]{1,64}@([A-Za-z0-9][A-Za-z0-9.-]{0,252})(?=[:\s'"])""")):
+                values = set(re.findall(pattern, "\n".join(lines)))
+                if len(values) == 1:
+                    hints[field] = values.pop()
+            rows.append((summary, hints))
     return rows
+
+
+def audit(root):
+    return [label for label, _ in scan(root)]
+
+
+def review(rows, job, number):
+    import skill_ai
+    lines = [f"{len(rows)} matching Jenkinsfiles | {PATH}",
+             "One missing file can block multiple jobs. Matches do not prove a shared daemon.",
+             "Verify the checkout revision. Q returns to selection."]
+    lines += [f"{i}. {label}" for i, (label, _) in enumerate(rows, 1)]
+    if not rows:
+        lines.append("No literal reference found. Check shared libraries and dynamic arguments.")
+    if ui.VT:
+        with ui.screen():
+            ui.reader(f"SSH mount impact | {job} #{number}", lines, ui.key,
+                      assistant=lambda cursor: skill_ai.log_session("jenkins", None, lines, cursor))
+    else:
+        print(*lines, sep="\n")
+    if not rows:
+        return {}
+    raw = terminal.ask("Jenkinsfile number for repair hints, Enter skips > ").strip()
+    if not raw:
+        return {}
+    if not re.fullmatch("[0-9]{1,8}", raw) or not 1 <= int(raw) <= len(rows):
+        raise ValueError("Choose a listed number. Use V to reopen results.")
+    label, hints = rows[int(raw)-1]
+    print(label, "| Unverified suggestions:", hints or "Enter details on the daemon.")
+    if terminal.ask("Type USE to carry these suggestions to Docker setup, Enter skips > ") == "USE":
+        return hints
+    return {}
+
+
+def launch_guide(hints):
+    from runtime import open_setup
+    name = "SKILL_BIND_HINTS"
+    previous = os.environ.get(name)
+    try:
+        os.environ[name] = json.dumps(hints)
+        open_setup("docker-setup")
+    finally:
+        if previous is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = previous
 
 
 def split_report(text):
@@ -68,10 +131,12 @@ def export(job,number,state,full,findings,report="",root=None):
 
 
 def repair(job,number,state,full,findings,menu):
-    from runtime import open_setup
+    results, hints = None, {}
     while True:
         action = menu(f"Docker bind repair | {job} #{number}",{
-            "A":"Audit local Jenkinsfiles for shared SSH mounts",
+            "G":"Guided fix | connect to Docker host, verify SSH key and test mount",
+            "A":"Optional impact check | choose a Jenkinsfile or checkout for repair hints",
+            **({"V":"View impact results and select a pipeline"} if results is not None else {}),
             "D":"Open Docker setup on the verified daemon host | choose K there",
             "E":"Export masked console, optional AI report and automation templates",
             "P":"Show preflight, verification and rollback steps",
@@ -79,18 +144,31 @@ def repair(job,number,state,full,findings,menu):
         if action=="0":
             return
         try:
-            if action=="A":
-                root = terminal.ask("Absolute local pipeline checkout > ").strip().strip('"')
-                if root and Path(root).is_absolute():
-                    rows = audit(Path(root).resolve(strict=True))
-                    ui.show_help("SSH mount references | verify the checkout revision",
-                                 "\n".join(rows) or "No literal path found. Review shared libraries and dynamic arguments.")
+            if action=="G":
+                print("1. Choose the Linux Docker daemon host, not the SSH deployment destination.")
+                print("2. S connects via SSH, K selects a login key, L runs here on Linux.")
+                print("3. Verify the executor and daemon. Obtain the deployment fingerprint from its owner.")
+                print("4. Review before INSTALL and SMOKE. No automatic deployment or rebuild.")
+                print("Selected public suggestions:", hints or "none")
+                if not terminal.ask("Enter opens host selection, B goes back > ").strip():
+                    launch_guide(hints)
+            elif action in ("A","V"):
+                if action=="A":
+                    raw = terminal.ask("Absolute checkout directory OR Jenkinsfile path (Enter cancels) > ").strip().strip('"')
+                    if not raw:
+                        continue
+                    root = Path(raw)
+                    if not root.is_absolute() or root.is_symlink():
+                        raise ValueError("Use an absolute, unlinked checkout directory or Jenkinsfile path.")
+                    results, hints = None, {}
+                    results = scan(root.resolve(strict=True))
+                hints = review(results, job, number)
             elif action=="D":
                 print("Use the actual Linux Docker daemon host, which can differ from the controller.")
                 open_setup("docker-setup")
             elif action=="P":
                 ui.show_help("Before retrying", """Confirm the exact revision, Docker context and execution node.
-Use D, then K. Obtain an independently approved system trust file and host fingerprint.
+Use G to verify an independently approved fingerprint and provision a missing SSH file.
 For an incorrect source, review the pipeline with its owner. Keep SSH verification enabled.
 Run the exported preflight on the same Linux node before entering the Docker agent.
 Only after verification return to R, review parameters and authorize one rebuild.
@@ -127,5 +205,13 @@ to restore the previous managed configuration if verification fails.""")
                         break
                     file = pick[key]
                     ui.show_help(file.name,file.read_text("utf8"),path=file)
-        except (OSError,ValueError) as error:
-            print("Check input, host and private folder permissions.",type(error).__name__)
+        except ui.Jump:
+            continue
+        except FileNotFoundError:
+            print("Path not found. Check the spelling and use a path on this machine.")
+        except PermissionError:
+            print("Access denied. Check source and export folder permissions.")
+        except ValueError as error:
+            print("Review input:", str(error) if action in ("A", "V") else "Verify the report format, build and private export folder.")
+        except OSError as error:
+            print("Unable to access the selected path.", type(error).__name__)

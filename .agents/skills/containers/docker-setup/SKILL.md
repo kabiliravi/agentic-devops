@@ -9,6 +9,16 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 
 ## Jenkins Docker SSH trust
 
+From Jenkins use **M** then **G**. After SSH target selection the wizard opens
+automatically on Linux. Confirm all suggestions against the failed revision.
+When the system file is missing, choose **F** for a single verified key,
+**P** for an approved file, **H** for help or **B** to cancel. Opening Docker
+setup independently also supports typing **FETCH** inside the K workflow.
+Verify the fingerprint with the destination owner before requesting a key.
+Use a trusted console on the destination to run
+`ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` for an Ed25519 key.
+Do not use a fingerprint learned only from the network connection under repair.
+
 Choose the actual Linux daemon host using **S** for SSH, **K** for an SSH login key or **L** when already on that host. In the Docker menu choose **K** for Jenkins bind checks. The two K choices belong to different screens. See the [operating guide](README.md) for approvals, verification and rollback.
 
 ## When to use

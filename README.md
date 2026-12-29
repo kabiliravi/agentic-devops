@@ -37,6 +37,12 @@ Scroll up during streaming, use **End** to follow again and **Esc** to review
 cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
 on the executing host. **Save As** creates another copy.
 
+## Jenkins Docker SSH repair
+
+Open a failed build, close the console and choose **M** then **G** for
+[guided SSH trust repair](.agents/skills/cicd/jenkins/README.md#repair-a-docker-ssh-bind-failure).
+The optional checkout check can supply reviewed repair suggestions.
+
 ## Terminal coding assistant
 
 The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.

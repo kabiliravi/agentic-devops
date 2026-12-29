@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Run on the confirmed Linux Docker daemon host, never inside the build job."""
+import json
+import sys
 import os
 from pathlib import Path
 import platform
@@ -96,10 +98,70 @@ ln -T -- "$tmp" /etc/ssh/ssh_known_hosts
 """
 
 
-def guide(ui):
+def handoff():
+    if sys.argv[1:] == ["--on-target"]:
+        path = Path(__file__).resolve().parents[1]/"bind-hints.json"
+        if os.environ.get("SKILL_REMOTE_STAGE") != "1" or not path.is_file() or path.is_symlink():
+            return None
+        raw = path.read_text("utf8")
+    else:
+        raw = os.environ.pop("SKILL_BIND_HINTS", None)
+    if raw is None:
+        return None
+    hints = json.loads(raw)
+    check(isinstance(hints, dict) and all(
+        k in ("host","image","user") and isinstance(v,str) and re.fullmatch("[A-Za-z0-9_./:@-]{1,255}",v)
+        for k,v in hints.items()), "Invalid repair suggestions.")
+    return hints
+
+
+def fetch_verified(host, fingerprint):
+    """Fetch one host's public keys. Keep only the independently verified key."""
+    match = re.fullmatch(r"\[([A-Za-z0-9][A-Za-z0-9.-]{0,252})\]:([0-9]{1,5})", host)
+    name, port = match.groups() if match else (host, "22")
+    check(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}",name) and 0 < int(port) <= 65535,
+          "Use a single SSH destination or [hostname]:port.")
+    check(re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}",fingerprint), "Expected an independent SHA256 fingerprint.")
+    code, output = command(["/usr/bin/ssh-keyscan","-T","8","-p",port,name])
+    check(not code and output, "No public key received. Check the SSH port, DNS and firewall.")
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in (b"ssh-ed25519", b"ssh-rsa", b"ecdsa-sha2-nistp256",
+                                               b"ecdsa-sha2-nistp384", b"ecdsa-sha2-nistp521"):
+            continue
+        entry = b" ".join([host.encode("ascii"), *parts[1:]]) + b"\n"
+        try:
+            trusted(entry, host, fingerprint)
+        except ValueError:
+            continue
+        return entry
+    raise ValueError("No offered key matched the independent fingerprint. Stop and contact the destination owner.")
+
+
+def choose_source(ui, host):
+    while True:
+        action = ui.menu("SSH trust for " + host + " / missing system file", [
+            ("B", "<", "Back without installing"),
+            ("F", ">", "Fetch the public key from this destination and match the fingerprint"),
+            ("P", ">", "Use a reviewed public known_hosts file on this daemon host"),
+            ("H", "?", "Explain host keys and system-wide trust")])
+        if action == "B":
+            return ""
+        if action == "F":
+            return "FETCH"
+        if action == "P":
+            return ui.ask("Absolute public known_hosts path on this Linux host")
+        print("The build uses this file to recognize the deployment server. It is not a login key.")
+        print("F contacts only the named SSH destination. A mismatch stops installation.")
+        print("P trusts every entry system-wide. Prefer a reviewed managed file for multiple destinations.")
+
+
+def guide(ui, hints=None):
+    guided = hints is not None
+    hints = hints or {}
     try:
         node = platform.node()
-        print("Linux host:", node, "| Compare with the actual Jenkins executor and Docker daemon.")
+        print("1/4 | Verify Docker on Linux host:", node, "| Compare with the actual Jenkins executor and Docker daemon.")
         user = ui.ask("Jenkins executor OS user",default="jenkins")
         check(re.fullmatch("[a-z_][a-z0-9_-]{0,31}",user),"Invalid OS account.")
         if os.geteuid() and ui.ask("Type SUDO for local sudo validation if required, Enter uses existing access")=="SUDO":
@@ -114,16 +176,36 @@ def guide(ui):
         exists = inspect(DEST)
         if ui.ask("Type the verified daemon hostname to continue or Enter to stop") != node:
             return
-        host = ui.ask("SSH deployment destination as used by the job, including [host]:port if needed")
+        print("2/4 | Verify the pipeline SSH destination, not the Docker host or Jenkins URL.")
+        host = ui.ask("SSH deployment destination or [host]:port", default=hints.get("host",""))
+        if not host:
+            return
+        print("Obtain the host fingerprint through trusted inventory or the destination administrator.")
+        print("On the destination console: ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub")
+        print("Use the corresponding public key for other algorithms. Never paste private keys.")
         fingerprint = ui.ask("Independent SHA256 fingerprint from the destination owner")
+        if not fingerprint:
+            return
+        print("3/4 | Check system trust. Existing files will never be replaced.")
         if not exists:
-            source = Path(ui.ask("Absolute approved public known_hosts file on this Linux host"))
-            check(source.is_absolute() and source.resolve()==source and source.is_file()
-                  and source.stat().st_size<=1048576,"Select an approved local regular file.")
-            data = source.read_bytes()
-            trusted(data,host,fingerprint)
+            if guided:
+                choice = choose_source(ui, host)
+            else:
+                print("FETCH requests public keys from",host,"and keeps only a matching key. Enter cancels.")
+                choice = ui.ask("FETCH or absolute public known_hosts file on this Linux host")
+            if not choice:
+                return
+            if choice == "FETCH":
+                data = fetch_verified(host, fingerprint)
+                print("Matched one public key for",host,fingerprint)
+            else:
+                source = Path(choice)
+                check(source.is_absolute() and source.resolve()==source and source.is_file()
+                      and source.stat().st_size<=1048576,"Select an approved local regular file.")
+                data = source.read_bytes()
+                trusted(data,host,fingerprint)
+                print("Only one destination was verified here. Review the complete file independently.")
             print("Create",DEST,"on",node,"root:root 0644. ALL entries become system-wide trust.")
-            print("Only one destination was verified here. Review the complete file independently.")
             print("Rollback requires host owner review and removal of this unchanged new file only.")
             if ui.ask("Type INSTALL "+node+" to approve the entire file")!="INSTALL "+node:
                 return
@@ -135,14 +217,18 @@ def guide(ui):
         trusted(DEST.read_bytes(),host,fingerprint)
         code,_ = command(prefix+["/usr/bin/test","-r",str(DEST)])
         check(not code,"Executor cannot read the installed file.")
+        ui.event("ssh_trust_verified")
         print("Host entry and executor read access verified. No service restart requested.")
-        image = ui.ask("Approved existing pipeline image and tag, Enter skips smoke test")
-        if not image:
+        print("4/4 | Test only the mount in a local image. No network, image pull, deployment or rebuild.")
+        image = ui.ask("Approved local image and tag, type SKIP to skip smoke test",default=hints.get("image",""))
+        if not image or image == "SKIP":
             return
         check(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,254}",image),"Invalid image reference.")
         code,image_id = command(docker+["image","inspect","--format","{{.Id}}",image])
         check(not code and re.fullmatch(rb"sha256:[a-f0-9]{64}",image_id.strip()),"Local image missing or inaccessible. No pull attempted.")
-        identity = ui.ask("Effective container user[:group], Enter uses image default")
+        identity = ui.ask("Effective container user[:group], type DEFAULT for image default",default=hints.get("user",""))
+        if identity == "DEFAULT":
+            identity = ""
         check(not identity or re.fullmatch(r"[\w.-]+(:[\w.-]+)?",identity),"Invalid user.")
         args = docker+["run","--rm","--pull=never","--network=none","--read-only","--cap-drop=ALL",
                       "--security-opt=no-new-privileges","--entrypoint=/bin/sh",
@@ -155,7 +241,13 @@ def guide(ui):
             return
         code,_ = command(args)
         check(not code,"Container test failed. Check shell, image user and mount permissions.")
+        ui.event("mount_verified")
         print("PASS | Read-only mount readable. Return to Jenkins R and review parameters before one approved rebuild.")
-    except (ValueError,KeyError,OSError,subprocess.TimeoutExpired) as exc:
+    except FileNotFoundError as exc:
+        print("Missing file or executable:", exc.filename, "| Check the approved path and OpenSSH client tools.")
+    except KeyError:
+        print("Executor OS account not found. Verify this is the build node and confirm the service account.")
+    except (ValueError,OSError,subprocess.TimeoutExpired) as exc:
+        ui.event("trust_check_stopped")
         print("Stopped |",str(exc) if isinstance(exc,ValueError) else type(exc).__name__,
               "| Inspect host state before retrying. Never bypass SSH host verification.")

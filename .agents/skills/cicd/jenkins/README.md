@@ -16,10 +16,48 @@ For session-only HTTP login, choose **A** and confirm with **y**. Enter declines
 
 Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. This menu does not start a build.
 
-1. **A** scans an absolute local checkout for literal `/etc/ssh/ssh_known_hosts` references and SSH transfer markers in Jenkinsfiles. Confirm the checkout matches the failed revision. This static search can miss shared libraries or dynamic arguments.
-2. **E** exports a local plaintext incident folder after typed confirmation. Optionally enter an existing Jenkins AI Markdown report for this build. Confirm the job and build yourself. The files contain a masked console, prompt and context, analysis in Markdown and text, JSON metadata, summary, Linux preflight script and Ansible playbook. The viewer lists all eight files and their paths under `~/.config/skill-cli/incidents/`. Keep this directory private. Export before leaving the session. A partial or truncated AI response cannot be recovered from missing text.
-3. **D** opens [Docker setup](../../containers/docker-setup/README.md). Select the actual Linux daemon host, then **K** inside Docker setup. **P** shows the checklist. Verify the node, Docker endpoint and deployment destination separately. Never assume the Jenkins URL identifies the build host.
-4. After a successful smoke test, leave the repair menu and use **R Guided build**. Review the parameters and deployment authorization. Confirm container startup, SSH verification, later stages and the final result.
+Choose **G Guided fix**. The Linux Docker daemon needs `/etc/ssh/ssh_known_hosts`
+before the build container can start. That public file lets SSH recognize the
+deployment server. It contains no login key. The Jenkins controller, Docker
+daemon and deployment server can be three different machines.
+
+1. Choose **S** for SSH or **K** for a login key to the verified daemon machine.
+   Use **L** only when already on that Linux host. Verify its identity. The repair
+   wizard opens automatically. Confirm the OS account running Jenkins and compare
+   the detected daemon hostname and socket with the job configuration.
+2. Confirm the deployment destination. Obtain its **SHA256** host fingerprint
+   from trusted inventory or ask its administrator to run
+   `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` on its trusted
+   console. Use the public file for the actual host key algorithm.
+3. For a missing file choose **F** to retrieve the public key matching that
+   independent fingerprint or **P** for a reviewed public known_hosts file
+   already on the daemon host. **H** explains both options. **B** cancels.
+   A mismatched fingerprint stops the repair. Check the whole proposed file
+   before typing **INSTALL hostname** with the displayed daemon hostname.
+   All entries become system-wide trust. Existing files stay untouched.
+4. Confirm the local image and effective user. **SMOKE** authorizes a temporary
+   container without network access. A pass verifies mount readability only.
+   Return to Jenkins, check the parameters and approve a single rebuild if
+   authorized. Review the SSH stage and final result. For rollback ask the host
+   owner to remove only the unchanged new file after checking other users.
+
+### Optional pipeline impact check
+
+**A** accepts an absolute checkout directory or a single Jenkinsfile. It finds
+literal mount references and SSH transfer markers so you can assess how many
+jobs might share the dependency. Dynamic configuration can be missed. Check
+the revision. **A** inside the results viewer prepares AI help. **Q** returns to
+selection. Enter the row number and review the suggested SSH host, container
+image and user. **USE** passes only those suggestions into **G**. The SSH
+transport stages them temporarily on the selected host. No Jenkinsfile,
+credentials or approvals are included. **V** reopens results in this menu.
+Skip the check entirely when you already know the deployment settings.
+
+### Other repair actions
+
+- **E** exports a local plaintext incident folder after typed confirmation. Optionally enter an existing Jenkins AI Markdown report for this build. Confirm the job and build yourself. The files contain a masked console, prompt and context, analysis in Markdown and text, JSON metadata, summary, Linux preflight script and Ansible playbook. The viewer lists all eight files and their paths under `~/.config/skill-cli/incidents/`. Keep this directory private. Export before leaving the session. A partial or truncated AI response cannot be recovered from missing text.
+- **D** opens [Docker setup](../../containers/docker-setup/README.md). Select the actual Linux daemon host, then **K** inside Docker setup. **P** shows the checklist. Verify the node, Docker endpoint and deployment destination separately. Never assume the Jenkins URL identifies the build host.
+- After a successful smoke test, leave the repair menu and use **R Guided build**. Review the parameters and deployment authorization. Confirm container startup, SSH verification, later stages and the final result.
 
 ### Prevent recurrence
 

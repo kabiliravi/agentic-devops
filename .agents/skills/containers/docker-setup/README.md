@@ -8,10 +8,20 @@
 
 ## Jenkins Docker SSH trust
 
+From Jenkins use **M** then **G**. After SSH target selection the wizard opens
+automatically on Linux. Confirm all suggestions against the failed revision.
+When the system file is missing, choose **F** for a single verified key,
+**P** for an approved file, **H** for help or **B** to cancel. Opening Docker
+setup independently also supports typing **FETCH** inside the K workflow.
+Verify the fingerprint with the destination owner before requesting a key.
+Use a trusted console on the destination to run
+`ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` for an Ed25519 key.
+Do not use a fingerprint learned only from the network connection under repair.
+
 Choose the actual Linux daemon host using **S** for SSH, **K** for an SSH login key or **L** when already on that host. In the Docker menu choose **K** for Jenkins bind checks. The two K choices belong to different screens.
 
 - Enter the Jenkins executor OS user. Validate sudo only if authorized. The check uses the default local socket, verifies daemon identity and reports system file metadata. A personal known_hosts file is never copied. Stop if Jenkins uses another account, a remote endpoint, a containerized daemon or a custom context.
-- Enter the verified hostname, deployment SSH destination as used by the job and an independently confirmed SHA256 host-key fingerprint. For nonstandard ports use `[host]:port`. For a missing file, provide an absolute path to the administrator-approved public known_hosts file on that Linux host. Verify every entry with the infrastructure owner. The tool verifies the selected destination only.
+- Enter the verified hostname, deployment SSH destination as used by the job and an independently confirmed SHA256 host-key fingerprint. For nonstandard ports use `[host]:port`. For a missing file, use **FETCH** or provide an absolute path to the administrator-approved public known_hosts file on that Linux host. Verify every entry with the infrastructure owner. The tool verifies the selected destination only.
 - **INSTALL hostname** authorizes creation of the missing system-wide file with root ownership and mode 0644. Existing files and links are never replaced. No service restart is requested. If install verification fails, inspect the destination before retrying. Coordinate rollback with the host owner. Remove only the unchanged file created by this run after confirming no other jobs depend on it.
 - Supply the approved local image and effective container user. Review the command and type **SMOKE** for a disposable no-network, no-pull container. The image must contain /bin/sh. A pass confirms readable nonempty trust data inside the container. It does not attempt SSH, deploy code or authorize a rebuild.
 

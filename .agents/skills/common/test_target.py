@@ -152,3 +152,19 @@ class TargetTests(unittest.TestCase):
     def test_portable_targets(self):
         for leaf in (JAVA, PYTHON, DOCKER):
             self.assertEqual((leaf/'scripts/target.py').read_bytes(), Path(target.__file__).read_bytes())
+
+class RepairTransport(unittest.TestCase):
+    def test_bind_hints(self):
+        import io
+        import os
+        import zipfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import target
+        folder = Path(__file__).resolve().parents[1]/"containers/docker-setup"
+        with patch.dict(os.environ, {"SKILL_BIND_HINTS":'{"host":"demo.test"}'}):
+            with zipfile.ZipFile(io.BytesIO(target.bundle(folder))) as archive:
+                self.assertEqual(archive.read("bind-hints.json"), b'{"host": "demo.test"}')
+            os.environ["SKILL_BIND_HINTS"]='{"approval":"INSTALL"}'
+            with self.assertRaises(ValueError):
+                target.bundle(folder)

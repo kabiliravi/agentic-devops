@@ -140,6 +140,14 @@ def bundle(folder):
             common/'provider-help.md')
         if guide.is_file() and guide.resolve() == guide and guide.stat().st_size <= 524288:
             archive.write(guide, 'scripts/provider-help.md')
+        if folder.name == 'docker-setup' and 'SKILL_BIND_HINTS' in os.environ:
+            # Data only. Never put private keys, approvals or commands in the handoff.
+            hints = json.loads(os.environ['SKILL_BIND_HINTS'])
+            if not isinstance(hints, dict) or any(
+                    k not in ('host', 'user', 'image') or not isinstance(v, str)
+                    or not re.fullmatch('[a-zA-Z0-9_./:@-]{1,255}', v) for k, v in hints.items()):
+                raise ValueError('Invalid Docker repair suggestions.')
+            archive.writestr('bind-hints.json', json.dumps(hints))
         sources = [p for p in (folder/'scripts').glob('*.py') if not p.name.startswith('test')]
         plan = folder/'references/plan.md'
         if plan.is_file():

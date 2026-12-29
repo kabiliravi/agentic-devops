@@ -33,3 +33,26 @@ class Incident(unittest.TestCase):
             with patch("terminal.ask",return_value=str(f)),patch.object(m,"export") as save:
                 m.repair("demo",30,"FAILURE",["masked"],[],Mock(side_effect=["E","0"]))
                 save.assert_not_called()
+
+    def test_single_file_and_guided_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()/"sample.Jenkinsfile"
+            path.write_text("image 'team/agent:1'\nargs '-u root:ci --mount src="+m.PATH+
+                            "'\nssh svc@deploy.example.test hostname\nsecret=never-copy")
+            hints = {"host":"deploy.example.test","image":"team/agent:1","user":"root:ci"}
+            self.assertEqual(m.scan(path)[0][1], hints)
+            self.assertEqual(m.audit(path), m.audit(path.parent))
+            with patch.object(m.ui,"VT",False), patch.object(m,"launch_guide") as start, \
+                 patch("terminal.ask",side_effect=[str(path),"","1","USE",""]):
+                m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["A","V","G","0"]))
+            start.assert_called_once_with(hints)
+
+    def test_cancel_and_restore_handoff(self):
+        with patch("terminal.ask",return_value="B"), patch("runtime.open_setup") as start:
+            m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["G","0"]))
+            start.assert_not_called()
+            with patch.dict(m.os.environ, {"SKILL_BIND_HINTS":"previous"}):
+                start.side_effect=OSError
+                with self.assertRaises(OSError):
+                    m.launch_guide({})
+                self.assertEqual(m.os.environ["SKILL_BIND_HINTS"],"previous")

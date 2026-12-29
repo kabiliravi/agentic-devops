@@ -98,6 +98,8 @@ def change(ui, action, cli):
 
 def main():
     ui = UI("docker-setup")
+    from host_trust import handoff
+    suggestions = handoff()
     while True:
         try:
             if ui.data.get("pending"):
@@ -115,6 +117,16 @@ def main():
                 if ui.ask("Type REVIEWED after reconciliation or Enter to exit") != "REVIEWED":
                     return
                 ui.remember("pending", "")
+            if suggestions is not None:
+                hints, suggestions = suggestions, None
+                if platform.system() != "Linux":
+                    print("SSH trust repair needs the Linux Docker daemon host. Return and select S or K.")
+                    return
+                from host_trust import guide
+                ui.begin_run("K")
+                guide(ui, hints)
+                ui.ask("Enter to return to Jenkins. Verify the smoke result before rebuilding")
+                return
             actions = [("D", "🔍", "Discover Docker and prerequisites"),
                        ("T", "🧪", "Test CLI and local Engine"),
                        ("I", "📦", "Review or install Docker on Linux or CLI on Windows"),

@@ -69,3 +69,62 @@ class HostTrust(unittest.TestCase):
                         self.assertEqual(run.call_args_list[0].args, (["/bin/sh","-c",ht.INSTALL],source.read_bytes()))
                     else:
                         run.assert_not_called()
+
+    def test_fetch_one_pinned_key(self):
+        fp = "SHA256:"+"a"*43
+        with patch.object(ht,"command",return_value=(0,b"ignored ssh-rsa aaa\nignored ssh-ed25519 bbb\n")) as run, \
+             patch.object(ht,"trusted",side_effect=[ValueError(),None]):
+            self.assertEqual(ht.fetch_verified("[demo.test]:2222",fp),b"[demo.test]:2222 ssh-ed25519 bbb\n")
+            self.assertEqual(run.call_args.args[0][-3:],["-p","2222","demo.test"])
+        with patch.object(ht,"command",return_value=(0,b"demo.test ssh-ed25519 abc\n")), \
+             patch.object(ht,"trusted",side_effect=ValueError()):
+            with self.assertRaisesRegex(ValueError,"No offered key"):
+                ht.fetch_verified("demo.test",fp)
+        with patch.object(ht,"command") as run:
+            for invalid in ("-f", "a,b", "host/24", "[demo.test]:70000"):
+                with self.assertRaises(ValueError):
+                    ht.fetch_verified(invalid,fp)
+            run.assert_not_called()
+
+    def test_handoff_suggestions_only(self):
+        with patch.dict(ht.os.environ, {"SKILL_BIND_HINTS":'{"host":"demo.test"}'}), \
+             patch.object(ht.sys,"argv",["cli.py"]):
+            self.assertEqual(ht.handoff(),{"host":"demo.test"})
+            self.assertIsNone(ht.handoff())
+            ht.os.environ["SKILL_BIND_HINTS"]='{"install":"yes"}'
+            with self.assertRaises(ValueError):
+                ht.handoff()
+
+    def test_guided_source_menu(self):
+        ui=Mock()
+        ui.menu.side_effect=["H","B","F","P"]
+        ui.ask.return_value="/approved"
+        self.assertEqual(ht.choose_source(ui,"demo.test"),"")
+        self.assertEqual(ht.choose_source(ui,"demo.test"),"FETCH")
+        self.assertEqual(ht.choose_source(ui,"demo.test"),"/approved")
+
+    def test_auto_fetch_install_and_smoke(self):
+        data=b"demo.test ssh-ed25519 fixture"
+        hints={"host":"demo.test","image":"team/ci:1","user":"101:104"}
+        ui=Mock()
+        ui.menu.return_value="F"
+        ui.ask.side_effect=["jenkins","node","demo.test","fp","INSTALL node","team/ci:1","101:104","SMOKE"]
+        with (patch.object(ht.os,"geteuid",return_value=0,create=True),
+              patch.object(ht,"as_user",return_value=([],Path("."))),
+              patch.object(ht,"daemon",return_value=["docker"]),
+              patch.object(ht.platform,"node",return_value="node"),
+              patch.object(ht,"trusted") as verify, patch.object(ht,"inspect",side_effect=[False,True]),
+              patch.object(ht,"fetch_verified",return_value=data) as fetch,
+              patch.object(ht,"DEST") as dest,
+              patch.object(ht,"command",side_effect=[(0,b""),(0,b""),(0,b"sha256:"+b"a"*64),(0,b"")]) as run):
+            dest.parent.resolve.return_value=dest.parent
+            dest.parent.stat.return_value.st_uid=0
+            dest.parent.stat.return_value.st_mode=0o755
+            dest.read_bytes.return_value=data
+            ht.guide(ui,hints)
+            fetch.assert_called_once_with("demo.test","fp")
+            verify.assert_called_once_with(data,"demo.test","fp")
+            self.assertEqual(run.call_args_list[0].args, (["/bin/sh","-c",ht.INSTALL],data))
+            self.assertIn("--network=none",run.call_args.args[0])
+            ui.event.assert_called_with("mount_verified")
+            self.assertEqual(ui.ask.call_args_list[2].kwargs["default"],"demo.test")

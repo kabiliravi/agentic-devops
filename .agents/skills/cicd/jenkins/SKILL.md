@@ -14,7 +14,7 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ## Repair a Docker SSH bind failure
 
-Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. This menu does not start a build. See the [operating guide](README.md) for approvals, verification and rollback.
+Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. Choose **G** for guided daemon checks, verified public key retrieval, approved installation and a separate mount test. **A** optionally checks one Jenkinsfile or a checkout. **V** reopens its results. This menu does not start a build. See the [operating guide](README.md) for approvals, verification and rollback.
 
 ## Review a build after switching credentials
 

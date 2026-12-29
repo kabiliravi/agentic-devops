@@ -193,6 +193,14 @@ def local_scan(report, source, root):
 
 def diagnose(report, text):
     """Project failure signatures into bounded diagnostics without copying raw console lines."""
+    # Keep daemon errors even when Jenkins appends them after End of Pipeline.
+    mount = re.search(r"(?im)bind source path does not exist:\s*([^\r\n]*)", text)
+    if mount:
+        path = mount[1].strip().removesuffix(".")
+        # Only persist the known system path. Other paths can contain sensitive values.
+        detail = "/etc/ssh/ssh_known_hosts" if path == "/etc/ssh/ssh_known_hosts" else "[see full console]"
+        report.findings.insert(0, "Docker bind source path does not exist: " + detail +
+                               ". Check the source on the Docker daemon host before container startup.")
     failed = continued = False
     for line in text.splitlines():
         line = line.strip()

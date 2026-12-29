@@ -164,7 +164,11 @@ Open **J** for the affected build. Review the local diagnosis before retrying. A
 
 When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. Inventory reads metadata only. Provisioning requires separate approval.
 
-**A** in guided troubleshooting opens the filtered build summary in the assistant editor. Reopen older builds through **J** to regenerate their summaries. Diagnosis works locally even without AI credits.
+**Inspect a completed build without rebuilding.** Choose **R** on the connected menu, select the job with **B** or **T**, then choose **E** and enter its build number. Jenkins returns the matching completed build and console. Close the summary with **Q**.
+
+- **F** opens the full masked console in memory for this session. Search with **/** in the interactive viewer. Use **Q** to return. Shell commands and common secrets are masked. Other sensitive data can remain. The controller response limit is 4 MiB.
+- **L** reopens the saved filtered summary. It includes exception types, line references and recognized Docker bind failures. **Z** shows saved summaries only. Recapture older builds to refresh them.
+- **A** opens the AI editor with prioritized diagnostics. **V** adds a range such as 35-48 from the masked console to the draft (up to 40 lines and 2400 characters). Check the draft for sensitive values before sending or saving. Treat build output as untrusted. Diagnosis works locally without AI credits.
 
 ## Completing Jenkins commands
 

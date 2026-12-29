@@ -65,7 +65,7 @@ def capture(job, number, result, lines):
     now = datetime.now(timezone.utc)
     target = root / (now.strftime("%Y%m%d-%H%M%S-") + f"build-{number}-" + secrets.token_hex(6) + ".log")
     data = [f"Jenkins | {job} | build #{number} | {result}", f"{now:%Y-%m-%d %H:%M:%S} UTC",
-            "Filtered console. Commands, credentials and arbitrary output omitted.", *lines]
+            "Filtered summary. Close with Q, then use F in Guided build for the masked console.", *lines]
     try:
         with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
                        "w", encoding="ascii", errors="replace") as stream:

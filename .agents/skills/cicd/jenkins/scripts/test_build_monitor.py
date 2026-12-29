@@ -97,6 +97,56 @@ Finished: FAILURE"""
         self.assertIn("Prepare", evidence)
         self.assertNotIn("secret-fixture", evidence)
 
+    def test_existing_build_full_view_and_ai_without_submission(self):
+        import guided_build
+        from runtime import ui
+        session.begin(self.c.url, "R", True)
+        self.c.read.return_value = DONE
+        lines = [
+            "[Pipeline] withDockerContainer",
+            "$ docker run --env PASSWORD=hidden-command demo",
+            "diagnostic context for operator",
+            "Authorization: Bearer hidden-token",
+            "-----BEGIN OPENSSH PRIVATE KEY-----",
+            "hidden-material",
+            "-----END OPENSSH PRIVATE KEY-----",
+            "[Pipeline] End of Pipeline",
+            "java.io.IOException: Failed to run image 'demo'. Error: docker: Error response from daemon: "
+            'invalid mount config for type "bind": bind source path does not exist: /etc/ssh/ssh_known_hosts.',
+            "    at PluginClassLoader for docker-workflow//example.Docker.run(Docker.java:148)",
+        ] + ["    at example.Frame.run(Frame.java:10)"] * 500 + ["Finished: FAILURE"]
+        self.c.request.return_value = (200, {}, "\n".join(lines).encode())
+        change = Mock()
+        with patch("builtins.input", side_effect=["team/demo", "42", "1-10"]), \
+                patch.object(ui, "view_logs") as summary, patch.object(ui, "VT", True), \
+                patch.object(ui, "reader") as reader, patch("skill_ai.help_session") as assistant:
+            guided_build.run(self.c, Mock(side_effect=["T","E","F","A","V","0"]), change)
+        change.assert_not_called()
+        self.c.read.assert_called_once_with(PATH+"42/","number,building,result")
+        self.c.request.assert_called_once_with(PATH+"42/consoleText")
+        local = reader.call_args.args[1]
+        self.assertEqual(len(local),len(lines))
+        self.assertIn("Docker.run", local[9])
+        saved = summary.call_args.args[2]()[0][1].read_text("ascii")
+        auto, selected = [call.kwargs["evidence"] for call in assistant.call_args_list]
+        for output in (saved, auto, selected):
+            self.assertIn("bind source path does not exist: /etc/ssh/ssh_known_hosts", output)
+            self.assertIn("java.io.IOException", output)
+        self.assertNotIn("diagnostic context", auto + saved)
+        self.assertIn("diagnostic context", selected)
+        for private in ("hidden-command","hidden-token","hidden-material"):
+            self.assertNotIn(private, "\n".join(local)+saved+auto+selected)
+
+    def test_wrong_build_number_stops_before_console(self):
+        import guided_build
+        session.begin(self.c.url, "R", True)
+        self.c.read.return_value = DONE
+        change = Mock()
+        with patch("builtins.input", side_effect=["team/demo","41"]):
+            guided_build.run(self.c, Mock(side_effect=["T","E","0"]), change)
+        change.assert_not_called()
+        self.c.request.assert_not_called()
+
     def test_guided_folder_pages(self):
         import guided_build
         folder = dict(name="team", _class="com.cloudbees.hudson.plugins.folder.Folder")

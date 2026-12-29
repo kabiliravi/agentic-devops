@@ -47,6 +47,29 @@ def job_name(path):
     return name
 
 
+def masked_console(text):
+    """Local viewer only. Preserve line numbers while suppressing common secrets."""
+    from skill_ai import clean
+    private = False
+    lines = []
+    for raw in text.splitlines():
+        line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", raw)
+        line = "".join(c if c.isprintable() else " " for c in line)
+        if private or re.search(r"-----BEGIN .*PRIVATE KEY-----", line):
+            private = not re.search(r"-----END .*PRIVATE KEY-----", line)
+            line = "[private key omitted]"
+        elif re.search(r"(?i)using credential |GIT_ASKPASS|authorization:|cookie:|\bbearer\s+|"
+                       r"(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)[\w.-]*['\"]?\s*[:=]|"
+                       r"--(?:password|token|secret|api-key)\b", line):
+            line = "[sensitive line omitted]"
+        elif line.lstrip().startswith(("+ ", "$ ", "> ")):
+            line = "[shell command omitted]"
+        else:
+            line = clean(line)
+        lines.append(line)
+    return lines
+
+
 def filtered(text, report):
     from requirements_check import BY_STEP, FAILURES
     lines = []
@@ -60,12 +83,17 @@ def filtered(text, report):
         if evidence.docker:
             lines.append("Docker reached container startup. Focus on Git authentication.")
     lines.extend("Review | " + note for note in FAILURES if note in report.notes)
-    for raw in text.splitlines():
+    for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         lower = line.lower()
         stage = re.fullmatch(r"\[Pipeline\] \{ \(([\w .()/:-]{1,90})\)", line)
         step = re.fullmatch(r"\[Pipeline\] (\w+)", line)
         exit_code = re.search(r"script returned exit code ([0-9]{1,5})\b", line)
+        exception = re.match(r"(?:Caused by:\s*)?((?:[a-zA-Z0-9_$]+\.){1,12}[\w$]{1,80}(?:Exception|Error)):", line)
+        if exception:
+            lines.append(f"Exception | {exception[1][:160]} at console line {number}")
+        elif lower.startswith(("error:", "fatal:", "caused by:", "panic:", "traceback (")):
+            lines.append(f"Error | Inspect console line {number} in F")
         if stage:
             lines.append("Stage | " + stage[1])
         elif step and step[1] in BY_STEP:
@@ -86,7 +114,7 @@ def filtered(text, report):
                     break
     if len(lines) > 3500:
         lines = lines[:100] + ["... middle omitted ..."] + lines[-3400:]
-    return lines + ["Diagnosis | " + hint for hint in vars(report).get("findings", [])]
+    return ["Diagnosis | " + hint for hint in vars(report).get("findings", [])] + lines
 
 
 def initial_https(report):
@@ -102,7 +130,7 @@ def review_initial(c,path,report,menu):
     return initial_checkout(report,menu,c,path)
 
 
-def capture(c, path, number, state, report=None, *, announce=True):
+def capture(c, path, number, state, report=None, *, announce=True, viewer=None):
     from requirements_check import Report, console
     from checkout_review import preview
     job = job_name(path)
@@ -117,6 +145,8 @@ def capture(c, path, number, state, report=None, *, announce=True):
         return
     text = data.decode("utf-8", "replace")
     findings = report if report is not None else Report()
+    if viewer is not None:
+        viewer[:] = masked_console(text)
     console(findings, text)
     lines = filtered(text, findings)
     saved = logbook.capture(job, number, state, lines + ["Result | " + state])

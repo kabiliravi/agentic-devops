@@ -533,13 +533,17 @@ def guided_ssh(c, path, report, menu, local, build):
 
 def secure_job_client(c, scope, title):
     from credential_manager import secure
-    if c.parts.scheme != "https" and c.parts.hostname not in ("127.0.0.1","::1"):
+    from controller import approved_transport
+    if not approved_transport(c):
         from workflow import secure_address
         from controller import Controller
         print("Use the Jenkins HTTPS API directly for managed or container installations. SSH forwarding is optional for HTTP-only servers.")
         url = secure_address(c, repair=True)
         if not url:
             return
+        if url == c.url and approved_transport(c):
+            secure(c)
+            return c
         if url == "SSH":
             from repair_tunnel import open_tunnel
             c = scope.enter_context(open_tunnel(c,title))
@@ -551,6 +555,8 @@ def secure_job_client(c, scope, title):
                 raise Problem("Expected HTTPS.")
             c.login()
     secure(c)
+    if c.http_opt_in is True:
+        print("Approved HTTP session | API tokens, credentials and configuration can be intercepted or changed.")
     return c
 
 

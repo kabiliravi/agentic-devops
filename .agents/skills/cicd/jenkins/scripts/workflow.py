@@ -35,15 +35,15 @@ def secure_address(client, *, level="login", repair=False):
                                 "2": "Connect through an SSH tunnel",
                                 "3": "Enter a different URL", "0": "Back"}
         if repair:
-            choices = {"2":"SSH to the machine running Jenkins | temporary tunnel", "1":"Use an existing HTTPS endpoint", "0":"Cancel repair"}
+            choices = {"A":choices["A"], "2":"SSH to the machine running Jenkins | temporary tunnel", "1":"Use an existing HTTPS endpoint", "0":"Cancel repair"}
         key = menu(client.url, choices, level=level)
         if key == "0":
             return None
         if key == "T":
             client.token_guide()
             continue
-        if key == "A" and not repair:
-            if input(f"Accept the risk of exposing your API token over HTTP to {client.url}? [y/N] > ").strip().lower() not in ("y","yes"):
+        if key == "A":
+            if input(f"Accept the risk of exposing your API token, job configuration and any uploaded secrets over HTTP to {client.url}? [y/N] > ").strip().lower() not in ("y","yes"):
                 print("HTTP declined. Choose HTTPS, SSH or Back.")
                 continue
             client.http_opt_in = True
@@ -56,7 +56,7 @@ def secure_address(client, *, level="login", repair=False):
                 return url
             if repair:
                 if url:
-                    print("This requires an HTTPS endpoint. For HTTP-only Jenkins choose S to open a tunnel.")
+                    print("This requires an HTTPS endpoint. Choose A for HTTP or S to open a tunnel.")
                     continue
                 return None
             if url:

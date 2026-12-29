@@ -224,8 +224,9 @@ def wizard(c, path, report, menu, guided=False):
             if action=="P":
                 review(text, report)
                 continue
-            if not c.auth or not (c.parts.scheme == "https" or c.parts.hostname in ("127.0.0.1","::1")):
-                print("Return to Jenkins login. Choose S for an SSH tunnel or H for HTTPS, then sign in and reopen J.")
+            from controller import approved_transport
+            if not c.auth or not approved_transport(c):
+                print("Return to Jenkins login. Choose A to accept HTTP risk, S for an SSH tunnel or H for HTTPS, then sign in and reopen J.")
                 ask("Enter to return to diagnostics > ")
                 return
             if action=="L":

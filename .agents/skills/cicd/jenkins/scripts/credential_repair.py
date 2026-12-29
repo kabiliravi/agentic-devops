@@ -340,7 +340,7 @@ def initial_checkout(report,menu,c,path):
         if pick=="D":
             return False
         if pick=="H":
-            print("Open Jenkins over HTTPS or a verified SSH tunnel. Configure > Pipeline > SCM > Git.")
+            print("Use C for the current Jenkins API session. In a trusted browser use Configure > Pipeline > SCM > Git.")
             print("Check the URL and selected credential",key,"against the intended repository.")
             print("Add or update Username with password. API token username x-bitbucket-api-token-auth, repository token username x-token-auth.")
             print("Enter the Bitbucket token as password. Save the job after selecting the correct ID.")

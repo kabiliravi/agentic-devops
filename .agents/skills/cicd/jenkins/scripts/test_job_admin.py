@@ -95,7 +95,7 @@ class Admin(unittest.TestCase):
         self.c.url="http://ci.example:8080"
         self.c.read.return_value=self.data
         self.c.request.return_value=(200,{},XML)
-        with patch("requirements_check.secure_job_client") as secure:
+        with patch("workflow.secure_address") as secure:
             for answer in ("","n","N","unexpected"):
                 with patch("job_admin.ask",return_value=answer) as ask:
                     self.assertFalse(admin.administration(self.c,Mock(),"D","job/probe/"))
@@ -104,14 +104,24 @@ class Admin(unittest.TestCase):
         self.assertTrue(all(call.args==("job/probe/config.xml",) and not call.kwargs
                             for call in self.c.request.call_args_list))
 
-    def test_http_requires_opt_in_and_excludes_credential_management(self):
+    def test_approved_http_checkout_uses_same_session(self):
         self.c.parts.scheme="http"
-        for key,opt_in in (("D",False),("C",True)):
-            self.c.http_opt_in=opt_in
-            with patch("requirements_check.secure_job_client",return_value=None) as secure:
-                admin.administration(self.c,Mock(),key,"job/probe/")
-                secure.assert_called_once()
-        self.c.request.assert_not_called()
+        self.c.http_opt_in=True
+        with patch("workflow.secure_address") as prompt, patch("job_admin.checkout") as checkout:
+            menu=Mock()
+            admin.administration(self.c,menu,"C","job/probe/")
+            checkout.assert_called_once_with(self.c,"job/probe/",menu)
+            prompt.assert_not_called()
+
+    def test_repair_opt_in(self):
+        from controller import Controller
+        for answer in ("","N","y"):
+            c=Controller("http://ci.example")
+            c.auth="fixture"
+            with patch("workflow.menu",side_effect=["A","0"]), patch("workflow.input",return_value=answer), patch("job_admin.checkout") as checkout:
+                admin.administration(c,Mock(),"C","job/probe/")
+                self.assertEqual(checkout.called,answer=="y")
+                self.assertEqual(c.http_opt_in,answer=="y")
 
     def test_duplicate_labels_and_branch(self):
         from io import StringIO

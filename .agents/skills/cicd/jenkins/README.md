@@ -14,7 +14,7 @@ For session-only HTTP login, choose **A** and confirm with **y**. Enter declines
 
 ## Repair a Bitbucket HTTPS checkout and retire old jobs
 
-Use the authenticated Jenkins HTTPS API or verified loopback connection. Hosted Jenkins needs no shell access.
+Use the authenticated Jenkins API. Hosted Jenkins needs no shell access.
 From **G ? C**, browse to the Pipeline or type its full path. For a failed Bitbucket HTTPS Jenkinsfile fetch, choose **G** after a standard build or in guided step 5, then **C**.
 From **J** diagnostics choose **C** directly. Compare the failed build with the live job before replacing an ID.
 A successful local token check does not update Jenkins. Check the configured branch for stale URLs after a workspace move.
@@ -31,8 +31,10 @@ An SSH checkout key cannot authenticate an HTTPS remote.
    A scan of visible XML cannot prove an ID is unused. Deleting a credential does not revoke the upstream token.
 
 To delete the selected job directly, choose **R ? Browse jobs and folders ? select job ? D** in step 2.
-Job deletion reuses an authenticated HTTP session when you explicitly accepted the risk at login.
-HTTP exposes tokens and allows traffic tampering. Prefer HTTPS. Credential administration still requires a secure connection.
+Choose **A** and answer **y** to accept HTTP for this Jenkins session. Enter defaults to No.
+Job cleanup, SCM repair, credential management and deployment checks reuse this decision for the same endpoint.
+HTTP exposes API tokens, uploaded private keys and other secrets to interception and allows tampering. Prefer HTTPS.
+The choice expires with the session. Separate approvals for writes still apply.
 Review the endpoint, full name and last build. At **[y/N]**, enter **y** to delete. Enter defaults to No.
 Verified removal returns to step 1 without submitting a build. Credential removal also asks **[y/N]** after its typed approval.
 The main menu D still disables a job.
@@ -51,7 +53,7 @@ Choose **Ctrl+R ? G**. **B** reviews a regular build, **P** reviews a build with
 Choose **J** and the failed build, then **U** in Jenkinsfile access to correct a renamed Bitbucket workspace. The workspace edit uses the current authenticated Jenkins API session, including managed or container installations. No machine login is required. Prefer HTTPS because HTTP exposes the API token and job XML. Review the live job, repository owner and new URL before confirming UPDATE. The wizard edits one Pipeline SCM URL, checks for concurrent changes before saving and reads the job back. Branch, script path and credential ID stay unchanged. It submits no build. To reverse the change use **U** with the original workspace. Historical logs retain the old URL. Use **T** or **R** to test Git read access to the displayed URL separately.
 
 
-Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R** tests a repository access token. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Use a verified secure connection for credential changes. PASS means Git advertised repository references or reference discovery. HTTP 200 with malformed Git data leaves token status unknown. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
+Choose **J** and the failed build. When Bitbucket rejects the initial HTTPS fetch, review the job's SCM repository and credential ID. **T** tests a Bitbucket API token and **R** tests a repository access token. Each sends one approved HTTPS Git read request from this computer. **H** explains how to select or rotate the Jenkins username/password credential. Prefer HTTPS for credential changes. PASS means Git advertised repository references or reference discovery. HTTP 200 with malformed Git data leaves token status unknown. The check cannot retrieve the existing Jenkins password, verify the agent network or prove which identity a public repository accepted. It never starts a build. Deployment SSH access is a separate check.
 
 ## Resume when the credential already exists
 

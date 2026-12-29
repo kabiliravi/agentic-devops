@@ -266,11 +266,7 @@ def administration(client,menu,key,path=None):
     if not client or not client.auth:
         raise Problem("Sign in to the Jenkins API first.")
     with ExitStack() as scope:
-        if key=="D" and client.parts.scheme=="http" and client.http_opt_in is True:
-            c=client
-            print("Using approved HTTP session. Traffic and API tokens can be intercepted or changed.")
-        else:
-            c=secure_job_client(client,scope,"Jenkins API administration")
+        c=secure_job_client(client,scope,"Jenkins API administration")
         if not c:
             return False
         if key=="D" and path:

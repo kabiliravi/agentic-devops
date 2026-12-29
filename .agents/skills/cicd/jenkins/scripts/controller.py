@@ -57,6 +57,13 @@ def normalize(raw):
     return f"{u.scheme}://{u.netloc}{path}"
 
 
+def approved_transport(client):
+    return (client.parts.scheme == "https" or
+            (client.parts.scheme == "http" and
+             (client.parts.hostname in ("127.0.0.1", "::1") or
+              getattr(client, "http_opt_in", False) is True)))
+
+
 class Controller:
     def __init__(self, raw):
         self.url = normalize(raw)
@@ -126,7 +133,7 @@ class Controller:
 
     @property
     def allows_token(self):
-        return self.http_opt_in or self.parts.scheme == "https" or self.parts.hostname in ("127.0.0.1", "::1")
+        return approved_transport(self)
 
     def token_guide(self):
         print("\nCreate a personal Jenkins API token in your browser")

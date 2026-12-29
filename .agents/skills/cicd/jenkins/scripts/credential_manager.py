@@ -43,8 +43,9 @@ def references(report):
 
 
 def secure(c):
-    if not c.auth or not (c.parts.scheme=="https" or c.parts.hostname in ("127.0.0.1","::1")):
-        raise Problem("Use authenticated HTTPS or a verified loopback tunnel. Remote HTTP blocked.")
+    from controller import approved_transport
+    if not c.auth or not approved_transport(c):
+        raise Problem("Sign in with HTTPS, a verified tunnel or explicitly accepted HTTP.")
 
 
 def validate(folder, key):

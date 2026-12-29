@@ -68,7 +68,48 @@ def browse(c, menu):
                 return full
 
 
-def run(c, menu, change):
+def history(c, menu):
+    """Browse a job's retained builds without posting a build request."""
+    from datetime import datetime, timezone
+    while True:
+        job = browse(c, menu)
+        if not job:
+            return
+        path = monitor.route_for(job)
+        start = 0
+        while True:
+            fields = "allBuilds[number,building,result,duration,timestamp]"
+            rows = c.read(path, fields+f"{{{start},{start+len(PAGE)+1}}}").get("allBuilds")
+            if not isinstance(rows,list):
+                raise Problem("Cannot list builds. Check job read permission.")
+            options, builds = {}, {}
+            for key, item in zip(PAGE,rows):
+                number = item.get("number")
+                state = "RUNNING" if item.get("building") else item.get("result")
+                if type(number) is not int or number < 1 or state not in monitor.RESULTS | {"RUNNING"}:
+                    continue
+                stamp = item.get("timestamp")
+                when = (datetime.fromtimestamp(stamp/1000,timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                        if type(stamp) is int and 0<=stamp<253402300799000 else "")
+                options[key] = f"#{number} | {state} | {when}"
+                builds[key] = number, state
+            if len(rows)>len(PAGE):
+                options["N"] = "Older builds"
+            if start:
+                options["P"] = "Newer builds"
+            options["R"] = "Refresh"
+            options["0"] = "Choose another job"
+            choice = menu(f"Build history | {job} | select a console" if builds else "No builds | "+job,options)
+            if choice=="0":
+                break
+            if choice in ("P","N"):
+                start += len(PAGE) if choice=="N" else -len(PAGE)
+            elif choice in builds:
+                number,state = builds[choice]
+                run(c, menu, None, existing_build=(job,number,state))
+
+
+def run(c, menu, change, *, existing_build=None):
     from runtime import ui
     from requirements_check import Report, review
     from skill_ai import help_session
@@ -85,11 +126,30 @@ def run(c, menu, change):
         nonlocal number, state
         number, state = build, result
 
-    def console_view():
-        title = f"{job} #{number} | FULL console (masked) | / find | Q back"
-        if ui.VT:
+    def console_view(*, attach=False):
+        title = f"{job} #{number} | FULL console (masked) | A Ask AI | / find | Q back"
+        def ask_ai(cursor):
+            import tempfile
+            from skill_ai import log_session
+            # A local path is useful to the operator. The provider gets reviewed excerpts only.
+            try:
+                temporary = tempfile.TemporaryDirectory(prefix="jenkins-console-")
+            except OSError:
+                log_session("jenkins",None,full,cursor)
+                return
+            with temporary as directory:
+                snapshot = Path(directory)/f"build-{number}.log"
+                try:
+                    with snapshot.open("x",encoding="utf8",newline="\n") as stream:
+                        stream.write("\n".join(full)+"\n")
+                except OSError:
+                    snapshot = None
+                log_session("jenkins",snapshot,full,cursor)
+        if attach:
+            ask_ai(0)
+        elif ui.VT:
             with ui.screen():
-                ui.reader(title, full, terminal.key)
+                ui.reader(title, full, terminal.key, assistant=ask_ai)
         else:
             print(title)
             for i, line in enumerate(full, 1):
@@ -106,6 +166,13 @@ def run(c, menu, change):
                          lambda: [("jenkins-build", saved)])
         else:
             print("Log unavailable. Use L to retry this exact build.")
+
+    if existing_build:
+        job, number, state = existing_build
+        path = monitor.route_for(job)
+        existing = True
+        step = reached = 4
+        show()
 
     while True:
         title = f"Build {step+1}/5 | {STEPS[step]} | {job or c.url}"
@@ -128,6 +195,7 @@ def run(c, menu, change):
             actions["L"] = "View this build's filtered log"
             if full:
                 actions["F"] = "Full console | local, masked, may contain sensitive output"
+                actions["U"] = "Ask AI with console file and editable prompt"
                 actions["V"] = "Review selected console lines in AI editor"
             if step == 3:
                 actions["N"] = "Next | Troubleshoot"
@@ -138,7 +206,7 @@ def run(c, menu, change):
                                J="Diagnose build | W source, B missing deployment bindings")
         if step and not existing:
             actions["K"] = "Previous step"
-        actions["0"] = "Return to Jenkins"
+        actions["0"] = "Back" if existing_build else "Return to Jenkins"
         try:
             key = menu(title, actions)
             if key == "0":
@@ -214,6 +282,8 @@ def run(c, menu, change):
                 show(summary=True)
             elif key == "F" and full:
                 console_view()
+            elif key == "U" and full:
+                console_view(attach=True)
             elif key in ("A", "V"):
                 excerpt = ""
                 if key == "V":

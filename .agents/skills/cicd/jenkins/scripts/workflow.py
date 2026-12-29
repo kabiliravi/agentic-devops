@@ -310,13 +310,15 @@ def number():
 
 def operate(c, pending=""):
     choices = {"R": "Guided build | browse jobs, track, view logs and troubleshoot",
+               "B": "Start new build | detect parameters",
+               "6": "Build history | browse jobs and select a console",
+               "7": "Open console log | job name and build number",
                "O": "Docker setup on Jenkins host / agent",
                "M": "Java setup on Jenkins host / agent", "S": "Python setup on Jenkins host / agent", "J": "Diagnose build, manage Pipeline credentials and check plugins",
                "G": "Git credentials, cleanup and Bitbucket SSH setup", "V": "Toggle concise HTTP trace", "T": "API token instructions", "H": "Health", "L": "Login with API token", "1": "Jobs / folders",
                "2": "Queue", "Q": "Follow queue ID to final result and log", "3": "Agents", "4": "Plugins", "5": "Views",
-               "6": "Recent builds", "7": "Build details, console log and artifacts",
                "C": "Create disabled Pipeline from Git URL or local file", "E": "Enable job", "D": "Disable job",
-               "A": "REST API explorer", "B": "Start new build | detect parameters", "P": "Review build parameters and defaults", "0": "Disconnect and return to main menu"}
+               "A": "REST API explorer", "P": "Review build parameters and defaults", "0": "Disconnect and return to main menu"}
     compact = False
     stepping_back = False
     while True:
@@ -365,6 +367,11 @@ def operate(c, pending=""):
                 session.begin(c.url, "connect", True)
             else:
                 session.begin(c.url, key, c.auth, resuming)
+            if key == "6":
+                from guided_build import history
+                history(c,menu)
+                session.stage("menu")
+                continue
             if key == "R":
                 from guided_build import run
                 tracking = run(c, menu, change)
@@ -421,8 +428,6 @@ def operate(c, pending=""):
                         raise Problem("Use a numeric build ID or lastBuild.")
                     session.remember("diagnostic_build", build)
                     review(c, path, menu, standalone=True, build=build)
-                elif key == "6":
-                    display(c.read(path, f"builds[{fields}]{{0,10}}").get("builds"), fields.split(","))
                 elif key == "7":
                     requested = int(number())
                     item = c.read(path + str(requested) + "/", fields + ",artifacts[fileName]")
@@ -430,7 +435,8 @@ def operate(c, pending=""):
                         raise Problem("Build number mismatch.")
                     state = "RUNNING" if item.get("building") else item.get("result")
                     if state in build_monitor.RESULTS or state == "RUNNING":
-                        build_monitor.capture(c, path, requested, state)
+                        from guided_build import run
+                        run(c,menu,None,existing_build=(name,requested,state))
                     display([item], fields.split(","))
                     display(item.get("artifacts", []), ["fileName"])
                 else:

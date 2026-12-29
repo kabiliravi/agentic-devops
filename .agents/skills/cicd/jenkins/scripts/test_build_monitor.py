@@ -152,6 +152,35 @@ Finished: FAILURE"""
         change.assert_not_called()
         self.c.request.assert_not_called()
 
+    def test_history_selects_exact_build_and_returns_without_submission(self):
+        import guided_build
+        from runtime import ui
+        self.c.read.side_effect = [{"jobs":[{"name":"demo"}]},
+            {"allBuilds":[dict(DONE,number=i) for i in range(52,41,-1)]},
+            {"allBuilds":[DONE]}, {"allBuilds":[DONE]}, {"jobs":[]}]
+        menu = Mock(side_effect=["A","N","A","0","0","0"])
+        with patch.object(ui,"VT",True), patch.object(ui,"reader") as reader:
+            guided_build.history(self.c,menu)
+        reader.assert_called_once()
+        self.assertIn("#42",reader.call_args.args[0])
+        self.assertIn("{10,21}",self.c.read.call_args_list[2].args[1])
+        self.c.request.assert_called_once_with("job/demo/42/consoleText")
+
+    def test_console_ai_snapshot_lifetime_and_selection(self):
+        import guided_build
+        from runtime import ui
+        paths = []
+        def verify(slug,path,lines,cursor):
+            self.assertTrue(path.is_absolute())
+            self.assertEqual(cursor,2)
+            self.assertNotIn("token=private",path.read_text("utf8"))
+            self.assertEqual(path.read_text("utf8").splitlines(),lines)
+            paths.append(path)
+        with patch.object(ui,"VT",True), patch("skill_ai.log_session",side_effect=verify), \
+                patch.object(ui,"reader",side_effect=lambda *a,**kw: kw["assistant"](2)):
+            guided_build.run(self.c,Mock(return_value="0"),None,existing_build=("team/demo",42,"FAILURE"))
+        self.assertFalse(paths[0].exists())
+
     def test_guided_folder_pages(self):
         import guided_build
         folder = dict(name="team", _class="com.cloudbees.hudson.plugins.folder.Folder")

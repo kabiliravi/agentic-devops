@@ -873,8 +873,10 @@ def highlight(line, spans, left, width, selected):
     return result + paint(visible[pos:], bg)
 
 
-def reader(title, lines, getkey, files=False):
+def reader(title, lines, getkey, files=False, *, assistant=None):
     bar=MenuBar('logs' if files else 'viewer')
+    if assistant:
+        bar.groups = dict(bar.groups, AI=[('Ask about this log','A')])
     cursor = top = left = 0
     query = message = ''
     case = regex = False
@@ -888,13 +890,16 @@ def reader(title, lines, getkey, files=False):
                 for i in range(top, min(top+h, len(lines)))]
         status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
                              f'{len(hits)} hits  Case {case} Regex {regex}')
-        labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
+        labels = (['A Ask AI'] if assistant else []) + (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
         k = bar.dispatch(getkey(),getkey).upper()
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):
             raise Jump(k)
+        if assistant and k in ("A","@"):
+            assistant(cursor)
+            continue
         if files and k in ('F','U'):
             return k
         cursor = move(k, cursor, h, len(lines))
@@ -943,7 +948,10 @@ def view_logs(slugs, getkey=None, source=None):
                     print(title, '| READ ONLY')
                     print('\n'.join(lines[-15:]))
                     return
-                command = reader(title, lines, getkey or key, True)
+                def ask_ai(cursor):
+                    import skill_ai
+                    skill_ai.log_session(slug, path, lines, cursor)
+                command = reader(title, lines, getkey or key, True, assistant=ask_ai)
                 if not command:
                     return
                 entries = ordered(source())

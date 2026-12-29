@@ -24,6 +24,25 @@ In the AI editor choose **F10 > AI > Repair with agent** or submit `/agent`. Sel
 
 For example, ask the agent to inspect the Jenkinsfile, identify the Docker daemon target, propose a minimal change and run the relevant tests. Commands start on the local machine. A remote fix requires a configured connection, permission and approval. A repository edit alone cannot provision a remote host. A copied skill also supports `python scripts/skill_ai.py --agent --help`.
 
+### Ask AI about logs, files and links
+
+In the interactive log viewer press **A** or **F10 > AI > Ask about this log**. Type your question below the log preview. Exit the editor to resume at the same line. The saved-log viewer attaches the displayed preview only. Use the Jenkins full console for complete build output.
+
+Use **F10 > AI > Sources** or `/sources` in the AI editor to attach up to four UTF-8 text files or direct public HTTPS text URLs, each up to 4 MiB. Enter a local path or URL and submit with **Ctrl+O**. The client reads the source when you add it. A URL contacts the public host immediately. Redirects, private addresses, credentials in URLs, queries, compressed data and binary documents are unsupported. For private Jenkins logs use the authenticated console viewer.
+
+Open Sources again to see names and part counts. Close the list with **Q**, then enter a new source or one of these commands.
+
+| Input | Result |
+| --- | --- |
+| `part 1 3` | Include only part 3 of source 1 |
+| `auto 1` | Restore automatic selection for source 1 |
+| `remove 1` | Detach the first source |
+| `clear` | Detach all sources |
+
+The editor holds 24,000 characters. Sources are separate snapshots. The client divides text into 3,000-character parts and selects up to four parts total per request using question terms and error indicators. Review the numbered excerpts in the outbound preview. A model receives selected text and the draft, including any visible paths. It cannot read a local path on its own. No automatic sequence of paid requests runs. Model limits vary. Select individual parts or shorten the conversation if a provider rejects a request.
+
+Review and redact the draft and preview before sending. Removing a source leaves any text already copied into a draft or prior chat intact. Sources are not restored from saved chats. Reattach them to use them again.
+
 ### Choose a provider
 
 Use `--help` for routes. Use `/provider claude`, `/provider gemini` or another name to switch. This clears the model override. Use `/model ID` to set one or `/model` to reset. Set defaults with ASSISTANT_PROVIDER and ASSISTANT_MODEL. Verify model access with your provider. Usage can incur charges.

@@ -164,6 +164,14 @@ Open **J** for the affected build. Review the local diagnosis before retrying. A
 
 When Jenkins reports a missing binding, use **W** for workspace source or **S** for a checkout at the build revision. Choose **B** under Prerequisites to compare literal binding hints with accessible credential IDs. A matching ID alone cannot prove job access. Verify the kind in withCredentials and provision the approved deployment secret in the appropriate scope. Inventory reads metadata only. Provisioning requires separate approval.
 
+### Find a build and ask about its console
+
+From the connected Jenkins menu, choose **Y Build history** and browse to a job. Select a build by its displayed letter. **N** lists older builds and **P** lists newer builds. **R** refreshes history. Use **I Open console log** when you know the job path and number. Running builds show a snapshot. Reopen to refresh. Neither action submits a build.
+
+In the full console, search with **/** and press **A** on a relevant line or use **F10 > AI > Ask about this log**. The editor includes a temporary absolute path, up to 4,800 characters for short logs or a nearby excerpt for long ones, and space for your question. The full masked text is attached as a source. Close the editor to remove the temporary file and return to the console. If temporary storage is unavailable the source stays in memory. **U** opens the same editor from Troubleshoot. **A** in Troubleshoot still opens the compact diagnostic summary.
+
+Use **F10 > AI > Sources** to add the matching Jenkinsfile or public troubleshooting documentation. See [source selection and limits](../../common/README.md#ask-ai-about-logs-files-and-links). Check the preview for secrets. Masking is best effort.
+
 **Inspect a completed build without rebuilding.** Choose **R** on the connected menu, select the job with **B** or **T**, then choose **E** and enter its build number. Jenkins returns the matching completed build and console. The full masked console opens first. Close it with **Q**.
 
 - **F** reopens the full masked console in memory for this session. Search with **/** in the interactive viewer. Use **Q** to return. Shell commands and common secrets are masked. Other sensitive data can remain. The controller response limit is 4 MiB.

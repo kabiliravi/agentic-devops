@@ -450,9 +450,9 @@ def local_test(folder):
         return clean(f"{args[-1]} exit {result.returncode}\n" + out.read().decode("utf8", "replace"))
 
 
-def workspace(slug, folder, evidence):
+def workspace(slug, folder, evidence, attachment=None):
     with help_ui().screen():
-        return conversation(slug, folder, evidence)
+        return conversation(slug, folder, evidence, attachment)
 
 
 def bounded(text, limit):
@@ -565,7 +565,19 @@ def choose_chat(ui):
     return snapshot if approved else None
 
 
-def conversation(slug, folder, evidence):
+def log_session(slug, path, lines, cursor=0):
+    from ai_sources import Source
+    text = chat_text("\n".join(lines))
+    location = str(path.resolve()) if path else "in-memory console"
+    sample = text if len(text) <= 4800 else bounded(chat_text("\n".join(lines[max(0,cursor-4):cursor+6])),1600)
+    if len(text) > 4800:
+        sample = f"Near line {cursor+1} (review selected parts with Ctrl+O):\n" + sample
+    draft = "Log: " + location + "\n" + sample + "\n\nMy question:\n"
+    help_session(slug,evidence=draft,attachment=Source(location,text))
+
+
+def conversation(slug, folder, evidence, attachment=None):
+    import ai_sources
     from text_editor import edit
     if not folder:
         parent = Path(__file__).resolve().parent.parent
@@ -574,23 +586,35 @@ def conversation(slug, folder, evidence):
     log = clean(evidence[-6000:]) if evidence else latest_action(slug)
     drafts = {"H": "Diagnose this failure and suggest a fix and verification steps.\n" + log if log else "",
               "C": "", "R": ""}
+    sources = [attachment] if attachment else []
+    if attachment:
+        drafts["H"] = evidence
     mode = "H"
     history = transcript = last = ""
     ui = help_ui()
     names = {"H":"Troubleshoot", "R":"Ground in guides", "C":"Customize script or skill"}
     while True:
         title = names[mode] + " | " + profile_label() + " | F10 then A | Ctrl+O review"
+        if sources:
+            title = f"{len(sources)} sources | " + title
         value = edit(title, drafts[mode], limit=LIMIT, assistant={"reply": last})
         if value is None:
             return
-        if isinstance(value, str) and value.strip() == "/agent":
-            value = ("AGENT", drafts[mode])
+        if isinstance(value, str) and value.strip() in ("/agent","/sources"):
+            value = (value.strip()[1:].upper(), drafts[mode])
         if isinstance(value, tuple):
             command, drafts[mode] = value
+            if command == "SOURCES":
+                try:
+                    ai_sources.manage(sources,ui)
+                except ai_sources.SOURCE_ERRORS:
+                    ui.show_help("Source unavailable", "Check file, URL, part or source number. Use UTF-8 text up to 4 MiB or direct public HTTPS without query parameters.")
+                continue
             if command == "AGENT":
                 import assistant
                 context = "Skill: " + slug + "\nEvidence:\n" + log + "\nChat:\n" + bounded(history,8000)
                 context += "\nDraft:\n" + bounded(drafts[mode],3000)
+                context = bounded(context,8000) + ai_sources.context(sources,drafts[mode])
                 report = assistant.handoff(context, active_profile())
                 if report:
                     last = report
@@ -607,6 +631,7 @@ def conversation(slug, folder, evidence):
                         if snapshot:
                             _,mode,transcript,last,drafts = snapshot
                             history = bounded(transcript,16000)
+                            sources.clear()
                 except (OSError,ValueError,RecursionError,subprocess.SubprocessError) as exc:
                     if getattr(exc,"winerror",None)==2:
                         ui.show_help("Windows encryption unavailable",
@@ -617,6 +642,7 @@ def conversation(slug, folder, evidence):
             elif command == "CHAT":
                 ui.show_help("Conversation | Q returns",transcript or "No messages yet.")
             elif command == "CLEAR":
+                sources.clear()
                 history = transcript = last = ""
                 drafts = dict.fromkeys(names, "")
             elif command in ("SELECT","LOGIN"):
@@ -636,7 +662,8 @@ def conversation(slug, folder, evidence):
             return
         while True:
             try:
-                answer = run(slug, folder, prepared=(mode, value, history))
+                references = ai_sources.context(sources, value)
+                answer = run(slug, folder, prepared=(mode, value, history + references))
             except (OSError, ValueError, ImportError, RuntimeError, subprocess.SubprocessError):
                 print("Assistant interrupted. Check provider setup or local paths. Keeping your draft.")
                 answer = None
@@ -663,13 +690,13 @@ def conversation(slug, folder, evidence):
                 break
 
 
-def help_session(slug, folder=None, *, evidence=""):
+def help_session(slug, folder=None, *, evidence="", attachment=None):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("AI requests require an interactive terminal. Provider help follows.")
         help_ui().provider_help()
         return
     try:
-        workspace(slug, folder, evidence)
+        workspace(slug, folder, evidence, attachment)
     except (EOFError, KeyboardInterrupt):
         print("Returning to skill.")
     except (OSError, ValueError, TypeError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError, getpass.GetPassWarning, sqlite3.Error):

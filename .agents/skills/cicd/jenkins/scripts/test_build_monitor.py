@@ -142,6 +142,29 @@ Finished: FAILURE"""
         for private in ("hidden-command","hidden-token","hidden-material"):
             self.assertNotIn(private, "\n".join(local)+saved+auto+selected)
 
+    def test_latest_pins_build_without_submitting(self):
+        import guided_build
+        session.begin(self.c.url, "R", True)
+        self.c.read.side_effect = [{"lastBuild":{"number":42}}, DONE]
+        change = Mock()
+        with patch("builtins.input", side_effect=["team/demo","Latest"]), patch.object(monitor,"capture",return_value=None) as capture:
+            guided_build.run(self.c, Mock(side_effect=["T","E","0"]), change)
+        self.assertEqual(self.c.read.call_args_list[0].args,(PATH,"lastBuild[number]"))
+        self.assertEqual(self.c.read.call_args.args[0],PATH+"42/")
+        self.assertEqual(capture.call_args.args[2],42)
+        change.assert_not_called()
+
+    def test_latest_empty_or_running_never_falls_back(self):
+        import guided_build
+        for replies in ([{"lastBuild":None}], [{"lastBuild":{"number":42}},dict(DONE,building=True)]):
+            session.begin(self.c.url, "R", True)
+            self.c.read.side_effect = replies
+            change = Mock()
+            with patch("builtins.input",side_effect=["team/demo","latest"]):
+                guided_build.run(self.c, Mock(side_effect=["T","E","0"]), change)
+            change.assert_not_called()
+            self.c.request.assert_not_called()
+
     def test_wrong_build_number_stops_before_console(self):
         import guided_build
         session.begin(self.c.url, "R", True)

@@ -14,6 +14,12 @@ For session-only HTTP login, choose **A** and confirm with **y**. Enter declines
 
 ## Repair a Docker SSH bind failure
 
+In guided build step 2 choose **E** and enter a build number or **latest**.
+The CLI resolves the latest number once, checks that exact build and opens
+its console without submitting a job. If it is still running, use **Y** for
+history or try again later. There is no fallback to a different build.
+
+
 Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. This menu does not start a build.
 
 Choose **G Guided fix**. The Linux Docker daemon needs `/etc/ssh/ssh_known_hosts`

@@ -22,7 +22,7 @@ def check(condition, message):
 
 
 def command(argv, data=None):
-    result = subprocess.run(argv, input=data, capture_output=True, timeout=45)
+    result = subprocess.run(argv, input=data, capture_output=True, timeout=45, cwd="/")
     return result.returncode, result.stdout
 
 
@@ -40,11 +40,13 @@ def daemon(prefix):
           "Run directly on the Linux daemon host.")
     docker = prefix+[DOCKER]
     code, context = command(docker+["context","show"])
-    check(not code and context.strip()==b"default","Expected local default Docker context. Check login, socket and sudo access.")
+    check(not code, "Cannot run docker context show as the executor. Check /usr/bin/docker and sudo permission to run as that account.")
+    check(context.strip()==b"default","Custom Docker context. Verify the actual daemon before continuing.")
     code, endpoint = command(docker+["context","inspect","default","--format",'{{.Endpoints.docker.Host}}'])
     check(not code and endpoint.strip()==b"unix:///var/run/docker.sock","Remote or custom socket. Confirm the daemon host manually.")
     code, name = command(docker+["info","--format","{{.Name}}"])
-    check(not code and name.strip()==platform.node().encode(),"Daemon unavailable or hostname mismatch. Verify the Jenkins node and daemon.")
+    check(not code, "Docker info failed as the executor. Check the service and socket access using Docker setup > A.")
+    check(name.strip()==platform.node().encode(),"Daemon hostname mismatch. Verify the Jenkins node and daemon.")
     print("Verified local Docker endpoint and daemon name:",platform.node())
     return docker
 
@@ -156,9 +158,21 @@ def choose_source(ui, host):
         print("P trusts every entry system-wide. Prefer a reviewed managed file for multiple destinations.")
 
 
+def repair_session(ui, hints):
+    """Retry only after explicit input, with fresh host checks and approvals."""
+    while True:
+        ui.begin_run("K")
+        if guide(ui, hints) != "stopped":
+            ui.ask("Enter to return to Jenkins. Rebuild only after a smoke test PASS")
+            return
+        if ui.ask("R to retry checks on this connection, Enter returns to Jenkins").strip().upper() != "R":
+            return
+
+
 def guide(ui, hints=None):
     guided = hints is not None
     hints = hints or {}
+    stage = "executor login and sudo validation"
     try:
         node = platform.node()
         print("1/4 | Verify Docker on Linux host:", node, "| Compare with the actual Jenkins executor and Docker daemon.")
@@ -166,10 +180,13 @@ def guide(ui, hints=None):
         check(re.fullmatch("[a-z_][a-z0-9_-]{0,31}",user),"Invalid OS account.")
         if os.geteuid() and ui.ask("Type SUDO for local sudo validation if required, Enter uses existing access")=="SUDO":
             check(subprocess.run(["/usr/bin/sudo","-v"],timeout=90).returncode==0,"Sudo validation failed.")
-        prefix, home = as_user(user)
-        print("Executor home:", home, "| personal known_hosts present:",(home/".ssh/known_hosts").is_file())
-        print("This check uses the account's default context. Confirm the build has no endpoint overrides.")
+        # sudo -v caches authorization. Python still runs as the SSH login.
+        # The executor's private SSH directory is unrelated to this system mount.
+        prefix, _ = as_user(user)
+        stage = "Docker endpoint check"
+        print("Checking Docker as", user, "| Confirm the build has no endpoint overrides.")
         docker = daemon(prefix)
+        stage = "system SSH directory and trust file inspection"
         check(DEST.parent.resolve()==DEST.parent and DEST.parent.is_dir()
               and DEST.parent.stat().st_uid==0 and not DEST.parent.stat().st_mode & 0o022,
               "Check SSH directory type, ownership and permissions.")
@@ -187,6 +204,7 @@ def guide(ui, hints=None):
         if not fingerprint:
             return
         print("3/4 | Check system trust. Existing files will never be replaced.")
+        stage = "public host-key verification"
         if not exists:
             if guided:
                 choice = choose_source(ui, host)
@@ -209,17 +227,20 @@ def guide(ui, hints=None):
             print("Rollback requires host owner review and removal of this unchanged new file only.")
             if ui.ask("Type INSTALL "+node+" to approve the entire file")!="INSTALL "+node:
                 return
+            stage = "system trust installation and read-back"
             elevated = [] if os.geteuid()==0 else ["/usr/bin/sudo","-n","--"]
             check(daemon(prefix)==docker,"Host changed.")
             code,_ = command(elevated+["/bin/sh","-c",INSTALL],data)
             check(not code and inspect(DEST) and DEST.read_bytes()==data,
                   "Installation not verified. Check privileges and destination before retrying.")
+        stage = "installed system trust verification"
         trusted(DEST.read_bytes(),host,fingerprint)
         code,_ = command(prefix+["/usr/bin/test","-r",str(DEST)])
         check(not code,"Executor cannot read the installed file.")
         ui.event("ssh_trust_verified")
         print("Host entry and executor read access verified. No service restart requested.")
         print("4/4 | Test only the mount in a local image. No network, image pull, deployment or rebuild.")
+        stage = "local image inspection and mount test"
         image = ui.ask("Approved local image and tag, type SKIP to skip smoke test",default=hints.get("image",""))
         if not image or image == "SKIP":
             return
@@ -243,11 +264,17 @@ def guide(ui, hints=None):
         check(not code,"Container test failed. Check shell, image user and mount permissions.")
         ui.event("mount_verified")
         print("PASS | Read-only mount readable. Return to Jenkins R and review parameters before one approved rebuild.")
+        return
+    except PermissionError as exc:
+        target = ascii(str(exc.filename)) if exc.filename else "requested resource"
+        print("Permission denied during", stage, "|", target)
+        print("Verify the login, executor and authorized access. Do not loosen private SSH permissions.")
     except FileNotFoundError as exc:
         print("Missing file or executable:", exc.filename, "| Check the approved path and OpenSSH client tools.")
     except KeyError:
         print("Executor OS account not found. Verify this is the build node and confirm the service account.")
     except (ValueError,OSError,subprocess.TimeoutExpired) as exc:
-        ui.event("trust_check_stopped")
-        print("Stopped |",str(exc) if isinstance(exc,ValueError) else type(exc).__name__,
+        print("Stopped during",stage,"|",str(exc) if isinstance(exc,ValueError) else type(exc).__name__,
               "| Inspect host state before retrying. Never bypass SSH host verification.")
+    ui.event("trust_check_stopped")
+    return "stopped"

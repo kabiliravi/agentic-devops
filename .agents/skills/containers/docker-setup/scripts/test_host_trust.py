@@ -2,7 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock,patch
+from unittest.mock import MagicMock,Mock,patch
 import host_trust as ht
 
 
@@ -128,3 +128,43 @@ class HostTrust(unittest.TestCase):
             self.assertIn("--network=none",run.call_args.args[0])
             ui.event.assert_called_with("mount_verified")
             self.assertEqual(ui.ask.call_args_list[2].kwargs["default"],"demo.test")
+
+    def test_private_executor_home_is_never_probed_after_sudo(self):
+        ui=Mock()
+        ui.ask.side_effect=["jenkins","SUDO",""]
+        private_home=MagicMock(spec=Path)
+        private_home.__truediv__.side_effect=PermissionError("private Jenkins home")
+        prefix=["sudo","-n","-H","-u","jenkins","--"]
+        with (patch.object(ht.os,"geteuid",return_value=1000,create=True),
+              patch.object(ht.subprocess,"run",return_value=Mock(returncode=0)) as sudo,
+              patch.object(ht,"as_user",return_value=(prefix,private_home)),
+              patch.object(ht,"daemon",return_value=["docker"]) as daemon,
+              patch.object(ht,"inspect",return_value=False) as inspect,
+              patch.object(ht,"DEST") as dest):
+            dest.parent.resolve.return_value=dest.parent
+            dest.parent.stat.return_value.st_uid=0
+            dest.parent.stat.return_value.st_mode=0o755
+            ht.guide(ui,{})
+            sudo.assert_called_once_with(["/usr/bin/sudo","-v"],timeout=90)
+            self.assertFalse(private_home.mock_calls)
+            daemon.assert_called_once_with(prefix)
+            inspect.assert_called_once_with(dest)
+
+    def test_retry_only_on_explicit_request(self):
+        ui=Mock()
+        ui.ask.side_effect=["R",""]
+        with patch.object(ht,"guide",side_effect=["stopped","stopped"]) as guide:
+            ht.repair_session(ui,{})
+        self.assertEqual(guide.call_count,2)
+        self.assertEqual(ui.begin_run.call_count,2)
+
+    def test_permission_error_names_stage_and_path(self):
+        ui=Mock()
+        ui.ask.return_value="jenkins"
+        with (patch.object(ht.os,"geteuid",return_value=0,create=True),
+              patch.object(ht,"as_user",return_value=([],None)),
+              patch.object(ht,"daemon",side_effect=PermissionError(13,"Denied","/usr/bin/docker")),
+              patch("builtins.print") as output):
+            self.assertEqual(ht.guide(ui,{}),"stopped")
+            self.assertIn("Docker endpoint check",str(output.call_args_list))
+            self.assertIn("/usr/bin/docker",str(output.call_args_list))

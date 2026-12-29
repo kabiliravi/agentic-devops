@@ -122,10 +122,8 @@ def main():
                 if platform.system() != "Linux":
                     print("SSH trust repair needs the Linux Docker daemon host. Return and select S or K.")
                     return
-                from host_trust import guide
-                ui.begin_run("K")
-                guide(ui, hints)
-                ui.ask("Enter to return to Jenkins. Verify the smoke result before rebuilding")
+                from host_trust import repair_session
+                repair_session(ui, hints)
                 return
             actions = [("D", "🔍", "Discover Docker and prerequisites"),
                        ("T", "🧪", "Test CLI and local Engine"),

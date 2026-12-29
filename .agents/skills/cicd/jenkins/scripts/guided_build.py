@@ -187,7 +187,7 @@ def run(c, menu, change, *, existing_build=None):
             actions.update(B="Browse jobs and folders", T="Type full Jenkins job name")
         elif step == 1 and queue is None:
             actions.update(B="Review build | detect parameters", P="Review parameters and defaults",
-                           E="Examine an existing build number (read only)",
+                           E="Examine a build by number or latest (read only)",
                            D="Delete selected job | review first, no build")
         elif step == 2 and not number:
             actions["Q"] = "Continue monitoring this queue item"
@@ -224,19 +224,30 @@ def run(c, menu, change, *, existing_build=None):
                     session.remember("job", job)
                     step = reached = 1
             elif key == "E" and step == 1:
-                value = terminal.ask("Existing build number > ").strip()
-                if not value.isascii() or not value.isdecimal() or len(value) > 15 or int(value) < 1:
-                    print("Enter a positive build number.")
+                value = terminal.ask("Existing build number or latest (Enter cancels) > ").strip()
+                if not value:
                     continue
                 try:
-                    meta = c.read(path + str(int(value)) + "/", "number,building,result")
-                    if (meta.get("number") != int(value) or meta.get("building") is not False
-                            or meta.get("result") not in monitor.RESULTS):
-                        raise Problem("Choose a completed build with a matching number.")
+                    if value.lower() == "latest":
+                        last = c.read(path, "lastBuild[number]").get("lastBuild")
+                        selected = last.get("number") if isinstance(last, dict) else None
+                        if type(selected) is not int or not 0 < selected < 10**15:
+                            raise Problem("No latest build visible. Check job history and read permissions.")
+                        print("Latest build resolved to #"+str(selected))
+                    elif value.isascii() and value.isdecimal() and len(value) <= 15 and int(value) > 0:
+                        selected = int(value)
+                    else:
+                        print("Enter a positive build number or latest.")
+                        continue
+                    meta = c.read(path + str(selected) + "/", "number,building,result")
+                    if type(meta.get("number")) is not int or meta["number"] != selected:
+                        raise Problem("Build number mismatch. Refresh job history.")
+                    if meta.get("building") is not False or meta.get("result") not in monitor.RESULTS:
+                        raise Problem(f"Build #{selected} is not complete. Use Y Build history or retry later.")
                 except Problem as exc:
                     print("Build unavailable |", exc)
                     continue
-                number, state = int(value), meta["result"]
+                number, state = selected, meta["result"]
                 existing = True
                 step = reached = 4
                 show()

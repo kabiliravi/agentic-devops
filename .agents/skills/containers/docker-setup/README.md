@@ -8,6 +8,14 @@
 
 ## Jenkins Docker SSH trust
 
+After **SUDO**, the wizard checks the Docker endpoint as the executor. It
+does not inspect the executor's private SSH directory. Keep its permissions
+unchanged. If a check stops, read the failing stage and path, correct the
+cause, then enter **R** to retry on the same guided SSH connection. Enter
+returns to Jenkins. Each retry verifies current state and renews approvals.
+If Docker access fails, use Docker setup **A** to inspect the account and socket.
+
+
 From Jenkins use **M** then **G**. After SSH target selection the wizard opens
 automatically on Linux. Confirm all suggestions against the failed revision.
 When the system file is missing, choose **F** for a single verified key,

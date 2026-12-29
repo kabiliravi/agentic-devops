@@ -105,7 +105,8 @@ def run(c, menu, change):
         if step == 0 and queue is None:
             actions.update(B="Browse jobs and folders", T="Type full Jenkins job name")
         elif step == 1 and queue is None:
-            actions.update(B="Review standard build", P="Review parameterized build")
+            actions.update(B="Review standard build", P="Review parameterized build",
+                           D="Delete selected job | review first, no build")
         elif step == 2 and not number:
             actions["Q"] = "Continue monitoring this queue item"
         elif step >= 3:
@@ -133,6 +134,23 @@ def run(c, menu, change):
                     job, path = selected, monitor.route_for(selected)
                     session.remember("job", job)
                     step = reached = 1
+            elif key == "D":
+                if step == 1 and queue is None:
+                    from job_admin import administration
+                    print("Review deletion of", job, "on", c.url, "| No build will start.")
+                    try:
+                        removed = administration(c, menu, "D", path)
+                    except (Problem, OSError) as exc:
+                        print("Deletion blocked or unverified |", exc, "Check the job list before retrying.")
+                        removed = None
+                    if removed:
+                        session.forget_job(job)
+                    if removed is not False:
+                        job = path = ""
+                        step = reached = 0
+                    else:
+                        print("Cancelled. No job deleted.")
+                continue
             elif step in (1, 2):
                 if queue is None:
                     try:

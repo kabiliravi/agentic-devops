@@ -232,13 +232,14 @@ def remove_job(c,name):
     print(c.url,"|",name,"|",data["_class"],"| Last build",last.get("number","none"),clean(last.get("result")))
     print("Permanent deletion includes configuration, history and artifacts. Check dependencies and backups first.")
     if not approved("DELETE JOB "+name):
-        return
+        return False
     if snapshot(c,name)!=(data,raw):
         raise Problem("Job changed. Review again.")
     code,_,_=c.request(path+"doDelete",body=b"")
     if code not in (200,204,302,303) or any(r["name"]==name.split("/")[-1] for r in jobs(c,parent(path))):
         raise Problem("Deletion unverified. Inspect Jenkins before retrying.")
     print("Verified absent from Jenkins job list",name)
+    return True
 
 
 def administration(client,menu,key,path=None):
@@ -249,7 +250,9 @@ def administration(client,menu,key,path=None):
     with ExitStack() as scope:
         c=secure_job_client(client,scope,"Jenkins API administration")
         if not c:
-            return
+            return False
+        if key=="D" and path:
+            return remove_job(c,job_name(path))
         if key=="C":
             if not path:
                 name=browse(c,menu)

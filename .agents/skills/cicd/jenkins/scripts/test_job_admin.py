@@ -75,3 +75,16 @@ class Admin(unittest.TestCase):
         with patch("job_admin.approved",return_value=True):
             admin.remove_job(self.c,"probe")
         self.c.request.assert_called_with("job/probe/doDelete",body=b"")
+
+    def test_guided_delete_never_builds(self):
+        import guided_build
+        for result in (True,False,admin.Problem("Busy")):
+            menu=Mock(side_effect=["B","D","0"])
+            submit=Mock()
+            with patch("guided_build.session") as session, patch("guided_build.browse",return_value="team/probe"), patch("job_admin.administration",side_effect=[result]) as delete:
+                guided_build.run(self.c,menu,submit)
+                delete.assert_called_once_with(self.c,menu,"D","job/team/job/probe/")
+                submit.assert_not_called()
+                self.assertIn("D",menu.call_args_list[1].args[1])
+                self.assertEqual(session.forget_job.called,result is True)
+                self.assertIn("Build 2/5" if result is False else "Build 1/5",menu.call_args.args[0])

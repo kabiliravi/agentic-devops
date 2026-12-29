@@ -169,6 +169,15 @@ class Session:
             self.restore = {}
             self.save()
 
+    def forget_job(self, name):
+        if self.scope is None:
+            return
+        for fields in (self.scope, self.restore, self.last["fields"]):
+            if fields.get("job") == name:
+                fields.pop("job", None)
+                fields.pop("number", None)
+        self.save()
+
     def remember(self, field, value):
         if self.scope is None or not safe(field, value):
             return

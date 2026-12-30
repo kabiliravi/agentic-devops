@@ -29,8 +29,10 @@ daemon and deployment server can be three different machines.
 
 1. **G** checks accessible sibling Git checkout roots for a unique
    `<job>.Jenkinsfile`. Check the suggested file, revision, deployment hostname,
-   image and user. Enter accepts these public suggestions. **M** selects manual
-   input. With no unique match use **A** to choose a file or enter details yourself.
+   image and user. Use the arrow keys and Enter or press a menu letter.
+   **C** continues to host selection and defers verification to the Linux wizard.
+   Choose **C** if unsure. **H** explains the options and **M** ignores the file
+   suggestions for this run. Esc returns without connecting. With no unique match use **A** to choose a file or enter details yourself.
    Choose **S** for SSH, **K** for a login key or **L** on the Linux daemon.
 2. Choose the fingerprint source using the table below. Confirm the exact
    deployment name. A differing name or daemon address prompts for correction.
@@ -39,11 +41,11 @@ daemon and deployment server can be three different machines.
 
    | Source | What to do |
    |---|---|
-   | Previously verified workstation key | If the wizard finds one matching entry in `~/.ssh/known_hosts`, type **PIN** only if independently verified and approved for system-wide trust. Only the fingerprint accompanies the public hints. |
+   | Previously verified workstation key | If the wizard finds one matching entry in `~/.ssh/known_hosts`, choose **P** on the review screen only if independently verified and approved for system-wide trust. Only the fingerprint accompanies the public hints. |
    | Deployment server is the verified daemon machine | Type **LOCAL** at the fingerprint prompt to read its root-managed Ed25519 public host key. A shared address alone does not establish identity. |
    | Separate deployment server without a verified saved key | Obtain its SHA256 fingerprint from trusted inventory or its administrator using `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` on the destination console. Use the public file for the actual key algorithm. |
 
-   **PIN** and **LOCAL** automatically compare the offered key when the trust
+   **P** on the review screen and **LOCAL** automatically compare the offered key when the trust
    file is missing. No private key is read. If the comparison fails, stop and
    verify the destination and key with its owner.
 
@@ -64,9 +66,11 @@ daemon and deployment server can be three different machines.
 **A** accepts an absolute checkout directory or a single Jenkinsfile. It finds
 literal mount references and SSH transfer markers so you can assess how many
 jobs might share the dependency. Dynamic configuration can be missed. Check
-the revision. **A** inside the results viewer prepares AI help. **Q** returns to
-selection. Enter the row number and review the suggested SSH host, container
-image and user. **USE** passes the selected suggestions into **G**. The SSH
+the revision. Pick a Jenkinsfile by name using arrows and Enter.
+Use **N** and **P** to page through longer lists. **L** opens the report,
+**A** in the viewer prepares AI help and **Q** returns to file selection.
+Selecting a file opens the settings review. Esc in the picker keeps the prior
+selection. No build number or file index is needed. The SSH
 transport stages them temporarily on the selected host. No Jenkinsfile,
 credentials or approvals are included. **V** reopens results in this menu.
 Skip the check entirely when you already know the deployment settings.

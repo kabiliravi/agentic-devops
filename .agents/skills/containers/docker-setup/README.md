@@ -9,7 +9,7 @@
 ## Jenkins Docker SSH trust
 
 **G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
-a sibling Git checkout. Confirm the exact deployment host. **PIN** compares
+a sibling Git checkout. Confirm the exact deployment host. Choose **C** to verify later if unsure. **P** on the settings review compares
 a previously verified workstation fingerprint. **LOCAL** at the fingerprint
 prompt reads the daemon's Ed25519 public key only when it is also the
 deployment server. Both options automate retrieval for a missing file.

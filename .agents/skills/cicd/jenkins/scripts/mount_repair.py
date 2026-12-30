@@ -58,32 +58,40 @@ def audit(root):
     return [label for label, _ in scan(root)]
 
 
-def review(rows, job, number):
+def review(rows, job, number, menu):
+    """Pick a filename directly. The build number is context, never a list index."""
     import skill_ai
     lines = [f"{len(rows)} matching Jenkinsfiles | {PATH}",
-             "One missing file can block multiple jobs. Matches do not prove a shared daemon.",
-             "Verify the checkout revision. Q returns to selection."]
-    lines += [f"{i}. {label}" for i, (label, _) in enumerate(rows, 1)]
+             "Check the revision. Matching paths do not prove a shared daemon.",
+             "Q returns to file selection."] + [label for label, _ in rows]
     if not rows:
-        lines.append("No literal reference found. Check shared libraries and dynamic arguments.")
-    if ui.VT:
-        with ui.screen():
-            ui.reader(f"SSH mount impact | {job} #{number}", lines, ui.key,
-                      assistant=lambda cursor: skill_ai.log_session("jenkins", None, lines, cursor))
-    else:
-        print(*lines, sep="\n")
-    if not rows:
-        return {}
-    raw = terminal.ask("Jenkinsfile number for repair hints, Enter skips > ").strip()
-    if not raw:
-        return {}
-    if not re.fullmatch("[0-9]{1,8}", raw) or not 1 <= int(raw) <= len(rows):
-        raise ValueError("Choose a listed number. Use V to reopen results.")
-    label, hints = rows[int(raw)-1]
-    print(label, "| Unverified suggestions:", hints or "Enter details on the daemon.")
-    if terminal.ask("Type USE to carry these suggestions to Docker setup, Enter skips > ") == "USE":
-        return hints
-    return {}
+        ui.show_help("No matching files", "No literal mount found. Check shared libraries and dynamic arguments.")
+        return None
+    keys = "ABCDEFGHIJ"
+    start = 0
+    while True:
+        page = dict(zip(keys, rows[start:start+len(keys)]))
+        choices = {key: label for key,(label,_) in page.items()}
+        if start:
+            choices["P"] = "Previous files"
+        if start+len(keys) < len(rows):
+            choices["N"] = "More files"
+        choices["L"] = "View all matches and ask AI"
+        choices["0"] = "Keep current selection"
+        pick = menu(f"Choose a Jenkinsfile | {job} | page {start//len(keys)+1}", choices)
+        if pick == "0":
+            return None
+        if pick in page:
+            return page[pick]
+        if pick == "L":
+            if ui.VT:
+                with ui.screen():
+                    ui.reader(f"SSH mount impact | {job} #{number}", lines, ui.key,
+                              assistant=lambda cursor: skill_ai.log_session("jenkins", None, lines, cursor))
+            else:
+                print(*lines, sep="\n")
+        elif pick in ("N","P"):
+            start += len(keys) if pick=="N" else -len(keys)
 
 
 def discover_job(job, workspace=None):
@@ -143,14 +151,43 @@ def workstation_pin(host):
     return None
 
 
+def guide_options(selected, menu):
+    label, hints = selected or ("No file selected", {})
+    host = hints.get("host", "")
+    pin = workstation_pin(host) if host else None
+    while True:
+        print("Pipeline (verify the revision):", label)
+        print("Deployment server:", host or "Enter on the Docker host")
+        print("Container image:", hints.get("image","Enter later"))
+        print("Container user:", hints.get("user","Image default"))
+        print("Next, connect to the Linux machine running Docker. No file changes or rebuild yet.")
+        choices = {"C":"Choose Docker host | verify deployment key later (use if unsure)"}
+        if pin:
+            print("Saved key for",host,"|",pin)
+            print("Unsure who verified this key? Choose C.")
+            choices["P"] = "Use saved fingerprint only if previously verified and approved for system trust"
+        if hints:
+            choices["M"] = "Ignore file suggestions and enter settings manually"
+        choices["H"] = "Help me choose a verification method"
+        choices["0"] = "Back without connecting"
+        choice = menu("Review settings | choose how to continue", choices)
+        if choice=="0":
+            return None
+        if choice=="C":
+            return dict(hints)
+        if choice=="P" and pin:
+            return dict(hints, fingerprint=pin)
+        if choice=="M":
+            return {}
+        ui.show_help("Which key should I use?",
+                     "C is the safe choice if unsure. Choose S for SSH or K for a login key on the next screen.\n"
+                     "If the verified Docker machine is also the deployment server, use LOCAL at the fingerprint prompt.\n"
+                     "Otherwise obtain the deployment server fingerprint from its administrator.\n"
+                     "P compares the saved workstation key. Only use a key already verified independently.\n"
+                     "INSTALL and SMOKE require separate approval.")
+
+
 def launch_guide(hints):
-    hints = dict(hints)
-    pin = workstation_pin(hints.get("host",""))
-    if pin:
-        print("Workstation known_hosts entry for", hints["host"], pin)
-        print("Use only if independently verified earlier and approved for system-wide use.")
-        if terminal.ask("Type PIN to compare this fingerprint, Enter for other sources > ").strip()=="PIN":
-            hints["fingerprint"] = pin
     from runtime import open_setup
     name = "SKILL_BIND_HINTS"
     previous = os.environ.get(name)
@@ -197,7 +234,7 @@ def export(job,number,state,full,findings,report="",root=None):
 
 
 def repair(job,number,state,full,findings,menu):
-    results, hints = None, {}
+    results, selected = None, None
     while True:
         action = menu(f"Docker bind repair | {job} #{number}",{
             "G":"Guided fix | connect to Docker host, verify SSH key and test mount",
@@ -210,26 +247,7 @@ def repair(job,number,state,full,findings,menu):
         if action=="0":
             return
         try:
-            if action=="G":
-                if results is None:
-                    found = discover_job(job)
-                    if found:
-                        source, results = found
-                        print("Matching local file:", ascii(str(source)))
-                        print("Check the failed revision. Suggested public settings:", results[0][1])
-                        pick = terminal.ask("Enter uses these suggestions, M for manual entry, B to go back > ").strip().upper()
-                        if pick not in ("", "M"):
-                            results = None
-                            continue
-                        hints = results[0][1] if not pick else {}
-                print("1. Choose the Linux Docker daemon host, not the SSH deployment destination.")
-                print("2. S connects via SSH, K selects a login key, L runs here on Linux.")
-                print("3. Verify the daemon. Use an approved saved key, same-host public key or owner fingerprint.")
-                print("4. Review before INSTALL and SMOKE. No automatic deployment or rebuild.")
-                print("Selected public suggestions:", hints or "none")
-                if not terminal.ask("Enter opens host selection, B goes back > ").strip():
-                    launch_guide(hints)
-            elif action in ("A","V"):
+            if action in ("A","V"):
                 if action=="A":
                     raw = terminal.ask("Absolute checkout directory OR Jenkinsfile path (Enter cancels) > ").strip().strip('"')
                     if not raw:
@@ -237,9 +255,20 @@ def repair(job,number,state,full,findings,menu):
                     root = Path(raw)
                     if not root.is_absolute() or root.is_symlink():
                         raise ValueError("Use an absolute, unlinked checkout directory or Jenkinsfile path.")
-                    results, hints = None, {}
                     results = scan(root.resolve(strict=True))
-                hints = review(results, job, number)
+                picked = review(results, job, number, menu)
+                if picked is None:
+                    continue
+                selected = picked
+            if action in ("G","A","V"):
+                if selected is None and results is None:
+                    found = discover_job(job)
+                    if found:
+                        source, results = found
+                        selected = (ascii(str(source)), results[0][1])
+                hints = guide_options(selected, menu)
+                if hints is not None:
+                    launch_guide(hints)
             elif action=="D":
                 print("Use the actual Linux Docker daemon host, which can differ from the controller.")
                 open_setup("docker-setup")

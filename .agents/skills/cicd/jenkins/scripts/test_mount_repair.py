@@ -43,13 +43,13 @@ class Incident(unittest.TestCase):
             self.assertEqual(m.scan(path)[0][1], hints)
             self.assertEqual(m.audit(path), m.audit(path.parent))
             with patch.object(m.ui,"VT",False), patch.object(m,"launch_guide") as start, \
-                 patch("terminal.ask",side_effect=[str(path),"","1","USE",""]):
-                m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["A","V","G","0"]))
+                 patch("terminal.ask",side_effect=[str(path)]):
+                m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["A","0","V","A","C","0"]))
             start.assert_called_once_with(hints)
 
     def test_cancel_and_restore_handoff(self):
         with patch("terminal.ask",return_value="B"), patch("runtime.open_setup") as start:
-            m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["G","0"]))
+            m.repair("sample",1,"FAILURE",[],[],Mock(side_effect=["G","0","0"]))
             start.assert_not_called()
             with patch.dict(m.os.environ, {"SKILL_BIND_HINTS":"previous"}):
                 start.side_effect=OSError
@@ -89,17 +89,30 @@ class Incident(unittest.TestCase):
                 found=m.discover_job("demo",root)
             with patch.object(m,"discover_job",return_value=found), patch.object(m,"launch_guide") as launch, \
                     patch("terminal.ask",side_effect=["",""]):
-                m.repair("demo",1,"FAILURE",[],[],Mock(side_effect=["G","0"]))
+                m.repair("demo",1,"FAILURE",[],[],Mock(side_effect=["G","C","0"]))
                 launch.assert_called_once_with({"host":"demo.test"})
 
     def test_pin_is_optional_and_not_saved(self):
         fp="SHA256:"+"+"*43
         hints={"host":"demo.test"}
-        with patch.object(m,"workstation_pin",return_value=fp), patch("terminal.ask",side_effect=["","PIN"]), \
-             patch("runtime.open_setup") as start:
+        with patch.object(m,"workstation_pin",return_value=fp), patch("runtime.open_setup") as start:
             seen=[]
             start.side_effect=lambda _:seen.append(json.loads(m.os.environ["SKILL_BIND_HINTS"]))
-            m.launch_guide(hints)
-            m.launch_guide(hints)
+            for key in ("C","P"):
+                m.launch_guide(m.guide_options(("demo.Jenkinsfile",hints),Mock(return_value=key)))
             self.assertEqual(seen,[{"host":"demo.test"},{"host":"demo.test","fingerprint":fp}])
             self.assertNotIn("fingerprint",hints)
+
+    def test_file_picker_pages_and_cancel_preserve_selection(self):
+        rows=[(f"file{i}.Jenkinsfile",{"host":f"server{i}"}) for i in range(13)]
+        with patch("terminal.ask", side_effect=AssertionError("No numeric prompt")):
+            self.assertEqual(m.review(rows,"demo",33,Mock(side_effect=["N","C"])),rows[12])
+            with patch.object(m,"discover_job",return_value=("demo.Jenkinsfile",[rows[0]])), \
+                 patch.object(m,"launch_guide") as start, patch.object(m,"workstation_pin",return_value=None):
+                m.repair("demo",33,"FAILURE",[],[],Mock(side_effect=["G","0","V","0","G","C","0"]))
+                start.assert_called_once_with(rows[0][1])
+
+    def test_guide_help_and_manual_choice(self):
+        with patch.object(m.ui,"show_help") as help_view, patch.object(m,"workstation_pin",return_value="pin"):
+            self.assertEqual(m.guide_options(("file",{"host":"demo.test"}),Mock(side_effect=["H","M"])),{})
+            help_view.assert_called_once()

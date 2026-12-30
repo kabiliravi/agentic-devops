@@ -9,6 +9,14 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 
 ## Jenkins Docker SSH trust
 
+**G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
+a sibling Git checkout. Confirm the exact deployment host. **PIN** compares
+a previously verified workstation fingerprint. **LOCAL** at the fingerprint
+prompt reads the daemon's Ed25519 public key only when it is also the
+deployment server. Both options automate retrieval for a missing file.
+With neither source, supply an independently verified fingerprint. A network
+response alone never authorizes installation.
+
 From Jenkins use **M** then **G**. After SSH target selection the wizard opens
 automatically on Linux. Confirm all suggestions against the failed revision.
 When the system file is missing, choose **F** for a single verified key,

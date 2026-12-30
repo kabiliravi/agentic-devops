@@ -168,3 +168,39 @@ class HostTrust(unittest.TestCase):
             self.assertEqual(ht.guide(ui,{}),"stopped")
             self.assertIn("Docker endpoint check",str(output.call_args_list))
             self.assertIn("/usr/bin/docker",str(output.call_args_list))
+
+    def test_correct_daemon_ip_without_reconnecting(self):
+        ui=Mock()
+        ui.ask.side_effect=["192.0.2.5:22","","demo.test:22"]
+        self.assertEqual(ht.destination(ui,"demo.test"),"demo.test")
+        ui.ask.side_effect=["demo.test:0","[demo.test]:2222"]
+        self.assertEqual(ht.destination(ui,""),"[demo.test]:2222")
+
+    def test_local_pin_uses_public_file(self):
+        fp="SHA256:"+"a"*43
+        with patch.object(ht.Path,"lstat",return_value=Mock(st_uid=0,st_mode=0o100644)), \
+             patch.object(ht,"command",return_value=(0,("256 "+fp).encode())) as run:
+            self.assertEqual(ht.local_pin(),fp)
+            self.assertTrue(run.call_args.args[0][-1].endswith(".pub"))
+
+    def test_workstation_key_is_bound_to_host(self):
+        fp="SHA256:"+"+"*43
+        hints={"host":"demo.test","fingerprint":fp}
+        ui=Mock()
+        ui.ask.side_effect=["jenkins","node","demo.test",""]
+        with (patch.object(ht.os,"geteuid",return_value=0,create=True),
+              patch.object(ht,"as_user",return_value=([],None)),
+              patch.object(ht,"daemon",return_value=["docker"]),
+              patch.object(ht.platform,"node",return_value="node"),
+              patch.object(ht,"inspect",return_value=False),
+              patch.object(ht,"fetch_verified",return_value=b"sample") as fetch,
+              patch.object(ht,"DEST") as dest,patch.object(ht,"command") as run):
+            dest.parent.resolve.return_value=dest.parent
+            dest.parent.stat.return_value.st_uid=0
+            dest.parent.stat.return_value.st_mode=0o755
+            ht.guide(ui,hints)
+            fetch.assert_called_once_with("demo.test",fp)
+            run.assert_not_called()
+            ui.ask.side_effect=["jenkins","node","other.test","USE",""]
+            ht.guide(ui,hints)
+            self.assertEqual(fetch.call_count,1)

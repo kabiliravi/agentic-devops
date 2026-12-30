@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import shutil
+import subprocess
 
 import terminal
 from runtime import ui
@@ -84,7 +86,71 @@ def review(rows, job, number):
     return {}
 
 
+def discover_job(job, workspace=None):
+    """Inspect only an exact job-named file at a sibling Git checkout root."""
+    name = job.rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,180}", name):
+        return None
+    try:
+        if workspace is None:
+            repo = next((p for p in Path(__file__).resolve().parents if (p/".git").exists()), None)
+            if not repo or repo.parent == repo.parent.parent:
+                return None
+            workspace = repo.parent
+        candidates = []
+        for folder in workspace.iterdir():
+            try:
+                if folder.name.startswith(".") or not folder.is_dir() or folder.resolve() != folder:
+                    continue
+                path = folder/(name + ".Jenkinsfile")
+                if (folder/".git").exists() and path.is_file() and path.resolve() == path:
+                    candidates.append(path)
+            except (OSError, RuntimeError):
+                # Unrelated sibling checkouts may be restricted to another user.
+                continue
+        if len(candidates) == 1:
+            rows = scan(candidates[0])
+            if rows:
+                return candidates[0], rows
+    except (ValueError, OSError, RuntimeError):
+        pass
+    return None
+
+
+def workstation_pin(host):
+    """Suggest only a single previously recorded, exact host key. No network."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host):
+        return None
+    try:
+        path = Path.home()/".ssh/known_hosts"
+        exe = shutil.which("ssh-keygen")
+        if not exe or not path.is_file() or path.resolve() != path:
+            return None
+        result = subprocess.run([exe, "-F", host, "-f", str(path)], capture_output=True, timeout=5)
+        matches = [line.split() for line in result.stdout.splitlines() if line and not line.startswith(b"#")]
+        if result.returncode or len(matches) != 1:
+            return None
+        parts = matches[0]
+        if len(parts) < 3 or not (parts[0].startswith(b"|1|") or host.encode() in parts[0].split(b",")):
+            return None
+        info = subprocess.run([exe, "-E", "sha256", "-lf", "-"],
+                              input=b" ".join(parts[1:3])+b"\n", capture_output=True, timeout=5)
+        fields = info.stdout.split()
+        if not info.returncode and len(fields)>1 and re.fullmatch(rb"SHA256:[A-Za-z0-9+/]{43}",fields[1]):
+            return fields[1].decode("ascii")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
 def launch_guide(hints):
+    hints = dict(hints)
+    pin = workstation_pin(hints.get("host",""))
+    if pin:
+        print("Workstation known_hosts entry for", hints["host"], pin)
+        print("Use only if independently verified earlier and approved for system-wide use.")
+        if terminal.ask("Type PIN to compare this fingerprint, Enter for other sources > ").strip()=="PIN":
+            hints["fingerprint"] = pin
     from runtime import open_setup
     name = "SKILL_BIND_HINTS"
     previous = os.environ.get(name)
@@ -145,9 +211,20 @@ def repair(job,number,state,full,findings,menu):
             return
         try:
             if action=="G":
+                if results is None:
+                    found = discover_job(job)
+                    if found:
+                        source, results = found
+                        print("Matching local file:", ascii(str(source)))
+                        print("Check the failed revision. Suggested public settings:", results[0][1])
+                        pick = terminal.ask("Enter uses these suggestions, M for manual entry, B to go back > ").strip().upper()
+                        if pick not in ("", "M"):
+                            results = None
+                            continue
+                        hints = results[0][1] if not pick else {}
                 print("1. Choose the Linux Docker daemon host, not the SSH deployment destination.")
                 print("2. S connects via SSH, K selects a login key, L runs here on Linux.")
-                print("3. Verify the executor and daemon. Obtain the deployment fingerprint from its owner.")
+                print("3. Verify the daemon. Use an approved saved key, same-host public key or owner fingerprint.")
                 print("4. Review before INSTALL and SMOKE. No automatic deployment or rebuild.")
                 print("Selected public suggestions:", hints or "none")
                 if not terminal.ask("Enter opens host selection, B goes back > ").strip():

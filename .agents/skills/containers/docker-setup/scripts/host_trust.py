@@ -112,7 +112,8 @@ def handoff():
         return None
     hints = json.loads(raw)
     check(isinstance(hints, dict) and all(
-        k in ("host","image","user") and isinstance(v,str) and re.fullmatch("[A-Za-z0-9_./:@-]{1,255}",v)
+        isinstance(v,str) and ((k in ("host","image","user") and re.fullmatch("[A-Za-z0-9_./:@-]{1,255}",v))
+                               or (k == "fingerprint" and re.fullmatch("SHA256:[A-Za-z0-9+/]{43}",v)))
         for k,v in hints.items()), "Invalid repair suggestions.")
     return hints
 
@@ -158,6 +159,46 @@ def choose_source(ui, host):
         print("P trusts every entry system-wide. Prefer a reviewed managed file for multiple destinations.")
 
 
+def destination(ui, suggested):
+    """Keep correcting the destination locally without reconnecting."""
+    connection = os.getenv("SSH_CONNECTION","").split()
+    daemon_names = {platform.node().lower(), "localhost", "127.0.0.1"}
+    if len(connection) == 4:
+        daemon_names.add(connection[2])
+    while True:
+        raw = ui.ask("Deployment host (host or host:port, B cancels)", default=suggested).strip()
+        if not raw or raw.upper()=="B":
+            return ""
+        match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9.-]{0,252})(?::([0-9]{1,5}))?", raw)
+        if not match:
+            match = re.fullmatch(r"\[([A-Za-z0-9][A-Za-z0-9.-]{0,252})\]:([0-9]{1,5})",raw)
+        if not match or not 1 <= int(match[2] or 22) <= 65535:
+            print("Enter a DNS name or IPv4 address with an optional port from 1 to 65535.")
+            continue
+        name, port = match[1], int(match[2] or 22)
+        host = name if port == 22 else f"[{name}]:{port}"
+        if (suggested and host != suggested) or name.lower() in daemon_names:
+            print("Entered:",host,"| Jenkinsfile suggestion:",suggested or "unknown")
+            print("Use the exact deployment name from SSH/SCP, even when it resolves to this daemon.")
+            if ui.ask("Type USE to confirm this destination, Enter to correct it") != "USE":
+                continue
+        print("SSH trust lookup:",host)
+        return host
+
+
+def local_pin():
+    """Use the authenticated daemon's public host key only for a confirmed shared host."""
+    path = Path("/etc/ssh/ssh_host_ed25519_key.pub")
+    info = path.lstat()
+    check(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+          "Expected a root-managed Ed25519 public host key. Use an approved fingerprint.")
+    code, output = command([KEYGEN,"-E","sha256","-lf",str(path)])
+    fields = output.split()
+    check(not code and len(fields)>1 and re.fullmatch(rb"SHA256:[A-Za-z0-9+/]{43}",fields[1]),
+          "Unable to read the daemon's public host fingerprint.")
+    return fields[1].decode("ascii")
+
+
 def repair_session(ui, hints):
     """Retry only after explicit input, with fresh host checks and approvals."""
     while True:
@@ -194,19 +235,32 @@ def guide(ui, hints=None):
         if ui.ask("Type the verified daemon hostname to continue or Enter to stop") != node:
             return
         print("2/4 | Verify the pipeline SSH destination, not the Docker host or Jenkins URL.")
-        host = ui.ask("SSH deployment destination or [host]:port", default=hints.get("host",""))
+        host = destination(ui,hints.get("host",""))
         if not host:
             return
-        print("Obtain the host fingerprint through trusted inventory or the destination administrator.")
-        print("On the destination console: ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub")
-        print("Use the corresponding public key for other algorithms. Never paste private keys.")
-        fingerprint = ui.ask("Independent SHA256 fingerprint from the destination owner")
-        if not fingerprint:
-            return
+        stage = "deployment host fingerprint selection"
+        fingerprint = hints.get("fingerprint") if host == hints.get("host") else None
+        automatic = bool(fingerprint)
+        if fingerprint:
+            print("Comparing approved workstation fingerprint for",host,fingerprint)
+        else:
+            print("If the deployment server IS this verified machine, type LOCAL to read its public key.")
+            print("For a different server use its owner-approved fingerprint. Never paste private keys.")
+            print("Destination console: ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub")
+            fingerprint = ui.ask("LOCAL or independent SHA256 fingerprint (Enter stops)").strip()
+            if not fingerprint:
+                return
+            if fingerprint.upper()=="LOCAL":
+                fingerprint = local_pin()
+                automatic = True
+                print("Comparing", node, "public key against",host,fingerprint)
         print("3/4 | Check system trust. Existing files will never be replaced.")
         stage = "public host-key verification"
         if not exists:
-            if guided:
+            if automatic:
+                print("Checking the offered public key before proposing any installation.")
+                choice = "FETCH"
+            elif guided:
                 choice = choose_source(ui, host)
             else:
                 print("FETCH requests public keys from",host,"and keeps only a matching key. Enter cancels.")

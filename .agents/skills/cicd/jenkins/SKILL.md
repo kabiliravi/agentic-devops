@@ -14,6 +14,14 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ## Repair a Docker SSH bind failure
 
+**G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
+a sibling Git checkout. Confirm the exact deployment host. **PIN** compares
+a previously verified workstation fingerprint. **LOCAL** at the fingerprint
+prompt reads the daemon's Ed25519 public key only when it is also the
+deployment server. Both options automate retrieval for a missing file.
+With neither source, supply an independently verified fingerprint. A network
+response alone never authorizes installation.
+
 Open **Y Build history** or **I Open console log** and select the failed build. Close the console with **Q**, then choose **M Docker SSH mount**. Choose **G** for guided daemon checks, verified public key retrieval, approved installation and a separate mount test. **A** optionally checks one Jenkinsfile or a checkout. **V** reopens its results. This menu does not start a build. See the [operating guide](README.md) for approvals, verification and rollback.
 
 ## Review a build after switching credentials

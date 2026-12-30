@@ -27,15 +27,27 @@ before the build container can start. That public file lets SSH recognize the
 deployment server. It contains no login key. The Jenkins controller, Docker
 daemon and deployment server can be three different machines.
 
-1. Choose **S** for SSH or **K** for a login key to the verified daemon machine.
-   Use **L** only when already on that Linux host. Verify its identity. The repair
-   wizard opens automatically. Confirm the OS account running Jenkins and compare
-   the detected daemon hostname and socket with the job configuration.
-2. Confirm the deployment destination. Obtain its **SHA256** host fingerprint
-   from trusted inventory or ask its administrator to run
-   `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` on its trusted
-   console. Use the public file for the actual host key algorithm.
-3. For a missing file choose **F** to retrieve the public key matching that
+1. **G** checks accessible sibling Git checkout roots for a unique
+   `<job>.Jenkinsfile`. Check the suggested file, revision, deployment hostname,
+   image and user. Enter accepts these public suggestions. **M** selects manual
+   input. With no unique match use **A** to choose a file or enter details yourself.
+   Choose **S** for SSH, **K** for a login key or **L** on the Linux daemon.
+2. Choose the fingerprint source using the table below. Confirm the exact
+   deployment name. A differing name or daemon address prompts for correction.
+   `host:22` becomes `host` and other ports use `[host]:port`. Changing the
+   destination discards the workstation fingerprint for that attempt.
+
+   | Source | What to do |
+   |---|---|
+   | Previously verified workstation key | If the wizard finds one matching entry in `~/.ssh/known_hosts`, type **PIN** only if independently verified and approved for system-wide trust. Only the fingerprint accompanies the public hints. |
+   | Deployment server is the verified daemon machine | Type **LOCAL** at the fingerprint prompt to read its root-managed Ed25519 public host key. A shared address alone does not establish identity. |
+   | Separate deployment server without a verified saved key | Obtain its SHA256 fingerprint from trusted inventory or its administrator using `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` on the destination console. Use the public file for the actual key algorithm. |
+
+   **PIN** and **LOCAL** automatically compare the offered key when the trust
+   file is missing. No private key is read. If the comparison fails, stop and
+   verify the destination and key with its owner.
+
+3. With manual fingerprint input and a missing file choose **F** to retrieve the public key matching that
    independent fingerprint or **P** for a reviewed public known_hosts file
    already on the daemon host. **H** explains both options. **B** cancels.
    A mismatched fingerprint stops the repair. Check the whole proposed file
@@ -54,7 +66,7 @@ literal mount references and SSH transfer markers so you can assess how many
 jobs might share the dependency. Dynamic configuration can be missed. Check
 the revision. **A** inside the results viewer prepares AI help. **Q** returns to
 selection. Enter the row number and review the suggested SSH host, container
-image and user. **USE** passes only those suggestions into **G**. The SSH
+image and user. **USE** passes the selected suggestions into **G**. The SSH
 transport stages them temporarily on the selected host. No Jenkinsfile,
 credentials or approvals are included. **V** reopens results in this menu.
 Skip the check entirely when you already know the deployment settings.

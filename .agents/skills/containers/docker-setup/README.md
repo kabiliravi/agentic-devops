@@ -8,6 +8,14 @@
 
 ## Jenkins Docker SSH trust
 
+**G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
+a sibling Git checkout. Confirm the exact deployment host. **PIN** compares
+a previously verified workstation fingerprint. **LOCAL** at the fingerprint
+prompt reads the daemon's Ed25519 public key only when it is also the
+deployment server. Both options automate retrieval for a missing file.
+With neither source, supply an independently verified fingerprint. A network
+response alone never authorizes installation.
+
 After **SUDO**, the wizard checks the Docker endpoint as the executor. It
 does not inspect the executor's private SSH directory. Keep its permissions
 unchanged. If a check stops, read the failing stage and path, correct the

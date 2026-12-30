@@ -165,6 +165,11 @@ class RepairTransport(unittest.TestCase):
         with patch.dict(os.environ, {"SKILL_BIND_HINTS":'{"host":"demo.test"}'}):
             with zipfile.ZipFile(io.BytesIO(target.bundle(folder))) as archive:
                 self.assertEqual(archive.read("bind-hints.json"), b'{"host": "demo.test"}')
+            import json
+            hints={"host":"demo.test","fingerprint":"SHA256:"+"+"*43}
+            os.environ["SKILL_BIND_HINTS"]=json.dumps(hints)
+            with zipfile.ZipFile(io.BytesIO(target.bundle(folder))) as archive:
+                self.assertEqual(json.loads(archive.read("bind-hints.json")),hints)
             os.environ["SKILL_BIND_HINTS"]='{"approval":"INSTALL"}'
             with self.assertRaises(ValueError):
                 target.bundle(folder)

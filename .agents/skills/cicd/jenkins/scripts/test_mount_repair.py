@@ -56,3 +56,50 @@ class Incident(unittest.TestCase):
                 with self.assertRaises(OSError):
                     m.launch_guide({})
                 self.assertEqual(m.os.environ["SKILL_BIND_HINTS"],"previous")
+
+    def test_exact_job_discovery_rejects_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            for repo in ("one","two"):
+                folder=root/repo
+                (folder/".git").mkdir(parents=True)
+                (folder/"demo.Jenkinsfile").write_text("args "+m.PATH+"\nssh service@demo.test ")
+                found=m.discover_job("folder/demo",root)
+                if repo=="one":
+                    self.assertEqual(found[1][0][1]["host"],"demo.test")
+                else:
+                    self.assertIsNone(found)
+            self.assertIsNone(m.discover_job("bad*job",root))
+
+    def test_workstation_lookup_unavailable(self):
+        with patch.object(m.Path,"is_file",side_effect=PermissionError), patch.object(m.subprocess,"run") as run:
+            self.assertIsNone(m.workstation_pin("demo.test"))
+            run.assert_not_called()
+
+    def test_auto_guide_skips_inaccessible_sibling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            folder=root/"pipeline"
+            (folder/".git").mkdir(parents=True)
+            (folder/"demo.Jenkinsfile").write_text("args "+m.PATH+"\nssh svc@demo.test echo")
+            locked=Mock()
+            locked.name="restricted"
+            locked.is_dir.side_effect=PermissionError
+            with patch.object(Path,"iterdir",return_value=iter([locked,folder])):
+                found=m.discover_job("demo",root)
+            with patch.object(m,"discover_job",return_value=found), patch.object(m,"launch_guide") as launch, \
+                    patch("terminal.ask",side_effect=["",""]):
+                m.repair("demo",1,"FAILURE",[],[],Mock(side_effect=["G","0"]))
+                launch.assert_called_once_with({"host":"demo.test"})
+
+    def test_pin_is_optional_and_not_saved(self):
+        fp="SHA256:"+"+"*43
+        hints={"host":"demo.test"}
+        with patch.object(m,"workstation_pin",return_value=fp), patch("terminal.ask",side_effect=["","PIN"]), \
+             patch("runtime.open_setup") as start:
+            seen=[]
+            start.side_effect=lambda _:seen.append(json.loads(m.os.environ["SKILL_BIND_HINTS"]))
+            m.launch_guide(hints)
+            m.launch_guide(hints)
+            self.assertEqual(seen,[{"host":"demo.test"},{"host":"demo.test","fingerprint":fp}])
+            self.assertNotIn("fingerprint",hints)

@@ -298,7 +298,7 @@ to restore the previous managed configuration if verification fails.""")
                     if builds and str(number) not in builds:
                         raise ValueError("Check the report build number.")
                 print("Plaintext incident files may contain sensitive details. Verify the report and job match.")
-                if terminal.ask(f"Type EXPORT {number} to save locally > ")!=f"EXPORT {number}":
+                if terminal.ask(f"Type EXPORT {number} to save locally > ", completion=f"EXPORT {number}")!=f"EXPORT {number}":
                     continue
                 folder = export(job,number,state,full,findings,report)
                 print("Incident saved:",folder)

@@ -350,16 +350,26 @@ class UI(Defaults):
             raise Jump('BACK')
         return value
 
-    def ask(self, label, field=None, default='', secret=False):
+    def ask(self, label, field=None, default='', secret=False, *, suggest=''):
         if secret and (field or default or not TTY):
             raise ValueError('Hidden input requires a terminal and no defaults')
         old = str(self.data.get(field, default)) if field else default
         if not old.isprintable():
             old = ''
-        completion = None if secret or field or old else re.fullmatch(
-            r'Type ((?:[ABCD]|PUSH|INIT|LINK) [A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?) to .+', label)
-        if completion:
-            label += ' [Tab fills, Enter confirms]'
+        completion = ""
+        if not secret:
+            completion = suggest or old
+            if not completion and not field:
+                match = re.fullmatch(
+                    r'Type ((?:[ABCD]|PUSH|INIT|LINK|INSTALL) [A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?|SUDO|SMOKE|USE|REVIEWED|SAVE|RUN|TEST|FETCH|EXPORT|LOCAL) .+', label)
+                completion = match[1] if match else ""
+            if completion and completion.isprintable():
+                if suggest:
+                    label += f" [{suggest}]"
+                if TTY:
+                    label += ' [Tab fills, Enter confirms]'
+            else:
+                completion = ""
         prompt = paint(label + (f' [{old}]' if old else '') + ' > ', '1;36')
         buf = ''
         while True:
@@ -383,9 +393,9 @@ class UI(Defaults):
                     print()
                     self.nav(c)
                     break
-                if c == 'TAB' and completion and completion[1].startswith(buf):
-                    print(completion[1][len(buf):],end='',flush=True)
-                    buf = completion[1]
+                if c == 'TAB' and completion and completion.startswith(buf):
+                    print(completion[len(buf):],end='',flush=True)
+                    buf = completion
                     continue
                 if c == 'BS' and buf:
                     buf = buf[:-1]

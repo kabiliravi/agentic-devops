@@ -13,7 +13,7 @@ STEPS = ("Select job", "Review and submit", "Track queue", "Console log", "Troub
 
 def typed():
     default = (session.scope or {}).get("job", "")
-    value = terminal.ask(f"Full job name or folder/job [{default}] (! cancels) > ").strip() or default
+    value = terminal.ask(f"Full job name or folder/job [{default}] (! cancels) > ", completion=default).strip() or default
     if not value or value == "!":
         return
     monitor.route_for(value)
@@ -224,7 +224,7 @@ def run(c, menu, change, *, existing_build=None):
                     session.remember("job", job)
                     step = reached = 1
             elif key == "E" and step == 1:
-                value = terminal.ask("Existing build number or latest (Enter cancels) > ").strip()
+                value = terminal.ask("Existing build number or latest (Enter cancels) > ", completion="latest").strip()
                 if not value:
                     continue
                 try:

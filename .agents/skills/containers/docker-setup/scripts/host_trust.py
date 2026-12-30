@@ -219,7 +219,7 @@ def guide(ui, hints=None):
         print("1/4 | Verify Docker on Linux host:", node, "| Compare with the actual Jenkins executor and Docker daemon.")
         user = ui.ask("Jenkins executor OS user",default="jenkins")
         check(re.fullmatch("[a-z_][a-z0-9_-]{0,31}",user),"Invalid OS account.")
-        if os.geteuid() and ui.ask("Type SUDO for local sudo validation if required, Enter uses existing access")=="SUDO":
+        if os.geteuid() and ui.ask("Type SUDO for server admin access (separate from SSH), Enter uses existing access")=="SUDO":
             check(subprocess.run(["/usr/bin/sudo","-v"],timeout=90).returncode==0,"Sudo validation failed.")
         # sudo -v caches authorization. Python still runs as the SSH login.
         # The executor's private SSH directory is unrelated to this system mount.
@@ -232,7 +232,7 @@ def guide(ui, hints=None):
               and DEST.parent.stat().st_uid==0 and not DEST.parent.stat().st_mode & 0o022,
               "Check SSH directory type, ownership and permissions.")
         exists = inspect(DEST)
-        if ui.ask("Type the verified daemon hostname to continue or Enter to stop") != node:
+        if ui.ask("Confirm Docker daemon hostname (Enter stops)", suggest=node) != node:
             return
         print("2/4 | Verify the pipeline SSH destination, not the Docker host or Jenkins URL.")
         host = destination(ui,hints.get("host",""))

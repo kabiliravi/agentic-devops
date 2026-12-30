@@ -68,3 +68,15 @@ class MenuNavigation(unittest.TestCase):
         with patch("shutil.get_terminal_size", return_value=os.terminal_size((40, 9))):
             self.assertEqual(ui.menu_key("Test", rows, read.__next__, "1"), "6")
         self.assertIn("7/30", self.output.getvalue())
+
+
+class SuggestedValues(unittest.TestCase):
+    def test_tab_needs_enter_and_blank_never_approves(self):
+        app=ui.UI.__new__(ui.UI)
+        with patch.object(ui,"TTY",True), patch.object(ui,"key",side_effect=[
+                "ENTER","v","TAB","ENTER","TAB","ENTER","TAB","ENTER","TAB","ENTER"]):
+            self.assertEqual(app.ask("Confirm host",suggest="vm01"),"")
+            self.assertEqual(app.ask("Confirm host",suggest="vm01"),"vm01")
+            self.assertEqual(app.ask("Login",default="operator"),"operator")
+            self.assertEqual(app.ask("Type INSTALL vm01 to install"),"INSTALL vm01")
+            self.assertEqual(app.ask("Password",secret=True,suggest="ignored"),"")

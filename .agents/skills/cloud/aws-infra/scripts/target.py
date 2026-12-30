@@ -243,7 +243,7 @@ def saved_target(folder, hint):
         if path.is_symlink() or path.stat().st_size > 2048:
             return {}
         data = json.loads(path.read_text('utf8'))
-        if not isinstance(data, dict) or data.get('mode') not in ('S', 'K', 'L'):
+        if not isinstance(data, dict) or data.get('mode') not in ('S', 'K', 'L', 'U'):
             return {}
         host, port, user = (data.get(k, '') for k in ('host', 'port', 'user'))
         if not all(isinstance(x, str) for x in (host, port, user)):
@@ -270,7 +270,164 @@ def checkpoint(folder, hint, mode, host='', port='22', user=''):
         print('Cannot save target. Check private state directory permissions.')
 
 
-def remote(folder, hint, with_key=False):
+def prompt_value(label, default="", *, confirm=False):
+    """Tab inserts a known value. Only non-confirmation prompts accept a blank default."""
+    text = f"{label} [{default}]" if default else label
+    if default and sys.stdin.isatty() and sys.stdout.isatty():
+        try:
+            import skill_ui as controls
+        except ImportError:
+            import ui as controls
+        if controls.TTY:
+            print(text+" [Tab fills] > ", end="", flush=True)
+            buf = ""
+            while True:
+                k = controls.key()
+                if k in ("BACK","MAIN","SERVICE"):
+                    print()
+                    raise ValueError("Cancelled.")
+                if k == "ENTER":
+                    print()
+                    return buf.strip() or ("" if confirm else default)
+                if k == "TAB" and default.startswith(buf):
+                    print(default[len(buf):], end="", flush=True)
+                    buf = default
+                elif k == "BS" and buf:
+                    buf = buf[:-1]
+                    print("\b \b", end="", flush=True)
+                elif len(k)==1 and k.isprintable():
+                    buf += k
+                    print(k, end="", flush=True)
+    return input(text+" > ").strip() or ("" if confirm else default)
+
+
+# The remote terminal stays in raw mode only while receiving the verified archive.
+# Never send skill bytes before the operator confirms the detected hostname.
+LINUX_RECEIVER = """import base64, hashlib, io, os, platform, socket, subprocess, sys, tempfile, termios, tty, zipfile
+from pathlib import Path
+if sys.version_info < (3,10) or platform.system() != "Linux":
+    sys.exit("Linux and Python 3.10+ required.")
+import fcntl, struct
+fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+name = socket.gethostname()
+original = termios.tcgetattr(0)
+try:
+    tty.setraw(0)
+    print("\\n"+marker+name, flush=True)
+    body = sys.stdin.buffer.read(length)
+    data = base64.b64decode(body, validate=True)
+    if len(body)!=length or hashlib.sha256(data).hexdigest()!=digest or socket.gethostname()!=name:
+        sys.exit("Transfer or host verification failed.")
+finally:
+    termios.tcsetattr(0, termios.TCSANOW, original)
+with tempfile.TemporaryDirectory(prefix="skill-run-") as tmp:
+    work = Path(tmp)/slug
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        archive.extractall(work)
+    env = dict(os.environ, SKILL_RETURN_TO="caller", SKILL_REMOTE_STAGE="1")
+    sys.exit(subprocess.call([sys.executable,"-B","-E","-s","scripts/cli.py","--on-target"],cwd=work,env=env))
+"""
+
+
+def relay(proc):
+    """Forward interactive terminal input after staging, keeping SSH authentication native."""
+    import threading
+    def output():
+        while True:
+            chunk = proc.stdout.read1(16384)
+            if not chunk:
+                return
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+    reader = threading.Thread(target=output, daemon=True)
+    reader.start()
+    if os.name == "nt":
+        import msvcrt
+        import time
+        special = dict(zip("HPMKGORISQ", ("[A","[B","[C","[D","[H","[F","[2~","[5~","[3~","[6~")))
+        special.update(dict(zip(map(chr,range(59,69)),("OP","OQ","OR","OS","[15~","[17~","[18~","[19~","[20~","[21~"))))
+        while proc.poll() is None:
+            if not msvcrt.kbhit():
+                time.sleep(.01)
+                continue
+            ch = msvcrt.getwch()
+            if ch in ("\0","\xe0"):
+                suffix = special.get(msvcrt.getwch())
+                if not suffix:
+                    continue
+                ch = "\x1b"+suffix
+            proc.stdin.write(ch.encode("utf8","replace"))
+            proc.stdin.flush()
+    else:
+        import select, termios, tty
+        fd = sys.stdin.fileno()
+        original = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            while proc.poll() is None:
+                if select.select([fd],[],[],.1)[0]:
+                    chunk = os.read(fd,4096)
+                    if not chunk:
+                        break
+                    proc.stdin.write(chunk)
+                    proc.stdin.flush()
+        finally:
+            termios.tcsetattr(fd,termios.TCSADRAIN,original)
+    reader.join(timeout=2)
+
+
+def linux_session(ssh, folder):
+    """One OpenSSH process for identity, upload and interaction. Never cache passwords."""
+    raw = bundle(folder)
+    body = base64.b64encode(raw)
+    marker = "SKILL-"+secrets.token_hex(12)+" "
+    cols, rows = shutil.get_terminal_size()
+    code = (f"marker={marker!r}; length={len(body)}; digest={hashlib.sha256(raw).hexdigest()!r}; "
+            f"slug={folder.name!r}; rows={rows}; cols={cols}\n"+LINUX_RECEIVER)
+    args = ssh.copy()
+    if sys.stdin.isatty() and sys.stderr.isatty():
+        print("New host? Compare its SSH fingerprint with trusted inventory before accepting.")
+        args[args.index("StrictHostKeyChecking=yes")] = "StrictHostKeyChecking=ask"
+    print("One Linux SSH connection. The server may separately require sudo.",flush=True)
+    modes = console_modes()
+    try:
+        with subprocess.Popen([*args[:-1],"-tt",args[-1],python_command("python3",code)],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            import threading
+            startup = threading.Timer(150, proc.kill)
+            startup.daemon = True
+            startup.start()
+            try:
+                for _ in range(64):
+                    line = proc.stdout.readline(2048)
+                    if not line:
+                        break
+                    if line.startswith(marker.encode()):
+                        startup.cancel()
+                        name = line[len(marker):].strip().decode("ascii","replace")
+                        if not HOST.fullmatch(name):
+                            raise ValueError("Invalid daemon hostname.")
+                        print(f"{folder.name} on {name} (Linux) via {ssh[-2]}@{ssh[-1]}")
+                        if prompt_value("Verify hostname against inventory (Enter cancels)", name, confirm=True) != name:
+                            print("Cancelled. No setup sent.")
+                            return
+                        proc.stdin.write(body)
+                        proc.stdin.flush()
+                        relay(proc)
+                        if proc.wait(timeout=5):
+                            raise ConnectionError("Remote session stopped. Verify target state before retrying.")
+                        return
+                raise ConnectionError("Cannot start Linux session. Check SSH access, PTY support and python3 3.10+.")
+            finally:
+                startup.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        for restore, handle, mode in modes:
+            restore(handle, mode)
+
+
+def remote(folder, hint, with_key=False, *, one_login=False):
     if not shutil.which('ssh'):
         print('Install the OpenSSH client on this machine first.')
         return
@@ -278,22 +435,21 @@ def remote(folder, hint, with_key=False):
     last = saved_target(folder, hint)
     print('Host, port and login are saved for this skill. F at target selection forgets them.')
     default = last.get('host', hint)
-    host = input(f'SSH host [{default}] > ' if default else 'SSH host > ').strip() or default
+    host = prompt_value('SSH host', default)
     if not host or host == '-':
         return
     if host != last.get('host'):
         last = {}
     port, user = last.get('port', '22'), last.get('user', '')
     connection(host, port, user or 'placeholder')
-    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
-    selected = input(f'Port [{port}] > ').strip() or port
+    checkpoint(folder, hint, 'U' if one_login else 'K' if with_key else 'S', host, port, user)
+    selected = prompt_value('Port', port)
     if selected != port:
         user = ''
     port = selected
     connection(host, port, user or 'placeholder')
-    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
-    user = input(f'SSH account [{user}] (- cancels) > ' if user else
-                 'SSH account (blank cancels) > ').strip() or user
+    checkpoint(folder, hint, 'U' if one_login else 'K' if with_key else 'S', host, port, user)
+    user = prompt_value('SSH account (- cancels)', user)
     if not user or user == '-':
         return
     identity = None
@@ -302,7 +458,9 @@ def remote(folder, hint, with_key=False):
         if not identity:
             return
     ssh = connection(host, port, user, identity)
-    checkpoint(folder, hint, 'K' if with_key else 'S', host, port, user)
+    checkpoint(folder, hint, 'U' if one_login else 'K' if with_key else 'S', host, port, user)
+    if one_login or (folder.name == 'docker-setup' and 'SKILL_BIND_HINTS' in os.environ):
+        return linux_session(ssh,folder)
     while True:
         try:
             system, name = identify(ssh)
@@ -314,7 +472,7 @@ def remote(folder, hint, with_key=False):
                 return
     print(f'{folder.name} on {name} ({system}) via {user}@{host} port {port}')
     print('Verify against inventory. This opens an interactive session and may stage temporary skill files.')
-    if input('Type the detected hostname to continue (Enter cancels) > ').strip() != name:
+    if prompt_value('Verify detected hostname (Enter cancels)', name, confirm=True) != name:
         print('Cancelled. No setup sent.')
         return
     if folder.name == 'python' and (folder/'scripts/unix.sh').exists():
@@ -363,6 +521,10 @@ def select_target(entry, local, dependencies=None, launch=None):
         if folder.name=='linux-server-admin':
             rows.append(('A','Create or verify a deployment service account on Linux'))
             rows.append(('E','Authorize or test an existing SSH key'))
+        if folder.name == 'docker-setup' and 'SKILL_BIND_HINTS' in os.environ:
+            rows[0] = ('S','Linux SSH | one connection for this repair')
+        elif folder.name != 'python':
+            rows.append(('U','Linux SSH | one connection with python3 3.10+'))
         rows.append(('@', 'AI help / customize'))
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)
@@ -412,14 +574,18 @@ def select_target(entry, local, dependencies=None, launch=None):
             continue
         if choice == 'R' and last:
             choice = last['mode']
+            if choice == 'U' and folder.name=='docker-setup' and 'SKILL_BIND_HINTS' in os.environ:
+                choice = 'S'
         if choice == 'L':
-            if hint and input('Confirm this machine is the Jenkins target. Type LOCAL > ') != 'LOCAL':
+            if hint and prompt_value('Confirm this machine is the Jenkins target', 'LOCAL', confirm=True) != 'LOCAL':
                 continue
             checkpoint(folder, hint, 'L', last.get('host', ''), last.get('port', '22'), last.get('user', ''))
             return local()
-        if choice in ('S', 'K'):
+        if choice in ('S', 'K','U') and any(key==choice for key,_ in rows):
             try:
-                if choice == 'K':
+                if choice == 'U':
+                    remote(folder, hint, one_login=True)
+                elif choice == 'K':
                     remote(folder, hint, with_key=True)
                 else:
                     remote(folder, hint)
@@ -428,4 +594,4 @@ def select_target(entry, local, dependencies=None, launch=None):
             except (OSError, subprocess.SubprocessError):
                 print('Transport incomplete. Verify SSH access and target state before retrying.')
             return
-        print('Choose S, K, L or X.')
+        print('Choose a displayed target or X to return.')

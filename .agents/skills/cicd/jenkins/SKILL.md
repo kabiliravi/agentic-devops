@@ -14,6 +14,10 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ## Repair a Docker SSH bind failure
 
+Use one SSH session for guided repair on Linux with python3 3.10+.
+Show the detected hostname and support Tab completion before confirmation.
+Do not store passwords or combine SSH sign-in and sudo approvals.
+
 **G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
 a sibling Git checkout. Confirm the exact deployment host. Choose **C** to verify later if unsure. **P** on the settings review compares
 a previously verified workstation fingerprint. **LOCAL** at the fingerprint

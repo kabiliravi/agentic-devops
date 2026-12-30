@@ -34,6 +34,9 @@ daemon and deployment server can be three different machines.
    Choose **C** if unsure. **H** explains the options and **M** ignores the file
    suggestions for this run. Esc returns without connecting. With no unique match use **A** to choose a file or enter details yourself.
    Choose **S** for SSH, **K** for a login key or **L** on the Linux daemon.
+   Guided SSH repair uses a single connection to a Linux host with python3 3.10+.
+   Compare the displayed hostname with your inventory. Tab fills the suggested
+   hostname and Enter confirms it. A separate sudo prompt is for Linux privileges.
 2. Choose the fingerprint source using the table below. Confirm the exact
    deployment name. A differing name or daemon address prompts for correction.
    `host:22` becomes `host` and other ports use `[host]:port`. Changing the
@@ -94,6 +97,26 @@ stage('Infrastructure preflight') {
 ```
 
 Replace both example arguments. This read-only check expects a local default socket. For remote daemons check the daemon host separately. If the approved file exists under a different path, review a minimal source-path change and preserve the read-only destination. Remove a mount only after proving no stage or shared library depends on it. Use [Ansible configuration](../../iac/ansible-config/README.md) for repeatable provisioning.
+
+## SSH sign-in and Tab completion
+
+Choose **U** in the target selector for one Linux SSH connection when the host
+has `python3` 3.10+ and permits a terminal. The CLI verifies the hostname,
+transfers the skill and runs it over that connection. Use **S** or **K** for
+Windows or bootstrap compatibility. That route may require several SSH logins.
+An existing login key or SSH agent can avoid repeated password entry.
+The native Python installer has its own connection flow.
+
+Check the detected hostname against your inventory. **Tab** fills the displayed
+value or completes a matching prefix. **Enter** confirms the filled value.
+A blank hostname confirmation cancels before transfer. For ordinary saved
+defaults, Enter accepts the default. The shared editor also offers Tab for
+supported confirmation phrases. Passwords and tokens have no completion.
+A server sudo prompt authorizes local administration separately from SSH.
+
+In Jenkins guided Docker repair, **S**, **K** and resumed SSH automatically
+use one Linux session. If the server lacks Python, use standalone Docker setup
+to prepare it first. A new repair session authenticates again.
 
 ## Terminal coding assistant
 

@@ -43,6 +43,26 @@ Open a failed build, close the console and choose **M** then **G** for
 [guided SSH trust repair](.agents/skills/cicd/jenkins/README.md#repair-a-docker-ssh-bind-failure).
 The optional checkout check can supply reviewed repair suggestions.
 
+## SSH sign-in and Tab completion
+
+Choose **U** in the target selector for one Linux SSH connection when the host
+has `python3` 3.10+ and permits a terminal. The CLI verifies the hostname,
+transfers the skill and runs it over that connection. Use **S** or **K** for
+Windows or bootstrap compatibility. That route may require several SSH logins.
+An existing login key or SSH agent can avoid repeated password entry.
+The native Python installer has its own connection flow.
+
+Check the detected hostname against your inventory. **Tab** fills the displayed
+value or completes a matching prefix. **Enter** confirms the filled value.
+A blank hostname confirmation cancels before transfer. For ordinary saved
+defaults, Enter accepts the default. The shared editor also offers Tab for
+supported confirmation phrases. Passwords and tokens have no completion.
+A server sudo prompt authorizes local administration separately from SSH.
+
+In Jenkins guided Docker repair, **S**, **K** and resumed SSH automatically
+use one Linux session. If the server lacks Python, use standalone Docker setup
+to prepare it first. A new repair session authenticates again.
+
 ## Terminal coding assistant
 
 The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.

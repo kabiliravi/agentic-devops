@@ -10,7 +10,9 @@ from git_ops import dispatch
 
 NAME = 'git-operations'
 SETUP = {}
-ACTIONS = [('N','+','Select repository'), ('S','?','Git status'), ('C','+','Clone'),
+ACTIONS = [('W','>','Browse workspaces or clone'), ('N','+','Select repository'),
+           ('E','>','Manage Git remotes'), ('J','>','Browse local commits'),
+           ('O','>','Browse remote snapshot'), ('S','?','Git status'), ('C','+','Clone'),
            ('U','<','Pull fast-forward'), ('D','+','Stage path'), ('M','#','Commit staged changes'),
            ('P','>','Push branch'), ('A','>','GitHub Actions'), ('K','*','Credential setup'),
            ('Q','?','Review pending change'), ('H','?','Check prerequisites'),
@@ -33,7 +35,7 @@ def main():
             title = 'Git / ' + '  '.join(current[0])
             if ui.data.get('pending'):
                 title += ' | Q: review pending operation'
-            key = ui.workflow(title, ACTIONS, transient=tuple('CUDMPAKQ'))
+            key = ui.workflow(title, ACTIONS, transient=tuple('CUDMPAKQWE'))
             if run_history.handle(ui, key, 'Review installed tools on this host', check):
                 continue
             if key == 'H':
@@ -48,6 +50,8 @@ def main():
             continue
         except subprocess.TimeoutExpired:
             print('Command timed out. Check local and remote state before retrying.')
+        except (KeyError, TypeError, AttributeError):
+            print('Unexpected provider response. Check the workspace and API permissions.')
         except OSError:
             print('Check Git, gh, filesystem access and local credential tools.')
         except ValueError as error:

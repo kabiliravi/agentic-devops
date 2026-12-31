@@ -1,10 +1,83 @@
 # Git operations and GitHub Actions
 
-Start with `sh start.sh` in Git Bash, `.\start.bat` in Windows Command Prompt or
+Start with `.\start.ps1` in PowerShell or
 `python -B scripts/cli.py`. Choose **L** for this computer. For a trusted remote
 machine use **S** for Linux, **W** for Windows, or **K** and **V** for explicit
 SSH keys. Check the host fingerprint and confirm the detected hostname.
 The selected machine owns the checkout, history, Git credentials and GitHub CLI session.
+
+## Browse workspaces and repositories
+
+Open **W** from Git Operations. All local paths refer to the selected machine.
+To clone onto your Windows computer, choose **L** at the initial target selector.
+A remote SSH target keeps its own workspace, Git login and saved history.
+
+| W shortcut | Starting point | Example |
+|---|---|---|
+| 1 | GitHub user or organization | `https://github.com/kabiliravi` |
+| 2 | GitLab.com group, nested group or user | `group/subgroup` or `@username` |
+| 3 | Bitbucket Cloud workspace | `https://bitbucket.org/team` |
+| U | Direct Git URL, existing checkout or new clone | `git@github.com:owner/project.git` |
+| F | Temporary remote branch snapshot | HTTPS or SSH clone URL |
+| L | Local workspace or repository | `F:\projects` |
+
+### Cloud navigation
+
+Choose P to open a public owner or group, M to list your workspaces after
+login, or T to enter a named private workspace. Use the workspace home URL
+or slug without credentials. Select a repository, then F to open its default
+branch or supply a branch or tag. Select folders to descend and files to read.
+B returns to the parent. The numbered picker supports N and P for additional
+rows. Choose the next API page entry for more results from the provider.
+Use Q or Esc to close the viewer. The viewer has search, scrolling and copy.
+It has no edit, save or automatic AI upload. Files must be UTF-8 or BOM-marked
+UTF-16 text up to 1 MiB. Avoid sharing clipboard contents from private files.
+
+Cloud folder browsing uses read-only API requests without a checkout. For
+private access use a token with read access to your identity, workspaces,
+repositories and files. Bitbucket Cloud also asks for the Atlassian account
+email. Save only on a trusted host when offered after login. API credentials
+are scoped to one provider and kept separate from Git transport credentials.
+See the [GitHub](https://docs.github.com/en/rest/git/trees),
+[GitLab](https://docs.gitlab.com/api/repositories/) and
+[Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/)
+API guides for scope and pagination details.
+
+Plain Git exposes refs and objects for a known repository URL. It has no
+standard workspace directory API. For other servers use W then F with a
+clone URL. FETCH downloads a shallow snapshot into a temporary bare Git
+repository, which can be large. It is removed on normal exit. No checkout
+or working files are created. The server must support shallow fetch.
+
+### Reuse, clone and add remotes
+
+1. For a checkout you already have, choose N then D and enter its absolute
+   path. If origin is missing, enter the URL and confirm APPLY to add it.
+   For local reading without a remote, use W then L then F.
+2. From a cloud repository select C for HTTPS or S for SSH. Alternatively
+   choose W then U and paste a clone URL. Enter an existing checkout or the
+   parent workspace. The CLI checks the expected folder and registered
+   renamed checkouts in that workspace. Supply an unregistered renamed checkout
+   directly. A different origin stops the operation. Review the new destination
+   before APPLY. No existing checkout is overwritten.
+3. Choose E then A for a second named remote such as upstream. E then L
+   displays fetch and push URLs. E then F browses a selected remote.
+   Pull and push continue to target origin only. Adding a remote never pushes.
+4. Choose N then H to reopen a saved entry. H within a cloud repository
+   saves a URL only. Browsing a local workspace lists immediate Git children
+   only when requested. This listing does not register them all.
+
+### Script responsibilities
+
+| Module | Responsibility |
+|---|---|
+| git_ops.py | Git commands, history, authentication and GitHub Actions |
+| repo_browser.py | Shared navigation, checkout matching, remote management and text viewer |
+| forge_providers.py | HTTPS requests and separate GitHub, GitLab and Bitbucket API adapters |
+
+The provider-specific GitHub and Bitbucket skills remain available for their
+publication, workflow, wiki and API tools. Git Operations is the common entry
+point for repository browsing.
 
 ## First run
 
@@ -17,7 +90,7 @@ The selected machine owns the checkout, history, Git credentials and GitHub CLI 
    number. Use N and P to page through up to 100 recent URL and folder pairs.
    The current repository appears in the menu title.
 4. Use **S** to review changes, **D** to stage each intended path, **M** to
-   commit and **P** to push. Each write shows a commented Git Bash command and
+   commit and **P** to push. Each write shows a commented PowerShell command and
    waits for APPLY. Confirm the remote SHA after publishing. Review the actual
    staged diff separately for sensitive material before committing.
 
@@ -55,6 +128,11 @@ Workflow dispatch needs Actions write access and a workflow_dispatch trigger.
 Review cost, deployments and input defaults before dispatch or retry.
 
 ## Menu reference
+
+- `Browse workspaces or clone` - Open a provider, local workspace or clone URL. Review the destination before applying.
+- `Manage Git remotes` - Inspect remote URLs, browse a snapshot or add a new named remote.
+- `Browse local commits` - Inspect a local branch or tag without changing the worktree.
+- `Browse remote snapshot` - Fetch a temporary branch snapshot after confirmation. B goes up one directory.
 
 - `Select repository` - Register a URL or checkout, or reopen a saved pair. B cancels.
 - `Git status` - Show the current branch and changed files. Recheck origin if blocked.

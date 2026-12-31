@@ -1,6 +1,6 @@
 ---
 name: git-operations
-description: Manage Git checkouts and GitHub Actions interactively. Use to recall repositories, clone, stage, commit, pull, push, configure secure authentication or review and run workflows.
+description: Browse GitHub, GitLab and Bitbucket workspaces, inspect remote files, and manage Git checkouts and GitHub Actions. Use to recall repositories, clone, stage, commit, pull, push, configure secure authentication or review and run workflows.
 ---
 
 # Git operations
@@ -26,7 +26,7 @@ recovery plan, production effects and authorization. Never request tokens in cha
 ## Steps
 
 1. Run `python -B scripts/cli.py` from this folder. Verify the host and use H.
-2. Use N to choose a repository, S for status or A for GitHub Actions.
+2. Use W to browse workspaces and clone or reuse a repository, E for named remotes, J for local files or O for a remote snapshot. Use N to choose a repository, S for status or A for GitHub Actions.
 3. Review each commented command and its impact against the [plan](references/plan.md).
    Approve each intended write separately. Resolve pending work before another write.
 

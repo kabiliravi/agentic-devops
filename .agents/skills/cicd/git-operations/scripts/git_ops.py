@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -21,7 +20,7 @@ GIT = ['git', '-c', 'credential.helper=', '-c', 'credential.helper=' + HELPER,
 def endpoint(url):
     if not url or url.strip()!=url or not url.isascii() or not url.isprintable() or len(url) > 600:
         raise ValueError('Enter a clean repository URL.')
-    if re.fullmatch(r'git@[\w.-]+:[\w./-]+', url):
+    if re.fullmatch(r'[\w.-]+@[\w.-]+:[\w./-]+', url):
         url = 'ssh://' + url.replace(':', '/', 1)
     u = urlsplit(url)
     if (u.scheme not in ('https', 'ssh', 'git') or not u.hostname or
@@ -29,23 +28,27 @@ def endpoint(url):
             not re.fullmatch(r'/[\w.-]+(?:/[\w.-]+)*/?', u.path) or
             any(x in ('.', '..') for x in u.path.split('/')) or
             '?' in url or '#' in url or '%' in url or u.password is not None or
-            ('@' in u.netloc and (u.scheme != 'ssh' or u.username != 'git')) or
-            u.netloc.endswith(':') or u.port == 0):
+            ('@' in u.netloc and (u.scheme != 'ssh' or not re.fullmatch(r'[\w.-]+',u.username or ''))) or
+            u.netloc.count('@')>1 or u.netloc.endswith(':') or u.port == 0):
         raise ValueError('Use HTTPS, git@host:path, ssh:// or git:// without embedded credentials.')
     return u
 
 
+def ps_quote(value):
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def show(note, args):
-    print('\n# ' + note + '\n' + shlex.join(map(str, args)), flush=True)
+    print('\n# ' + note + '\n' + args[0] + ' ' + ' '.join(ps_quote(v) for v in args[1:]), flush=True)
 
 
-def call(args, folder=None, data=None, timeout=120):
+def call(args, folder=None, data=None, timeout=120, *, binary=False):
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
                GH_PROMPT_DISABLED='1', GH_PAGER='cat', GIT_ALLOW_PROTOCOL='https:ssh:git',
                GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no')
     for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_ASKPASS','SSH_ASKPASS','GIT_TRACE','GIT_TRACE_CURL'):
         env.pop(key, None)
-    return subprocess.run(args, cwd=folder, input=data, text=True, encoding='utf8', errors='replace',
+    return subprocess.run(args, cwd=folder, input=data, **({} if binary else dict(text=True, encoding='utf8', errors='replace')),
                           capture_output=True, timeout=timeout, env=env)
 
 
@@ -96,7 +99,8 @@ def select(ui):
         url,path = items[pick(ui,'Repository history',[u+'  '+p for u,p in items])]
     elif action == 'D':
         path = destination(ui.ask('Absolute checkout directory'))
-        url = origin(path)
+        from repo_browser import register
+        return register(ui,path)
     elif action == 'U':
         url = ui.ask('Repository URL without credentials')
         path = ''
@@ -227,7 +231,26 @@ def github(ui,url):
     execute(ui,'workflow' if workflow else 'run','Review selected GitHub Actions operation',
             ['gh',*cmd,*scope],None,url,action!='J')
 
+def clone(ui,url,dest):
+    if endpoint(url).scheme=='git' and ui.ask('Unauthenticated transport. Type TRUST')!='TRUST':
+        return
+    if dest.exists() or dest.is_symlink() or not dest.parent.is_dir():
+        raise ValueError('Choose a new directory under an existing parent.')
+    execute(ui,'clone','Clone into a new directory without overwriting files',
+            [*GIT,'clone','--',url,str(dest)],None,url,True)
+    if origin(dest)!=url:
+        raise ValueError('Check the resulting origin before continuing.')
+    remember(ui,url,dest)
+
+
 def dispatch(ui,key):
+    if key in ('W','E','J','O'):
+        from repo_browser import active, remotes, workspace
+        if key=='W':
+            return workspace(ui)
+        if key=='E':
+            return remotes(ui)
+        return active(ui,local=key=='J')
     if key=='N':
         return select(ui)
     if key=='Q':
@@ -249,27 +272,23 @@ def dispatch(ui,key):
         return github(ui,url)
     if key=='K':
         return login(ui,url)
-    if key in ('C','U','P') and u.scheme=='git':
+    if key in ('U','P') and u.scheme=='git':
         if key=='P':
             raise ValueError('Use HTTPS or SSH to push.')
         if ui.ask('Unauthenticated git:// transport. Type TRUST for a trusted network')!='TRUST':
             return
     if key=='C':
-        dest=destination(ui.ask('New absolute clone directory'))
-        if dest.exists() or not dest.parent.is_dir():
-            raise ValueError('Choose a new directory under an existing parent.')
-        execute(ui,'clone','Clone into a new directory without overwriting files',
-                [*GIT,'clone','--',url,str(dest)],None,url,True)
-        if origin(dest)!=url:
-            raise ValueError('Check the resulting origin before continuing.')
-        remember(ui,url,dest)
-        return
+        dest=destination(ui.ask('Absolute clone destination or existing checkout'))
+        if (dest/'.git').exists():
+            from repo_browser import register
+            return register(ui,dest,url)
+        return clone(ui,url,dest)
     if not folder:
         raise ValueError('Clone first or add an existing checkout with N.')
     path=destination(folder)
     if origin(path)!=url or (key=='P' and origin(path,True)!=url):
         raise ValueError('Origin changed or push URL differs. Check remote settings.')
-    print('# Work in the selected checkout\ncd '+shlex.quote(str(path)))
+    print('# Work in the selected checkout\nSet-Location -LiteralPath '+ps_quote(path))
     def git(action,note,args,write=False):
         return execute(ui,action,note,[*GIT,*args],path,url,write)
     git('status','Review branch, index and local changes',['status','--short','--branch'])

@@ -9,3 +9,9 @@
 
 Use the [operator guide](../README.md) for credential recovery and the
 [rollback instructions](../SKILL.md#rollback) for approved remediation.
+
+For read-only browsing verify the provider, workspace, repository and ref.
+For a new remote verify its URL before adding it and inspect fetch and push
+URLs afterward. Removing a remote can discard remote-tracking refs. Review
+those refs and preserve commits before approving rollback. Keep any partial
+clone for inspection. Do not remove existing user folders.

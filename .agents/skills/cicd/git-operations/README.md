@@ -114,6 +114,18 @@ The provider-specific GitHub and Bitbucket skills remain available for their
 publication, workflow, wiki and API tools. Git Operations is the common entry
 point for repository browsing.
 
+## Git results and pending changes
+
+The repository heading shows the latest Git action and outcome. L opens its
+receipt. I lists past runs on this machine and Z opens session events. A pull
+receipt groups the initial status, pull and final status checks. Receipts show
+the UTC time, exit codes and a short result without raw output or credentials.
+
+A blocked pull did not run. Use Q to identify the earlier pending change.
+Check the recorded checkout and remote before typing REVIEWED. Enter keeps
+the marker. Clearing it does not retry or undo anything. Select U again to pull.
+After an unverified result, inspect the actual state before retrying.
+
 ## Provider sign-in and troubleshooting
 
 Choose GitHub, GitLab or Bitbucket, then **K** before cloning or after opening

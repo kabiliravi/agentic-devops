@@ -159,11 +159,22 @@ def login(ui, url):
 
 
 def execute(ui, action, note, args, path, url, write=False, display=True):
+    with run_history.operation(ui,action):
+        return _execute(ui,action,note,args,path,url,write,display)
+
+
+def check_pending(ui):
+    if ui.data.get('pending'):
+        run_history.reason(ui,'pending')
+        raise ValueError('Use Q to inspect the pending operation. No command was run for this change.')
+
+
+def _execute(ui, action, note, args, path, url, write, display):
+    if write:
+        check_pending(ui)
     args = git_credentials.git_command(args,url)
     show(note, args)
     if write:
-        if ui.data.get('pending'):
-            raise ValueError('Review the pending operation first.')
         if ui.ask('Type APPLY to execute this command') != 'APPLY':
             raise Jump('BACK')
         ui.remember('pending',[action,url,str(path or '')])
@@ -174,8 +185,15 @@ def execute(ui, action, note, args, path, url, write=False, display=True):
             ui.remember('pending',False)
         raise ValueError('Install ' + args[0] + ' on this machine and check PATH.') from None
     ok = result.returncode == 0
-    run_history.record(ui,action,[('command','passed' if ok else 'failed')])
+    run_history.step(ui,action,result.returncode,write)
     if not ok:
+        error = result.stderr.lower()
+        if authentication(error):
+            run_history.reason(ui,'auth')
+        elif any(word in error for word in ('timed out','failed to connect','could not resolve')):
+            run_history.reason(ui,'network')
+        elif 'rejected' in error or 'non-fast-forward' in error:
+            run_history.reason(ui,'rejected')
         if action in ('clone','pull','push','verify'):
             from provider_access import explain
             explain(result.stderr,url)
@@ -259,6 +277,16 @@ def clone(ui,url,dest):
 
 
 def dispatch(ui,key):
+    names = {'U':'pull','P':'push','S':'status','M':'commit','D':'stage','Q':'review'}
+    if key not in names:
+        return _dispatch(ui,key)
+    with run_history.operation(ui,names[key]):
+        if key in ('U','P','M','D'):
+            check_pending(ui)
+        return _dispatch(ui,key)
+
+
+def _dispatch(ui,key):
     if key in ('W','E','J','O'):
         from repo_browser import active, remotes, workspace
         if key=='W':
@@ -271,11 +299,28 @@ def dispatch(ui,key):
     if key=='Q':
         pending=ui.data.get('pending')
         if pending:
-            print('Check local and remote state before clearing this marker:', *pending)
+            print('Earlier operation awaiting review:', *pending)
+            print('This is a local safety marker. Clearing it cannot undo or retry the operation.')
+            action = pending[0]
+            if action in ('push','pull','commit','stage','remote'):
+                print('Check the recorded checkout. Compare local and remote branches for pushes and pulls.')
+                if len(pending)>2 and pending[2]:
+                    print('Set-Location -LiteralPath '+ps_quote(pending[2]))
+                print('git status --short --branch')
+                if action in ('push','pull'):
+                    print('git rev-parse HEAD')
+                    print('git ls-remote origin "refs/heads/$(git branch --show-current)"')
+            elif action=='clone':
+                print('Inspect the clone destination and its origin before retrying.')
+            else:
+                print('Inspect the provider or local operation history before retrying.')
             if ui.ask('Type REVIEWED after checking the result')=='REVIEWED':
                 ui.remember('pending',False)
+                run_history.reason(ui,'reviewed')
+            else:
+                run_history.reason(ui,'retained')
         else:
-            print('No pending operation.')
+            run_history.reason(ui,'none')
         return
     if not ui.data.get('repos'):
         select(ui)
@@ -320,11 +365,12 @@ def dispatch(ui,key):
         git('stage','Stage only this literal path',['--literal-pathspecs','add','--',name],True)
     if key=='M':
         if not git('index','Review all staged files',['diff','--cached','--stat']).strip():
+            run_history.reason(ui,'empty')
             raise ValueError('Stage changes first.')
         git('whitespace','Check staged whitespace',['diff','--cached','--check'])
         message=ui.edit('Commit subject, blank line and explanation').strip()
         if not message:
-            return
+            raise Jump('BACK')
         git('commit','Commit only the reviewed index',['commit','-m',message],True)
         git('head','Verify the new commit ID',['rev-parse','HEAD'])
     if key in ('P','U'):
@@ -333,9 +379,13 @@ def dispatch(ui,key):
             raise ValueError('Select a branch first.')
         if key=='U':
             if read(['git','status','--porcelain'],path):
+                run_history.reason(ui,'dirty')
                 raise ValueError('Pull requires a clean worktree.')
+            before = call(['git','rev-parse','--verify','HEAD'],path)
             git('pull','Fast-forward only from the matching origin branch',
                 ['pull','--ff-only','origin','refs/heads/'+branch],True)
+            after = read(['git','rev-parse','HEAD'],path)
+            run_history.reason(ui,'unchanged' if before.stdout.strip()==after else 'updated')
         else:
             ref='refs/heads/'+branch
             sha=read(['git','rev-parse','HEAD'],path)
@@ -346,4 +396,5 @@ def dispatch(ui,key):
             if result.split()[:1]!=[sha]:
                 raise ValueError('Remote SHA unverified. Inspect remote state.')
             ui.remember('pending',False)
+            run_history.reason(ui,'verified')
     git('status','Verify checkout state',['status','--short','--branch'])

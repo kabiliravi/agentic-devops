@@ -40,6 +40,18 @@ The repository menu shows the URL and checkout path. S reviews status, U pulls,
 D stages, M commits, P pushes and E manages remotes. GitHub repositories also
 offer A for Actions. Choose B to return. Each write still requires review.
 
+## Git results and pending changes
+
+The repository heading shows the latest Git action and outcome. L opens its
+receipt. I lists past runs on this machine and Z opens session events. A pull
+receipt groups the initial status, pull and final status checks. Receipts show
+the UTC time, exit codes and a short result without raw output or credentials.
+
+A blocked pull did not run. Use Q to identify the earlier pending change.
+Check the recorded checkout and remote before typing REVIEWED. Enter keeps
+the marker. Clearing it does not retry or undo anything. Select U again to pull.
+After an unverified result, inspect the actual state before retrying.
+
 ## Provider sign-in and troubleshooting
 
 Choose GitHub, GitLab or Bitbucket, then **K** before cloning or after opening

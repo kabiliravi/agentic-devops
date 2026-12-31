@@ -74,9 +74,10 @@ def repository(ui, name, native):
             rows.append(('T','>',name+' tools'))
         rows += [('I','#','Run history'), ('L','?','Latest run log'),
                  ('Q','?','Review pending change'), ('B','<','Choose another repository')]
-        title = name+' / '+url+' | '+(folder or 'URL only')
+        result = vars(ui).get('last_git_result','')
+        title = (result+' | L log | ' if result else '')+name+' / '+url+' | '+(folder or 'URL only')
         if ui.data.get('pending'):
-            title += ' | Pending change: Q'
+            title = 'Q pending | '+title
         try:
             key = ui.menu(title, rows)
             if key == 'B':
@@ -120,6 +121,7 @@ def intent(ui, provider, native):
             rows.append(('T','>',name+' tools'))
         rows += [('Q','?','Review pending change'), ('B','<','Change provider')]
         try:
+            ui.last_git_result = ''
             action = ui.menu(name+' / Choose a repository', rows)
             if action == 'B':
                 return

@@ -25,31 +25,24 @@ remote() {
     ask "Local SSH login key file (absolute path, Enter for normal SSH): "
     identity=$answer
     case "$identity" in "") ;; *.pub) echo "Expected a private key file."; return 1 ;; *) [ -f "$identity" ] || return 1 ;; esac
+    ask "Remote OS [U] Unix/Linux, [W] Windows: "
+    case "$answer" in U|u) system=Unix ;; W|w) system=Windows ;; *) return 1 ;; esac
     while :; do
         ask "SSH username (blank goes back): "
         account=$answer
         case "$account" in ""|-*|*[!A-Za-z0-9_.-]*) echo "Invalid user."; return 1 ;; esac
-        printf "Checking operating system on %s@%s port %s ...\n" "$account" "$target" "$port"
-        if system=$(run_ssh -T "uname -s"); then
-            case "$system" in
-                Linux|Darwin|FreeBSD|OpenBSD|NetBSD)
-                    payload=$(cat scripts/unix.sh) || return 1
-                    case "$payload" in *"'"*) echo "Unexpected shell quoting."; return 1 ;; esac
-                    cmd="sh -c '$payload'" ;;
-                *) echo "Unrecognized uname response. Check login shell."; return 1 ;;
-            esac
+        if [ "$system" = Unix ]; then
+            payload=$(cat scripts/unix.sh) || return 1
+            case "$payload" in *"'"*) echo "Unexpected shell quoting."; return 1 ;; esac
+            cmd="sh -c '$payload'"
         else
-            status=$?
-            if [ "$status" = 255 ]; then echo "SSH failed. Check keys, host trust and connectivity."; return 1; fi
-            run_ssh -T "cmd.exe /d /c ver" || return 1
-            system=Windows
             if ! command -v iconv >/dev/null || ! command -v base64 >/dev/null; then
                 echo "Windows SSH requires iconv and base64 on this client."; return 1; fi
             data=$(iconv -f UTF-8 -t UTF-16LE < scripts/windows.ps1 | base64 | tr -d "\r\n")
             [ -n "$data" ] || return 1
             cmd="powershell.exe -NoLogo -NoProfile -EncodedCommand $data"
         fi
-        printf "Detected %s. Opening interactive setup with a terminal.\n" "$system"
+        printf "Selected %s. Opening interactive setup with a terminal.\n" "$system"
         status=0
         run_ssh -tt "$cmd" || status=$?
         if [ "$status" != 42 ]; then return "$status"; fi

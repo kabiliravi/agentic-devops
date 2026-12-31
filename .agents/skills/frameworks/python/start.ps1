@@ -28,29 +28,25 @@ function Start-RemoteSetup {
         }
         $options += @('-i', $identity, '-o', 'IdentitiesOnly=yes')
     }
+    $system = Read-Host 'Remote OS [U] Unix/Linux, [W] Windows'
+    if ($system -notin 'U','W') { return }
     do {
         $account = Read-Host 'SSH username (blank goes back)'
         if ($account -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') { return }
         $dest = "$account@$target"
-        Write-Host "Checking OS on $dest port $port ..."
-        $system = ssh.exe @options -T $dest 'uname -s'
-        if ($LASTEXITCODE -eq 255) { Write-Host 'Check SSH host trust, keys and connectivity.'; return }
-        if ($LASTEXITCODE -ne 0) {
-            ssh.exe @options -T $dest 'cmd.exe /d /c ver'
-            if ($LASTEXITCODE -ne 0) { return }
-            $system = 'Windows'
+        if ($system -eq 'W') {
             $source = Get-Content -Raw "$PSScriptRoot/scripts/windows.ps1"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($source))
             $command = "powershell.exe -NoLogo -NoProfile -EncodedCommand $encoded"
-        } elseif (@($system).Count -eq 1 -and $system -in 'Linux','Darwin','FreeBSD','OpenBSD','NetBSD') {
+        } else {
             $source = (Get-Content -Raw "$PSScriptRoot/scripts/unix.sh").Replace("`r","")
             if ($source.Contains("'")) { throw 'Unexpected shell quoting.' }
             $command = "sh -c '$source'"
             if ($PSVersionTable.PSVersion.Major -lt 7 -or $PSNativeCommandArgumentPassing -ne 'Standard' -and $PSNativeCommandArgumentPassing -ne 'Windows') {
                 $command = $command.Replace('"','\"')
             }
-        } else { Write-Host 'Unknown OS. Check login shell.'; return }
-        Write-Host "Detected $system. Starting interactive setup."
+        }
+        Write-Host "Selected $system. Starting interactive setup."
         ssh.exe @options -tt $dest $command
         $status = $LASTEXITCODE
         if ($status -eq 42) { Write-Host 'Reconnect with an authorized administrator login.' }

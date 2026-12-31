@@ -56,7 +56,7 @@ or rootless context before choosing a system daemon.
 ## Steps
 
 1. From this folder run sh start.sh on Linux, .\start.bat or .\start.ps1 on Windows,
-   or python -B scripts/cli.py. Choose S for SSH, L for this machine or X to return.
+   or python -B scripts/cli.py. Choose S for Linux SSH, W for Windows SSH, L for this machine or X to return.
    Verify the host, port and account. Type the detected hostname to approve
    staging temporary skill files. Package installation needs separate approval.
 2. D discovers tools and service state. T tests the client and local Engine.

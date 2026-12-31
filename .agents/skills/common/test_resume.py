@@ -28,11 +28,11 @@ class Resume(unittest.TestCase):
         self.assertEqual(target.saved_target(self.folder, "")["port"], "2222")
         self.assertFalse(target.saved_target(self.folder, "other"))
         with patch("builtins.input", side_effect=["", "", "operator", ""]), patch.object(
-                target, "identify", return_value=("Linux", "vm")), patch.object(target, "transfer") as send:
+                target, "ssh_session"), patch.object(target, "transfer") as send:
             target.remote(self.folder, "")
             send.assert_not_called()
         with patch("builtins.input", side_effect=["R", "", "", "", ""]), patch.object(
-                target, "identify", return_value=("Linux", "vm")) as detect, patch(
+                target, "ssh_session") as detect, patch(
                 "sys.argv", ["cli.py"]), patch.dict(os.environ, {}, clear=True), patch(
                 "sys.stdin.isatty", return_value=False):
             target.select_target(self.folder/"scripts/cli.py", Mock())

@@ -29,7 +29,7 @@ On Linux, macOS or BSD run `sh start.sh` from this folder using the [shell launc
 
 Use Z for read-only setup events and X to return to the catalog.
 The catalog uses scripts/cli.py when Python is already available on the caller.
-Choose S for SSH or L for this computer. A connected Jenkins controller suggests
+Choose S for Unix SSH or W for Windows SSH or L for this computer. A connected Jenkins controller suggests
 the URL hostname. Verify the actual target, port and account. The remote native
 helpers run without requiring an existing Python installation. Return and
 reconnect to change accounts. Keep using the native launchers below when the
@@ -38,10 +38,10 @@ calling computer lacks Python.
 ## Steps
 
 With Python 3.10+ installed on the caller, the interactive launchers use S
-for SSH, L for local, R to review saved defaults and F to forget the target.
+for Unix SSH, W for Windows SSH, L for local, R to review saved defaults and F to forget the target.
 The Python-free bootstrap uses the numeric choices below and has no saved defaults.
 
-1. Choose **1 This machine** or **2 Remote host over SSH**. For SSH enter host, port (default 22) and username separately. Use simple usernames and configure keys or a jump host in trusted SSH configuration. The read-only OS probe runs first. Windows detection can show a failed uname command before the Windows version check. Separate SSH sessions can each request authentication.
+1. Choose **1 This machine** or **2 Remote host over SSH**. For SSH enter host, port (default 22) and username separately. Use simple usernames and configure keys or a jump host in trusted SSH configuration. Select U for Unix or W for Windows in the native launcher. The helper verifies the machine within that SSH connection.
 2. Compare the detected hostname, operating system and login with inventory. For **1 This machine**, the CLI displays the hostname when available and checks Python immediately. No hostname or IP input is needed. If detection fails, the local installation label is LOCAL. For SSH, type the displayed hostname to confirm or press Enter to cancel. The helper checks Python 3.11+ and imports ssl. A compatible runtime ends setup without installing anything.
 3. If missing, inspect the selected package and dependencies. On APT review the simulated transaction. On other platforms review the plan and any package manager prompts. Stop if the version is unavailable, upgrades exceed scope or the OS is unsupported. Do not replace system Python or change symlinks.
 4. On [Unix](scripts/unix.sh), choose **1 sudo** or **2 doas** for the package command only. An existing root session skips elevation. Choose **3 Change SSH account** to reconnect and repeat discovery as an authorized user. For local account changes sign in separately and rerun. Homebrew uses its regular owner.

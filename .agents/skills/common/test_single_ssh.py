@@ -32,7 +32,7 @@ class SessionTests(unittest.TestCase):
                   patch.object(target,"relay") as relay,
                   patch.object(target.subprocess,"Popen") as popen):
                 popen.return_value.__enter__.return_value=proc
-                target.linux_session(ssh,Path("sample"))
+                target.ssh_session(ssh,Path("sample"))
                 popen.assert_called_once()
                 if name=="wrong":
                     proc.stdin.write.assert_not_called()
@@ -63,3 +63,51 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(stop.exception.code,status)
         self.assertEqual(run.call_count,int(status==0))
         fake.tcsetattr.assert_called_once()
+
+    def test_default_and_key_routes(self):
+        for mode in ("S", "K", "U", "W", "V"):
+            with (self.subTest(mode=mode),
+                  patch("sys.argv", ["cli.py"]),
+                  patch("sys.stdin.isatty", return_value=False),
+                  patch("shutil.which", return_value="ssh"),
+                  patch("builtins.input", side_effect=[mode, __file__]),
+                  patch.object(target, "prompt_value", side_effect=["lab", "2222", "operator"]),
+                  patch.object(target, "saved_target", return_value={}),
+                  patch.object(target, "checkpoint") as save,
+                  patch.object(target, "identify") as probe,
+                  patch.object(target, "ssh_session") as session):
+                target.select_target("mongodb/scripts/cli.py", MagicMock())
+                probe.assert_not_called()
+                session.assert_called_once()
+                self.assertEqual(session.call_args.kwargs.get("windows", False), mode in ("W", "V"))
+                self.assertEqual("-i" in session.call_args.args[0], mode in ("K", "V"))
+                self.assertEqual(save.call_args.args[2], mode)
+
+    def test_windows_handshake(self):
+        proc = MagicMock()
+        proc.stdout.readline.return_value = b"SKILL-fixed vm01\r\n"
+        proc.wait.return_value = 0
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("scripts/cli.py", "# fixture")
+        with (patch.object(target, "bundle", return_value=archive.getvalue()),
+              patch.object(target.secrets, "token_hex", return_value="fixed"),
+              patch.object(target, "prompt_value", return_value="vm01"),
+              patch.object(target, "relay"),
+              patch.object(target.subprocess, "Popen") as popen):
+            popen.return_value.__enter__.return_value = proc
+            target.ssh_session(target.connection("lab","22","operator"), Path("sample"), windows=True)
+            popen.assert_called_once()
+            command = popen.call_args.args[0][-1]
+            self.assertTrue(command.startswith("python -I"))
+            program = base64.b64decode(command.split("'")[1])
+        console = MagicMock()
+        console.getwch.side_effect = iter(proc.stdin.write.call_args.args[0].decode())
+        with (patch.dict("sys.modules", {"msvcrt": console}),
+              patch("platform.system", return_value="Windows"),
+              patch("socket.gethostname", return_value="vm01"),
+              patch("subprocess.call", return_value=0) as child,
+              self.assertRaises(SystemExit) as stop):
+            exec(program, {})
+        self.assertEqual(stop.exception.code, 0)
+        child.assert_called_once()

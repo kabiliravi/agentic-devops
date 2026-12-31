@@ -25,7 +25,7 @@ Confirm the intended host, expected JDK release and project root. Use an absolut
 ## Steps
 
 1. From this directory run `python -B scripts/cli.py`, `.\start.bat`, `.\start.ps1` or `sh start.sh`.
-   Choose S for SSH to Linux or Windows, L for this machine or X to return.
+   Choose S for Linux SSH or W for Windows SSH, L for this machine or X to return.
    SSH requires an authorized account, an independently verified host key and
    a running SSH server. Verify the hostname before temporary staging. If needed,
    run the offered Python bootstrap on the same host. Check package status and

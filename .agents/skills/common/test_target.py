@@ -66,7 +66,7 @@ class TargetTests(unittest.TestCase):
                 patch('builtins.input',side_effect=['','','operator','']), \
                 patch('target.run_ssh',return_value=subprocess.CompletedProcess([],255)) as ssh, \
                 patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
-            target.remote(DOCKER,'lab')
+            target.remote(DOCKER,'lab', mode='B')
             ssh.assert_called_once()
             self.assertIn('StrictHostKeyChecking=ask',ssh.call_args.args[0])
             transfer.assert_not_called()
@@ -95,7 +95,7 @@ class TargetTests(unittest.TestCase):
         with patch('shutil.which', return_value='ssh'), patch('builtins.input', side_effect=[
                 '', '', 'build', 'different']), patch('target.identify', return_value=('Linux','vm')) as check, \
                 patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
-            target.remote(DOCKER, 'jenkins.example')
+            target.remote(DOCKER, 'jenkins.example', mode='B')
             self.assertEqual(check.call_args.args[0][-1], 'jenkins.example')
             transfer.assert_not_called()
             bootstrap.assert_not_called()
@@ -111,7 +111,7 @@ class TargetTests(unittest.TestCase):
                 '', '', 'build', 'vm', 'SETUP']), patch('target.identify', return_value=('Linux','vm')), \
                 patch('target.interpreter', side_effect=[None,'python3']), \
                 patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
-            target.remote(JAVA, 'jenkins.example')
+            target.remote(JAVA, 'jenkins.example', mode='B')
             bootstrap.assert_called_once()
             transfer.assert_called_once()
             self.assertEqual(transfer.call_args.args[-1], JAVA)

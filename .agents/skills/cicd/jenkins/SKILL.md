@@ -177,7 +177,7 @@ previous matches. Q or Esc returns to the interrupted prompt.
 
 Use D for Docker, J for Java or Y for Python on the opening menu or when
 the corresponding prerequisite is detected. The connected menu uses O, M
-and S respectively. Select S inside setup for Linux or Windows SSH.
+and S respectively. Select S inside setup for Linux SSH or W for Windows SSH.
 The controller URL supplies a suggested hostname only. Confirm the actual
 Jenkins machine, accounting for tunnels, proxies and separate build agents.
 Use a verified host key and confirm the detected hostname before setup.

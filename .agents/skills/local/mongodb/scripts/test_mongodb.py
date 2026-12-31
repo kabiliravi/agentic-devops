@@ -11,10 +11,11 @@ class MongoTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.proposal((None, "shell", False, True, False, False))
 
+    @patch("preflight.platform.system", return_value="Windows")
     @patch("preflight.subprocess.run")
     @patch("preflight.ctypes")
     @patch("preflight.inspect_host", return_value=(__file__, None, False, False, False, True))
-    def test_cancel_and_failure(self, inspect, ctypes, run):
+    def test_cancel_and_failure(self, inspect, ctypes, run, system):
         ui = Mock(data={})
         with patch("builtins.input", return_value=""):
             p.setup(ui)

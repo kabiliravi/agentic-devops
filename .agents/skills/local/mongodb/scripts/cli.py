@@ -1,6 +1,7 @@
-"""Customize actions here. Keep review and execution separate."""
-from preflight import inspect_host, setup,  REQUIRED, discover, versions
+"""Inspect and set up MongoDB on the selected host."""
+from preflight import inspect_host, setup, REQUIRED, discover, versions
 from pathlib import Path
+import subprocess
 import run_history
 from runtime import UI, Jump, open_setup
 
@@ -50,7 +51,7 @@ def main():
             if action == 'P':
                 print((Path(__file__).resolve().parents[1] / 'references/plan.md').read_text('utf8'))
                 ui.menu('Read-only review', [('B','↩','Return to actions')])
-        except (ValueError, OSError, TimeoutError) as error:
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(error)
         except Jump:
             continue

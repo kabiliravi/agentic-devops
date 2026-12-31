@@ -5,8 +5,8 @@ import socket
 import sys
 from pathlib import Path
 
-REQUIRED = ['python']
-OPTIONAL = []
+REQUIRED = ['python3' if platform.system() == 'Linux' else 'python']
+OPTIONAL = ['mongod', 'mongosh']
 CLUSTER = False
 
 
@@ -19,7 +19,7 @@ def discover():
     for group, commands in (("Required", REQUIRED), ("Optional", OPTIONAL),
                             ("Package manager", ["winget", "brew", "apt-get", "dnf", "zypper", "apk"])):
         for name in commands:
-            path = shutil.which(name)
+            path = shutil.which(name) or (sys.executable if name in ("python", "python3") else None)
             print(group, name, path or "missing on PATH")
             if not path and group == "Required":
                 missing.append(name)
@@ -32,7 +32,7 @@ def discover():
 # Only reviewed, non-mutating probes. User-supplied executable names are lookup-only.
 VERSION_ARGS = {
     "java": "-version", "javac": "-version", "jar": "--version",
-    "python": "--version", "python3": "--version", "git": "--version",
+    "python3": "--version", "mongod": "--version", "mongosh": "--version", "python": "--version", "git": "--version",
     "mysql": "--version", "mysqld": "--version", "mysqladmin": "--version",
     "psql": "--version", "postgres": "--version", "docker": "--version",
 }
@@ -73,8 +73,11 @@ def probe(args):
 
 
 def inspect_host():
+    if platform.system() == "Linux":
+        from linux_mongo import inventory
+        return inventory()
     if platform.system() != "Windows":
-        raise ValueError("Windows host required.")
+        raise ValueError("Choose a Windows or Linux host.")
     code, info = probe(["sc.exe", "qc", "MongoDB"])
     if code not in (0, 1060):
         raise ValueError("Unknown service state. Check service query permissions.")
@@ -141,6 +144,9 @@ def setup(ui):
         if state[4] or input("Type REVIEWED after reconciling the previous operation: ") == "REVIEWED":
             ui.remember("pending", False)
         return
+    if platform.system() == "Linux":
+        from linux_mongo import setup as linux_setup
+        return linux_setup(ui, state)
     cmd = proposal(state)
     if not cmd:
         return

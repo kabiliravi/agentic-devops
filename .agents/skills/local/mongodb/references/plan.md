@@ -1,4 +1,24 @@
-# Windows development setup
+# MongoDB development setup
+
+## Debian 13 amd64
+
+1. Verify hostname, VM AVX support, systemd, sudo and the [MongoDB platform matrix](https://www.mongodb.com/docs/community-platform-support/).
+   Debian 13 uses the 9.x series. Never substitute a Debian 12 source.
+2. Choose H. Review existing listeners, service state, configuration and backup.
+   Confirm that port 27017 is for loopback development only. Avoid shared or production hosts.
+3. Choose M. For a fresh install review the [vendor installation instructions](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-debian/).
+   APPLY permits installation of the repository key and source and refreshes APT.
+   Review the simulation before INSTALL. Package scripts may change service startup.
+4. Check `systemctl status mongod`, `systemctl is-enabled mongod`, `ss -ltn` and the H ping.
+   On failure inspect service logs locally. Reconcile pending work before retrying.
+5. With approval stop only the newly started service. Preserve all database files.
+   Review an APT removal simulation for newly added packages only. Restore prior service
+   settings and remove only the source and key added by this run if no longer referenced.
+   Verify APT and the original listener state. Package removal cannot undo database writes.
+
+Linux package operations were tested with mocks. No live installation was performed.
+
+## Windows development setup
 
 1. Check the [vendor requirements](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-windows/) against the selected version. Check project compatibility and inspect custom installations outside PATH.
 2. Review `sc.exe qc MongoDB`, service account, configuration, loopback binding, storage and backups. Stop if ownership or compatibility is unknown. A successful ping may belong to a standalone instance.

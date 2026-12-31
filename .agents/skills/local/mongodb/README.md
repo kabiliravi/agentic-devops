@@ -1,6 +1,9 @@
 # MongoDB Community Server
 
-Run `./start.bat` on Windows or `sh start.sh` in Git Bash. Choose L then H.
+Run `./start.bat` on Windows or `sh start.sh` in Git Bash. Choose L locally or S for Linux SSH, then H for inventory.
+On Debian 13 amd64, M checks the service, shell and port. On a clean host,
+APPLY configures signed APT metadata and INSTALL approves the reviewed packages.
+Use H again to verify the ping. Sudo can ask for its own password.
 See the [setup plan](references/plan.md) and [recovery steps](SKILL.md#rollback).
 
 - `MongoDB setup` - Review the detected host and proposed change. Cancel by leaving APPLY blank. Recheck pending changes before retrying.

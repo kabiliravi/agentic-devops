@@ -221,9 +221,9 @@ def stage_path(ui,path):
     return candidate.as_posix()
 
 
-def execute(ui, action, note, args, path, url, write=False, display=True):
+def execute(ui, action, note, args, path, url, write=False, display=True, *, guard=None):
     with run_history.operation(ui,action):
-        return _execute(ui,action,note,args,path,url,write,display)
+        return _execute(ui,action,note,args,path,url,write,display,guard)
 
 
 def check_pending(ui):
@@ -232,7 +232,7 @@ def check_pending(ui):
         raise ValueError('Use Q to inspect the pending operation. No command was run for this change.')
 
 
-def _execute(ui, action, note, args, path, url, write, display):
+def _execute(ui, action, note, args, path, url, write, display, guard=None):
     before_index = None
     if write:
         check_pending(ui)
@@ -241,6 +241,8 @@ def _execute(ui, action, note, args, path, url, write, display):
     if write:
         if ui.ask('Type APPLY to execute this command') != 'APPLY':
             raise Jump('BACK')
+        if guard:
+            guard()
         if action=='stage':
             before_index = index_state(path)
         ui.remember('pending',[action,url,str(path or '')])

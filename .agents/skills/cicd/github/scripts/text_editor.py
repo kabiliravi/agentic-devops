@@ -8,6 +8,158 @@ import sys
 import unicodedata
 
 
+
+from pathlib import Path
+import re
+
+
+LANGUAGES = {
+    'Python':'py pyw pyi', 'JavaScript':'js jsx mjs cjs', 'TypeScript':'ts tsx',
+    'C':'c h', 'C++':'cpp hpp cc cxx', 'C#':'cs', 'Java':'java', 'Go':'go',
+    'Rust':'rs', 'Ruby':'rb', 'PHP':'php', 'Kotlin':'kt', 'Swift':'swift',
+    'Shell':'sh bash zsh', 'PowerShell':'ps1 psm1 psd1', 'Batch':'bat cmd',
+    'SQL':'sql', 'HTML':'html htm', 'XML':'xml svg', 'CSS':'css scss',
+    'JSON':'json jsonc', 'YAML':'yml yaml', 'Terraform':'tf tfvars hcl',
+    'Markdown':'md markdown', 'Config':'ini cfg toml properties env',
+    'Git attributes':'gitattributes', 'Git ignore':'gitignore', 'Docker':'dockerfile',
+}
+WORDS = set("""if else elif for foreach in while do try catch finally except raise throw return yield
+break continue switch case default import from as export package using namespace public private
+protected static final void int float string char bool new this self super class interface extends
+implements def function func fn let var const async await pass with lambda assert global nonlocal
+and or not is true false null none match type struct enum mut use pub mod loop impl trait print
+echo param begin end process select where join on order by group insert into update delete create
+table values set run cmd entrypoint copy add workdir env expose arg label resource provider module
+variable output data locals text auto eol lf crlf binary diff merge filter""".split())
+TOKEN = re.compile(r"""(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60[^\x60]*\x60)|(?P<word>[\w$-]+)|(?P<op>[=:+*/{}()\[\]<>!%])""")
+
+
+def language(name):
+    base = Path(name).name.lower()
+    suffix = base.rsplit('.',1)[-1]
+    return next((lang for lang,exts in LANGUAGES.items() if suffix in exts.split()),'Text')
+
+
+def colors(line, lang):
+    """Return styles by character position. Never interpret source as terminal markup."""
+    styles = ['']*len(line)
+    if lang == 'Text':
+        return styles
+    comment = '--' if lang=='SQL' else '//' if lang in (
+        'JavaScript','TypeScript','C','C++','C#','Java','Go','Rust','Kotlin','Swift','JSON') else '#'
+    import keyword
+    pos = 0
+    while pos < len(line):
+        if line.startswith(comment,pos):
+            styles[pos:] = ['90']*(len(line)-pos)
+            break
+        m = TOKEN.match(line,pos)
+        if not m:
+            pos += 1
+            continue
+        word = m.group()
+        style = ''
+        if m.lastgroup=='string':
+            style = '92'
+        elif m.lastgroup=='op':
+            style = '96'
+        elif word[0].isdigit():
+            style = '93'
+        elif (keyword.iskeyword(word) if lang=='Python' else word.lower() in WORDS):
+            style = '95'
+        elif word.startswith('$') or line.startswith(('(',':','='),m.end()):
+            style = '94'
+        styles[pos:m.end()] = [style]*len(word)
+        pos = m.end()
+    return styles
+
+
+def code_view(title, name, buf, *, editable=False, git=False, working=False, saved=None):
+    """Return an action to the caller, which owns file I/O and Git approvals."""
+    try:
+        import skill_ui as ui
+    except ImportError:
+        import ui
+    buf.language = language(name)
+    buf.editable = editable
+    buf.git = git
+    buf.working = working
+    initial = buf.text if saved is None else saved
+    buf.readonly = buf.text==initial
+    buf.action = ''
+    if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
+        print(title,buf.language,'READ ONLY',buf.text,sep='\n')
+        choices = ('E Edit ' if editable else '')+('G Git ' if git else '')+('W Working copy ' if working else '')
+        choice = input(choices+'Q Back > ').upper() if choices else 'Q'
+        if editable and choice=='E':
+            value = _edit(title,buf.text,buf.limit,buf)
+            if isinstance(value,str):
+                buf.change(0,len(buf.text),value)
+                return 'SAVE'
+        return 'GIT' if git and choice=='G' else 'WORK' if working and choice=='W' else ''
+    while True:
+        buf.action = ''
+        _edit(title,initial,buf.limit,buf)
+        if buf.action!='READER':
+            return buf.action
+        with ui.screen():
+            ui.reader(title,buf.text.expandtabs(4).splitlines() or ['(empty)'],ui.key,copy_text=buf.text)
+
+
+def code_key(buf,k):
+    if buf.working and k in ('w','W','e','E','WORK'):
+        buf.action = 'WORK'
+        return 'leave'
+    if buf.git and (k in ('GIT','\x07') or (buf.readonly and k in ('g','G'))):
+        buf.action = 'GIT'
+        return 'leave'
+    if buf.readonly:
+        if buf.editable and k in ('e','E','EDIT'):
+            buf.readonly = False
+        elif k in ('r','R','READER'):
+            buf.action = 'READER'
+            return 'leave'
+        elif k in ('q','Q','ESC','\x1b','\x18','\x03'):
+            return 'leave'
+        elif k in ('UP','DOWN','LEFT','RIGHT','PGUP','PGDN','HOME','END','F8','\x17','\x0c','\x0e'):
+            return k
+        elif k=='/':
+            return '\x17'
+        elif k=='\t':
+            return '\x0e'
+        return ''
+    if k in ('DUPLICATE','INDENT','OUTDENT'):
+        a,b = buf.bounds()
+        start = buf.text.rfind('\n',0,a)+1
+        end = buf.text.find('\n',max(a,b-1))
+        if end<0:
+            end = len(buf.text)
+        block = buf.text[start:end]
+        if k=='DUPLICATE':
+            buf.change(end,end,'\n'+block)
+        else:
+            lines = block.split('\n')
+            if k=='INDENT':
+                lines = ['    '+line for line in lines]
+            else:
+                lines = [re.sub(r'^(?:\t| {1,4})','',line) for line in lines]
+            buf.change(start,end,'\n'.join(lines))
+        return ''
+    if k in ('\x13','\x0f'):
+        buf.action = 'SAVE'
+        return 'leave'
+    if k in ('\x05','READER','EDIT'):
+        return ''
+    if k in ('\r','\n'):
+        prefix = buf.text[buf.text.rfind('\n',0,buf.pos)+1:buf.pos]
+        indent = re.match(r'[ \t]*',prefix).group()
+        if prefix.rstrip().endswith(('{',':','[')):
+            indent += '    '
+        buf.insert('\n'+indent)
+        return ''
+    return k
+
+
 def clean(text):
     text = text.replace('\r\n', '\n').replace('\r', '\n')
     return ''.join(c for c in text if c in '\n\t' or c.isprintable())
@@ -196,6 +348,8 @@ def draw(buf,title,top,left,notice='',bar=None):
     a,b = buf.bounds()
     strip = '\x1b[30;106m'
     reset = '\x1b[0m'
+    if hasattr(buf,'language'):
+        title = ('READ ONLY' if buf.readonly else 'EDIT')+' | '+buf.language+' | '+title
     output = [strip+clean(title).replace('\n',' ')[:cols-1]+reset]
     output.extend(row[:cols-1] for row in pane)
     offset = sum(len(v)+1 for v in lines[:top])
@@ -203,16 +357,24 @@ def draw(buf,title,top,left,notice='',bar=None):
         row = lines[i] if i<len(lines) else ''
         text = f'{i+1:5} ' if i<len(lines) else '      '
         col = 0
+        styles = colors(row[:left+w+1],buf.language) if hasattr(buf,'language') else []
+        current = ''
         for j,c in enumerate(row):
             width = columns(c)
             if col>=left+w:
                 break
             if col>=left and col+width<=left+w:
                 glyph = '    ' if c=='\t' else c
-                text += '\x1b[97;44m'+glyph+reset if a<=offset+j<b else glyph
+                style = '97;44' if a<=offset+j<b else styles[j] if j<len(styles) else ''
+                if style!=current:
+                    text += '\x1b['+(style or '0')+'m'
+                    current = style
+                text += glyph
             elif col<left<col+width:
                 text += ' '*(col+width-left)
             col += width
+        if current:
+            text += reset
         offset += len(row)+1
         marker = '#' if i-top==round((h-1)*y/max(1,len(lines)-1)) else '|'
         output.append(text+f'\x1b[{max(1,cols-1)}G'+marker)
@@ -224,6 +386,10 @@ def draw(buf,title,top,left,notice='',bar=None):
         ('Find','\x17','^W','Find'),('Undo','\x1a','^Z','Undo'),('Redo','\x12','^R','Redo')])
     if getattr(bar,'assistant',False):
         hint = bar.shortcut('Accept','\x0f')+' Review request   S Send / E Edit on review   F10 or Ctrl+] Menu'
+    if hasattr(buf,'language'):
+        hint = ('E Edit  ' if buf.editable else 'W Working copy  ' if buf.working else '')+'/ Find  Tab Next  R Reader  Q Back' if buf.readonly else '^S Save  ^X Cancel  ^W Find  ^Z Undo  ^R Redo'
+        if buf.git:
+            hint = ('G Git  ' if buf.readonly else '^G Git  ')+hint
     hint = 'F8 Copy all  '+hint
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
@@ -330,6 +496,20 @@ def _edit(title,initial,limit,buf,assistant=False):
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
                                          ('Generate or refine','\x05')])
     bar.groups = dict(bar.groups, Edit=bar.groups['Edit']+[('Copy all to system clipboard','F8')])
+    code = hasattr(buf,'language')
+    if code:
+        bar.groups = dict(bar.groups)
+        bar.groups.pop('AI',None)
+        actions = [('Edit working file','EDIT'),('Save','\x13')] if buf.editable else []
+        if buf.working:
+            actions.append(('Open working copy','WORK'))
+        bar.groups['File'] = actions+[('Read-only search viewer','READER'),('Back','\x18')]
+        if buf.editable:
+            bar.groups['Edit'] = bar.groups['Edit']+[
+                ('Duplicate lines','DUPLICATE'),('Indent lines','INDENT'),('Unindent lines','OUTDENT')]
+            bar.groups['Search'] = bar.groups['Search']+[('Replace all','REPLACE_ALL')]
+        if buf.git:
+            bar.groups['Git'] = [('Diff, stage, commit or push','GIT')]
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):
@@ -353,6 +533,12 @@ def _edit(title,initial,limit,buf,assistant=False):
                 top,left,height = draw(buf,title,top,left,bar=bar)
                 buf.message = ''
                 k = bar.dispatch(read(),read)
+                if code:
+                    k = code_key(buf,k)
+                    if k=='leave':
+                        return None
+                    if not k:
+                        continue
                 if isinstance(k,tuple):
                     if k[1] is None:
                         buf.message = 'Paste too large'
@@ -375,6 +561,16 @@ def _edit(title,initial,limit,buf,assistant=False):
                 if k=='\x07':
                     draw(buf,title,top,left,'Arrows, Home/End, PgUp/Dn. ^ = Ctrl. ^L Go to line. Any key returns.')
                     read()
+                elif k=='REPLACE_ALL':
+                    query = prompt('Find all: ')
+                    if query:
+                        count = buf.text.count(query)
+                        replacement = prompt(f'Replace {count} matches with: ')
+                        if replacement is not None and count:
+                            if len(buf.text)+count*(len(replacement)-len(query))>buf.limit:
+                                buf.message = 'Replacement exceeds the editor limit.'
+                            else:
+                                buf.change(0,len(buf.text),buf.text.replace(query,replacement))
                 elif k=='\x0c':
                     line = prompt('Line: ')
                     if line and line.isdecimal() and len(line)<8:

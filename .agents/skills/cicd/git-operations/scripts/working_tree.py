@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Working-tree browser and reviewed Git actions for literal paths."""
+import os
+from pathlib import Path
+import stat
+import tempfile
+
+import git_ops as git
+import text_editor as editor
+from forge_providers import LIMIT
+from runtime import Jump, ui as console
+
+
+def inventory(root):
+    def records(*args):
+        result = git.call(['git',*args],root,binary=True)
+        if result.returncode:
+            raise ValueError('Cannot read Git file list.')
+        return [x.decode('utf8') for x in result.stdout.split(b'\0') if x]
+    files = dict.fromkeys(records('ls-files','-z','--cached','--others','--exclude-standard'),'  ')
+    for row in records('status','--porcelain=v1','-z','--no-renames','--untracked-files=all'):
+        files[row[3:]] = row[:2]
+    return {n:s for n,s in files.items() if n.isprintable() and not n.endswith('/')}
+
+
+def checked(root,name):
+    path = root/name
+    if (not name or Path(name).is_absolute() or '..' in Path(name).parts
+            or '.git' in [p.lower() for p in Path(name).parts]
+            or not path.is_relative_to(root) or path.resolve()!=path
+            or path.is_symlink() or not path.is_file() or path.stat().st_nlink!=1):
+        raise ValueError('Open a regular file inside this checkout. Links and submodules are excluded.')
+    if path.stat().st_size>LIMIT:
+        raise ValueError('Editor limit is 1 MiB.')
+    return path
+
+
+def decode(data):
+    bom = next((b for b in (b'\xef\xbb\xbf',b'\xff\xfe',b'\xfe\xff') if data.startswith(b)),b'')
+    encoding = {b'\xff\xfe':'utf-16-le',b'\xfe\xff':'utf-16-be'}.get(bom,'utf8')
+    text = data[len(bom):].decode(encoding)
+    newline = '\r\n' if '\r\n' in text else '\r' if '\r' in text else '\n'
+    normalized = editor.clean(text)
+    def encode(value):
+        return bom+value.replace('\n',newline).encode(encoding)
+    if encode(normalized)!=data:
+        raise ValueError('Mixed line endings or control characters. Cannot edit losslessly.')
+    return normalized,encode
+
+
+def save(root,name,original,data):
+    if len(data)>LIMIT:
+        raise ValueError('Encoded file exceeds 1 MiB.')
+    path = checked(root,name)
+    mode = path.stat().st_mode
+    if not mode & stat.S_IWUSR or not os.access(path,os.W_OK):
+        raise ValueError('File is read-only.')
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        except BaseException:
+            out.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        if checked(root,name).read_bytes()!=original:
+            raise ValueError('File changed outside the editor. Reopen before saving.')
+        os.chmod(temp,stat.S_IMODE(mode))
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def operate(app,root,names,key):
+    url,folder = app.data['repos'][0]
+    if git.destination(folder)!=root or git.origin(root)!=url:
+        raise ValueError('Checkout or origin changed. Reopen the repository.')
+    names = sorted(set(names))
+    status = inventory(root)
+    if key!='P' and (not names or any(n not in status for n in names)):
+        raise ValueError('Refresh the selection before continuing.')
+    def run(action,note,*args,write=False,guard=None):
+        return git.execute(app,action,note,[*git.GIT,'--literal-pathspecs',*args],root,url,write,guard=guard)
+    if key in ('V','H'):
+        report = [status[n]+' '+n for n in names]
+        if key=='H':
+            report.append(run('preview','History of selected paths','log','-50','--oneline','--stat','--',*names))
+        else:
+            report.append('Unstaged changes (open untracked files to review their contents)')
+            report.append(run('preview','Unstaged changes','diff','--no-ext-diff','--no-textconv','--',*names))
+            report.append('Staged changes')
+            report.append(run('index','Staged changes','diff','--cached','--no-ext-diff','--no-textconv','--',*names))
+        if console.VT:
+            console.show_help('Git / Selected paths',editor.clean('\n'.join(report)))
+        return
+    if any((root/n).is_dir() for n in names):
+        raise ValueError('Submodules and directories require separate review.')
+    if any(status[n] in ('UU','AA','DD','AU','UA','DU','UD') for n in names):
+        raise ValueError('Resolve conflicts first.')
+    if key=='U':
+        staged = [n for n in names if status[n][0] not in (' ','?')]
+        if not staged:
+            raise ValueError('No staged changes selected.')
+        git.read(['git','rev-parse','--verify','HEAD'],root)
+        run('index','Review paths to unstage','diff','--cached','--stat','--',*staged)
+        run('unstage','Unstage selected paths while retaining working files','restore','--staged','--',*staged,write=True)
+        run('status','Verify working files','status','--short','--',*staged)
+    elif key=='D':
+        targets = [n for n in names if status[n][1]!=' ']
+        if not targets:
+            raise ValueError('No unstaged changes selected.')
+        run('preview','Preview selected files including deletions','add','--dry-run','--',*targets)
+        run('stage','Stage selected paths','add','--',*targets,write=True)
+        run('index','Verify selected index entries','diff','--cached','--stat','--',*targets)
+    elif key=='M':
+        if any(status[n][1]!=' ' or status[n][0]==' ' for n in names):
+            raise ValueError('Stage all selected changes first. Remove unchanged files from the selection.')
+        reviewed = git.index_state(root)
+        if reviewed is None:
+            raise ValueError('Cannot inspect the index.')
+        def verify():
+            current = inventory(root)
+            if reviewed!=git.index_state(root) or any(current.get(n)!=status[n] for n in names):
+                raise ValueError('Changes since review. Review the selection again.')
+        run('index','Review only selected staged paths','diff','--cached','--stat','--',*names)
+        run('whitespace','Check selected staged paths','diff','--cached','--check','--',*names)
+        message = app.edit('Commit selected files | subject and explanation').strip()
+        if not message:
+            return
+        run('commit','Commit selected paths only. Other staged files stay staged.',
+            'commit','--only','-m',message,'--',*names,write=True,guard=verify)
+        run('head','Verify commit and changed paths','show','--stat','--oneline','HEAD')
+    elif key=='P':
+        branch = git.read(['git','symbolic-ref','--short','HEAD'],root)
+        print('Push publishes the entire branch, including earlier unpushed commits. Selection does not limit it.')
+        upstream = 'refs/remotes/origin/'+branch
+        known = git.call(['git','rev-parse','--verify',upstream],root).returncode==0
+        run('preview','Outgoing relative to local origin tracking ref' if known else 'No tracking ref. Review branch history',
+            'log','--oneline','--stat',upstream+'..HEAD' if known else 'HEAD')
+        git.dispatch(app,'P')
+
+
+def actions(app,root,current,marked):
+    while True:
+        try:
+            rows = [('F','>','Current file | '+current)] if current else []
+            rows.append(('S','>','Select or unmark changed files'))
+            if marked:
+                rows.append(('M','>',f'Marked files ({len(marked)})'))
+            rows += [('A','>','All changes including untracked and deleted files'),
+                     ('P','>','Push branch | all outgoing commits'),('B','<','Back')]
+            scope = app.menu('Git / Choose scope',rows)
+            if scope=='B':
+                return
+            if scope=='S':
+                browse(app,str(root),marked,selecting=True)
+                continue
+            if scope=='P':
+                operate(app,root,[],'P')
+            else:
+                paths = [current] if scope=='F' else sorted(marked) if scope=='M' else [
+                    n for n,s in inventory(root).items() if s!='  ']
+                if not paths:
+                    print('No changes.')
+                    continue
+                print(*paths,sep='\n')
+                key = app.menu(f'{len(paths)} selected | review paths before applying',[
+                    ('V','?','View staged and unstaged diff'),('D','+','Stage selection'),
+                    ('U','<','Unstage selection'),('H','#','Recent history for selection'),
+                    ('M','#','Commit only this selection after staging'),('B','<','Back')])
+                if key=='B':
+                    continue
+                operate(app,root,paths,key)
+                if key=='M':
+                    marked.intersection_update(n for n,s in inventory(root).items() if s!='  ')
+        except Jump as jump:
+            if jump.args!=('BACK',):
+                raise
+            return
+        except (ValueError,OSError) as error:
+            print(error)
+
+
+def open_file(app,root,name,marked):
+    original = checked(root,name).read_bytes()
+    try:
+        text,encode = decode(original)
+    except ValueError:
+        from repo_browser import text_view
+        print('Unsupported for lossless editing. Preview only.')
+        return text_view(name,original)
+    buf = editor.Buffer(text,LIMIT)
+    buf.pos = 0
+    while True:
+        action = editor.code_view(str(root/name),name,buf,editable=True,git=True,saved=text)
+        if not action:
+            return
+        if buf.text!=text:
+            if action=='GIT' and app.ask('Unsaved changes. Type SAVE before Git')!='SAVE':
+                continue
+            try:
+                data = encode(buf.text)
+                save(root,name,original,data)
+            except (ValueError,OSError) as error:
+                buf.message = str(error)
+                print(error)
+                buf.readonly = False
+                continue
+            original,text = data,buf.text
+            buf.message = 'Saved '+name
+        if action=='GIT':
+            actions(app,root,name,marked)
+
+
+def browse(app,folder,marked=None,selecting=False):
+    root = git.destination(folder)
+    if marked is None:
+        marked = set()
+    prefix = query = ''
+    changes = selecting
+    cursor = 0
+    while True:
+        files = inventory(root)
+        marked.intersection_update(files)
+        nodes = {}
+        for name,status in files.items():
+            if changes and status=='  ' or query.casefold() not in name.casefold():
+                continue
+            if not changes and not query and not name.startswith(prefix):
+                continue
+            part = name if changes or query else name[len(prefix):]
+            if '/' in part and not changes and not query:
+                directory = part.split('/',1)[0]+'/'
+                nodes[directory] = '* ' if status!='  ' else nodes.get(directory,'  ')
+            else:
+                nodes[part] = status
+        items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
+        cursor = max(0,min(cursor,len(items)-1))
+        with console.screen():
+            while True:
+                width,height = console.size()
+                height = max(1,height)
+                start = cursor//height*height
+                lines = []
+                for i,n in enumerate(items[start:start+height],start):
+                    path = n if changes or query else prefix+n
+                    flag = '[x]' if path in marked else '[ ]'
+                    line = f'{flag} {nodes[n]}  {n}'[:width].ljust(width)
+                    if console.VT:
+                        color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
+                        lines.append(console.paint(line,color) if color else line)
+                    else:
+                        lines.append(('>' if i==cursor else ' ')+line)
+                title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
+                hints = ['Enter Open','Space Mark','C Changes','/ Find','G Git','R Refresh','B Up','Q Exit']
+                if selecting:
+                    hints = ['Space Mark','Enter Done','/ Find','B Back']
+                if not items:
+                    lines.append('No matching files. B goes back.'.ljust(width))
+                legend = 'Index / worktree    M modified   A added   ?? new   D deleted   * changed folder'
+                if console.VT:
+                    console.frame(title,lines,legend,hints,cursor,max(1,len(items)))
+                else:
+                    print(title,*lines,legend,*hints,sep='\n')
+                k = console.key().upper()
+                if k not in ('UP','DOWN','HOME','END','PGUP','PGDN'):
+                    break
+                cursor = console.move(k,cursor,height,len(items))
+        n = items[cursor] if items else ''
+        path = n if changes or query else prefix+n
+        if selecting and k in ('ENTER','B','BACK','ESC'):
+            return
+        if selecting and k in ('C','G'):
+            continue
+        if k in ('Q','X'):
+            return
+        if k in ('BACK','ESC','B'):
+            if query:
+                query = ''
+            elif changes:
+                changes = False
+            elif prefix:
+                prefix = prefix.rstrip('/').rpartition('/')[0]
+                prefix += '/' if prefix else ''
+            else:
+                return
+            cursor = 0
+        elif k=='C':
+            changes,cursor = not changes,0
+        elif k=='/':
+            query,cursor = app.ask('Partial file path across checkout'),0
+        elif k=='G':
+            actions(app,root,path if n and not n.endswith('/') else '',marked)
+        elif n and k in (' ','SPACE','M') and not n.endswith('/'):
+            marked.symmetric_difference_update([path])
+        elif n and k=='ENTER':
+            if n.endswith('/'):
+                prefix,cursor = path,0
+            elif 'D' in nodes[n] and not (root/path).exists():
+                actions(app,root,path,marked)
+            else:
+                try:
+                    open_file(app,root,path,marked)
+                except (ValueError,OSError) as error:
+                    print(error)
+                    app.ask('Press Enter to return')

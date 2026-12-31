@@ -9,7 +9,7 @@ from forge_providers import PROVIDERS, LIMIT, workspace_name
 from runtime import Jump, ui as console
 
 
-def text_view(title, data):
+def text_view(title, data, working=False):
     if len(data) > LIMIT:
         raise ValueError('File exceeds the 1 MiB viewer limit.')
     try:
@@ -24,8 +24,10 @@ def text_view(title, data):
     if not console.VT:
         print(title, ' | READ ONLY', *lines, sep='\n')
         return
-    with console.screen():
-        console.reader(title, lines, console.key, copy_text=clean)
+    import text_editor
+    buf = text_editor.Buffer(clean,LIMIT)
+    buf.pos = 0
+    return text_editor.code_view(title,title.split('/')[-1],buf,working=working)
 
 
 def choose(ui, title, load, label=str):
@@ -66,7 +68,11 @@ def browse(ui, source, repo, ref):
             stack.append((handle,path+safe(name)+'/'))
         else:
             try:
-                text_view(title+safe(name), source.blob(repo,ref,handle))
+                local = isinstance(source,Snapshot) and (Path(source.path)/'.git').exists()
+                action = text_view(title+safe(name),source.blob(repo,ref,handle),working=local)
+                if action=='WORK' and local:
+                    from working_tree import open_file
+                    open_file(ui,Path(source.path).resolve(),path+name,set())
             except ValueError as error:
                 print(error)
             except Jump as jump:

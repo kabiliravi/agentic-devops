@@ -429,3 +429,11 @@ In line mode enter **?** for the menu or **?B** for option B.
 ---
 
 [GPL v3 only](../../../LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+
+## Shared code editor
+
+Use `text_editor.code_view(title, name, buf, editable=True, git=True, saved=original)`
+with a `text_editor.Buffer` and set its initial cursor position to zero. The caller owns
+validation, file encoding, saving and Git actions. SAVE and GIT are requests to the caller.
+Set working=True for immutable local snapshots to offer WORK navigation. Leave all
+capabilities disabled for immutable remote previews. Keep portable script copies in sync.

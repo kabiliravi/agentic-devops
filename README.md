@@ -59,6 +59,34 @@ A imports a parent folder and R searches nested folders up to each checkout. Con
 D then REMOVE forgets one row. C then CLEAR forgets all providers, even in a filtered view.
 Both leave checkouts, remotes and credentials intact.
 
+### Edit working files and commit a selection
+
+After selecting a checkout, choose **W Working folder**. This view includes tracked and
+untracked files except ignored untracked paths. Enter opens a folder or a read-only preview.
+Git status columns show index and worktree changes. M means modified, A added,
+D deleted and ?? untracked. A star marks a folder with changes. Use C for changes only,
+/ to find a path and Space to mark files across folders. B goes up and Q exits.
+
+Press **E** on a working file to edit. Use Ctrl+S to save and return to preview, Ctrl+X
+to cancel, Ctrl+W to find, Ctrl+L for a line, Ctrl+Z to undo and Ctrl+R to redo.
+F10 opens the menus for selection, cut, copy, paste, indentation, duplicate lines and
+replace all. R from preview opens the separate search viewer with regex and case options.
+J browses immutable local commits. W from a local snapshot opens its current working
+copy for a fresh review. Remote snapshots stay read-only.
+
+Press **G** in the browser or preview, or **Ctrl+G** in edit mode.
+Save changes before using Git. Choose F for the current file, S to mark changes,
+M for marked files or A for every change, including new files and deletions.
+Review V diff or H history, then D stage and M commit for the same scope.
+U unstages selected paths in a checkout with a commit. Review every APPLY prompt.
+P pushes the branch and can publish earlier commits too. Confirm the branch, review
+outgoing commits against the local tracking ref, and verify the remote SHA after pushing.
+
+Full keyboard editing requires an interactive VT terminal. Syntax colors use lightweight
+extension and filename rules. Editing supports regular UTF-8 or BOM-marked UTF-16
+files up to 1 MiB with consistent line endings. Links, binary data, mixed line endings
+and external changes are excluded from saving. Saving changes the local file immediately.
+
 The repository menu shows the URL and checkout path. S reviews status, U pulls,
 D stages, M commits, P pushes and E manages remotes. GitHub repositories also
 offer A for Actions. Choose B to return. Each write still requires review.

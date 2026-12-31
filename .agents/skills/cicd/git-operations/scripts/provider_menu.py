@@ -51,7 +51,7 @@ def repository(ui, name, native):
     while True:
         rows = []
         if folder:
-            rows += [('S','?','Git status'), ('U','<','Pull fast-forward'),
+            rows += [('W','>','Working folder | view, edit and select changes'), ('S','?','Git status'), ('U','<','Pull fast-forward'),
                      ('D','+','Stage path'), ('M','#','Commit staged changes'),
                      ('P','>','Push branch'), ('E','>','Manage Git remotes'),
                      ('J','>','Browse local commits'),
@@ -76,6 +76,9 @@ def repository(ui, name, native):
             if key == 'C':
                 browser.checkout(ui, url)
                 url, folder = ui.data['repos'][0]
+            elif key == 'W':
+                from working_tree import browse
+                browse(ui,folder)
             elif key == 'Y':
                 from git_check import menu
                 menu(ui,folder)

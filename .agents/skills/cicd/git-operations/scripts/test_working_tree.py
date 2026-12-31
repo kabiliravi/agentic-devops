@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-only
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock,patch
+
+import working_tree as tree
+import text_editor as ed
+
+
+class WorkTests(unittest.TestCase):
+    def git(self,*args):
+        return subprocess.run(['git',*args],cwd=self.root,capture_output=True,text=True,check=True).stdout
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.git('init','-b','main')
+        self.git('config','user.name','Local Test')
+        self.git('config','user.email','test@example.invalid')
+        self.git('config','commit.gpgsign','false')
+        url = 'https://github.com/team/demo.git'
+        self.git('remote','add','origin',url)
+        self.app = Mock(data={'repos':[[url,str(self.root)]]},slug='git-operations')
+        self.app.remember.side_effect = self.app.data.__setitem__
+        self.app.ask.return_value = 'APPLY'
+        self.app.edit.return_value = 'test: selected paths'
+        log = patch.object(tree.git.run_history,'record')
+        log.start()
+        self.addCleanup(log.stop)
+
+    def test_selection(self):
+        for name in ('remove','keep','edit'):
+            (self.root/name).write_bytes(b'a\n')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        (self.root/'remove').unlink()
+        (self.root/'keep').write_bytes(b'other\n')
+        self.git('add','keep')
+        selected = ['edit','remove','new space.py']
+        (self.root/'edit').write_bytes(b'changed\n')
+        (self.root/'new space.py').write_bytes(b'new\n')
+        self.assertEqual(tree.inventory(self.root),{'edit':' M','keep':'M ','remove':' D','new space.py':'??'})
+        tree.operate(self.app,self.root,selected,'D')
+        tree.operate(self.app,self.root,selected,'M')
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'keep')
+        self.assertEqual(set(self.git('diff','HEAD~','HEAD','--name-only').splitlines()),set(selected))
+
+    def test_lossless_save_and_conflict(self):
+        f = self.root/'test.py'
+        raw = b'\xef\xbb\xbfif True:\r\n    pass\r\n'
+        f.write_bytes(raw)
+        text,encode = tree.decode(raw)
+        tree.save(self.root,f.name,raw,encode(text.replace('True','False')))
+        self.assertEqual(f.read_bytes(),raw.replace(b'True',b'False'))
+        with self.assertRaises(ValueError):
+            tree.save(self.root,f.name,raw,b'')
+        with self.assertRaises(ValueError):
+            tree.checked(self.root,'../test.py')
+        with self.assertRaises(ValueError):
+            tree.decode(b'abc\x00')
+
+    def test_readonly(self):
+        buf = ed.Buffer('def main():')
+        buf.readonly = buf.editable = buf.git = True
+        buf.working = False
+        self.assertEqual(ed.code_key(buf,'x'),'')
+        self.assertEqual(ed.code_key(buf,('PASTE','more')),'')
+        ed.code_key(buf,'e')
+        self.assertFalse(buf.readonly)
+        ed.code_key(buf,'\r')
+        self.assertEqual(buf.text,'def main():\n    ')
+        self.assertEqual(ed.language('test.py'),'Python')
+        self.assertEqual(ed.language('.gitattributes'),'Git attributes')
+        self.assertEqual(ed.colors('def main():','Python')[0],'95')
+
+    def test_review_race(self):
+        f = self.root/'demo.py'
+        f.write_bytes(b'initial\n')
+        self.git('add',f.name)
+        def change(prompt):
+            f.write_bytes(b'external\n')
+            return 'APPLY'
+        self.app.ask.side_effect = change
+        with self.assertRaisesRegex(ValueError,'since review'):
+            tree.operate(self.app,self.root,[f.name],'M')
+        self.assertEqual(self.git('show',':demo.py'),'initial\n')
+
+    def test_real_editor_loop(self):
+        from contextlib import nullcontext
+        import sys
+        import io
+        keys = iter(['z','e','END','!','\x13','q'])
+        f = self.root/'demo.py'
+        f.write_bytes(b'# demo\n')
+        output = io.StringIO()
+        output.isatty = lambda: True
+        with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(ed,'keyboard',side_effect=lambda:nullcontext(lambda:next(keys))), \
+                patch.object(sys.stdin,'isatty',return_value=True), patch('sys.stdout',output):
+            tree.open_file(self.app,self.root,f.name,set())
+        self.assertEqual(f.read_bytes(),b'# demo!\n')
+        self.assertIn('READ ONLY | Python',output.getvalue())
+        self.assertIn('EDIT | Python',output.getvalue())
+        self.assertIn('\x1b[90m',output.getvalue())
+
+    def test_unstage_preserves_work(self):
+        file = self.root/'one.py'
+        file.write_bytes(b'x = 1\n')
+        self.git('add',file.name)
+        self.git('commit','-m','base')
+        file.write_bytes(b'x = 2\n')
+        tree.operate(self.app,self.root,[file.name],'D')
+        tree.operate(self.app,self.root,[file.name],'U')
+        self.assertEqual(tree.inventory(self.root)[file.name],' M')
+        self.assertEqual(file.read_bytes(),b'x = 2\n')
+
+    def test_select_from_editor(self):
+        for name in ('a','b','c'):
+            (self.root/name).write_bytes(b'new\n')
+        marks = set()
+        with patch.object(tree.console,'key',side_effect=[' ','DOWN','DOWN',' ','ENTER']):
+            tree.browse(self.app,str(self.root),marks,selecting=True)
+        self.assertEqual(marks,{'a','c'})

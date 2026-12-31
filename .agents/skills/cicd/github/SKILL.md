@@ -142,3 +142,9 @@ Use [M for reviewed product exports](README.md#github-product-administration). V
 ---
 
 [GPL v3 only](../../../../LICENSE)
+
+## Repository selection
+
+Use H before provider selection for the complete history grid. L within a provider lists local clones.
+Use A to import a parent or R for nested folders. Verify the selected origin before operations.
+D removes one history row and C clears all providers after confirmation. Keep local files intact.

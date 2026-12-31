@@ -41,11 +41,20 @@ for a custom host. Then choose the next step.
 | Key | Task |
 |---|---|
 | C | Paste a clone URL and choose a local workspace. Review the destination before APPLY. |
-| L | Open an already cloned checkout. Check its origin or review adding a missing origin. |
+| L | Choose a local checkout from the grid. E enters a new path or adds a missing origin. |
 | H | Reopen a saved checkout or URL for this provider. |
 | W | Browse a cloud workspace, repository and files, or clone from the picker. |
 | O | Open a remote URL without a checkout. |
 | B | Change provider. |
+
+**Repository grid** ? Press H before choosing a provider for all repositories.
+After choosing a provider, H filters history and L shows local checkouts only.
+The first visit from a local skills checkout imports immediate sibling checkouts with a valid origin.
+History lives in `~/.local/state/skill-cli/git-operations/defaults.json` on the selected machine.
+Use arrows and Enter to open a row, / to search and I for full paths.
+A imports a parent folder and R searches nested folders up to each checkout. Confirm with IMPORT.
+D then REMOVE forgets one row. C then CLEAR forgets all providers, even in a filtered view.
+Both leave checkouts, remotes and credentials intact.
 
 The repository menu shows the URL and checkout path. S reviews status, U pulls,
 D stages, M commits, P pushes and E manages remotes. GitHub repositories also

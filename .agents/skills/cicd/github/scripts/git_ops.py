@@ -74,7 +74,7 @@ def origin(path, push=False):
 def remember(ui, url, path=''):
     endpoint(url)
     items = [[url, str(path)]] + [x for x in ui.data.get('repos', []) if x != [url, str(path)]]
-    ui.remember('repos', items[:100])
+    ui.remember('repos', items)
 
 
 def pick(ui, title, labels):
@@ -96,11 +96,11 @@ def pick(ui, title, labels):
 
 
 def select(ui):
-    items = ui.data.get('repos', [])
     action = ui.menu('Select repository', [('H','#','Repository history'),('U','+','Add URL'),
                                             ('D','+','Add existing checkout'),('B','<','Back')])
     if action == 'H':
-        url,path = items[pick(ui,'Repository history',[u+'  '+p for u,p in items])]
+        from repository_history import grid
+        return grid(ui)
     elif action == 'D':
         path = destination(ui.ask('Absolute checkout directory'))
         from repo_browser import register

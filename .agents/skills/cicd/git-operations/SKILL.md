@@ -66,3 +66,9 @@ Obtain explicit confirmation before destructive or production-affecting actions.
 Review Git hooks, aliases, submodules and checkout configuration on trusted hosts.
 Do not store secrets in URLs, logs, history, commit messages or AI prompts.
 Verify backups before risky changes. Never weaken SSH or TLS checks.
+
+## Repository selection
+
+Use H before provider selection for the complete history grid. L within a provider lists local clones.
+Use A to import a parent or R for nested folders. Verify the selected origin before operations.
+D removes one history row and C clears all providers after confirmation. Keep local files intact.

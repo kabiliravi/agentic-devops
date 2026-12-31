@@ -33,8 +33,10 @@ class Tests(unittest.TestCase):
     def test_history(self):
         for number in range(11):
             ops.remember(self.ui,URL+str(number))
-        self.ui.menu.side_effect=['H','N','1']
-        ops.select(self.ui)
+        self.ui.data['history_initialized']=True
+        self.ui.menu.return_value='H'
+        with patch('repository_history.console.key',return_value='10'):
+            ops.select(self.ui)
         self.assertEqual(self.ui.data['repos'][0],[URL+'1',''])
         self.assertEqual(len(self.ui.data['repos']),11)
 

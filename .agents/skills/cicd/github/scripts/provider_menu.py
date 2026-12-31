@@ -11,14 +11,10 @@ import provider_access
 from forge_providers import PROVIDERS
 from runtime import Jump, UI
 
-OTHER = 'Other Git server'
+from repository_history import OTHER, grid, provider_for
+
 ROOT = [('1', '>', 'GitHub'), ('2', '>', 'GitLab'), ('3', '>', 'Bitbucket'),
         ('4', '>', OTHER + ' or self-hosted instance')]
-
-
-def provider_for(url):
-    host = git.endpoint(url).hostname
-    return next((p.name for p in PROVIDERS if p.site == host), OTHER)
 
 
 def validate(url, name):
@@ -45,14 +41,7 @@ def existing(ui, name):
 
 
 def history(ui, name):
-    rows = [row for row in ui.data.get('repos', []) if provider_for(row[0]) == name]
-    if not rows:
-        raise ValueError('No saved repositories for this provider. Choose C or L first.')
-    i = git.pick(ui, name+' / Saved repositories', [u+' | '+(p or 'URL only') for u,p in rows])
-    url, folder = rows[i]
-    if folder and git.origin(git.destination(folder)) != url:
-        raise ValueError('Saved origin changed. Choose L to review the checkout again.')
-    git.remember(ui, url, folder)
+    return grid(ui,name,manual=existing)
 
 
 def repository(ui, name, native):
@@ -115,8 +104,8 @@ def intent(ui, provider, native):
     name = provider.name if provider else OTHER
     while True:
         rows = [('C','+','Clone a repository from a URL'),
-                ('L','>','Already cloned | open a local checkout'),
-                ('H','#','Choose a saved repository')]
+                ('L','>','Already cloned | choose a local checkout'),
+                ('H','#','Repository history | import or remove entries')]
         if provider:
             rows.append(('K','*','Sign-in and troubleshooting'))
             rows.append(('W','>','Browse workspaces and repositories'))
@@ -148,7 +137,7 @@ def intent(ui, provider, native):
                 else:
                     git.remember(ui,url)
             elif action == 'L':
-                existing(ui, name)
+                grid(ui,name,local=True,manual=existing)
             elif action == 'H':
                 history(ui, name)
             elif action == 'W':
@@ -167,11 +156,14 @@ def start(native=None, extra=None):
     ui.custom_history = True
     while True:
         try:
-            rows = ROOT.copy()
+            rows = ROOT + [('H','#','All saved repositories | import or manage history')]
             if extra:
                 rows.append(('T','>','More Git tools and preferences'))
             key = ui.menu('Choose Git provider / '+platform.node(),rows,root=True)
-            if key == 'T':
+            if key == 'H':
+                name = grid(ui)
+                repository(ui,name,native)
+            elif key == 'T':
                 extra()
                 ui = UI('git-operations')
                 ui.custom_history = True
@@ -179,5 +171,7 @@ def start(native=None, extra=None):
                 intent(ui, None if key=='4' else PROVIDERS[int(key)-1],native)
         except Jump:
             continue
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            failure(error)
         except (KeyError, TypeError, AttributeError):
             print('Unexpected response. Check the provider and access permissions.')

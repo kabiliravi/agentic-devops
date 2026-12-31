@@ -19,7 +19,7 @@ class ProviderMenuTests(unittest.TestCase):
         other = here.parents[1]/'github'/'scripts'
         if not (other/'github_tools.py').exists():
             self.skipTest('Standalone copy')
-        for name in ('git_ops','provider_menu','repo_browser','forge_providers','run_history','provider_access','git_credentials','git_check'):
+        for name in ('git_ops','provider_menu','repo_browser','forge_providers','run_history','provider_access','git_credentials','git_check','repository_history'):
             self.assertEqual((here/(name+'.py')).read_text('utf8'), (other/(name+'.py')).read_text('utf8'))
 
     def test_clone_targets_selected_provider(self):
@@ -41,9 +41,9 @@ class ProviderMenuTests(unittest.TestCase):
 
     def test_history_filter(self):
         ui = Mock(data={'repos':[['https://gitlab.com/group/project.git',''],[URL,'']]})
-        with patch.object(menu.git,'pick',return_value=0) as pick:
+        ui.data['history_initialized']=True
+        with patch('repository_history.console.key',return_value='ENTER'):
             menu.history(ui,'GitHub')
-            self.assertEqual(pick.call_args.args[2],[URL+' | URL only'])
             self.assertEqual(ui.remember.call_args.args[1][0],[URL,''])
 
     def test_both_cli_routes(self):
@@ -57,7 +57,7 @@ class ProviderMenuTests(unittest.TestCase):
                 if not script.exists():
                     continue
                 result = subprocess.run([sys.executable,'-B',str(script),'--on-target'],
-                    input='1\nL\n'+str(path)+'\nS\nB\nB\n2\nB\nX\n',
+                    input='1\nL\nE\n'+str(path)+'\nS\nB\nB\n2\nB\nX\n',
                     text=True,capture_output=True,timeout=20,
                     env=dict(os.environ,USERPROFILE=tmp,HOME=tmp,PYTHONUTF8='1'))
                 self.assertEqual(result.returncode,0,result.stderr)

@@ -28,15 +28,15 @@ def saved_repositories(ui):
     from urllib.parse import urlsplit
 
     path = ui.home.parent / 'git-operations' / 'defaults.json'
-    print('Source: Git Operations history on this host and account. No directory or GitHub scan.')
-    print('Recorded locations only. Open git-operations > N > H to select and verify a checkout.')
+    print('Source: Git Operations history on this host and account. Use H at the provider menu to browse or import folders.')
+    print('Recorded locations only. Open Git > H to select and verify a checkout.')
     if not path.is_file():
         print('No saved repositories.')
         return []
     rows = json.loads(path.read_text('utf8')).get('repos', [])
     if not rows:
         print('No saved repositories.')
-    for index, (url, local) in enumerate(rows[:100], 1):
+    for index, (url, local) in enumerate(rows, 1):
         # Show only well-formed saved addresses, never embedded credentials or query strings.
         parsed = urlsplit(url)
         safe = (re.fullmatch(r'git@[\w.-]+:[\w./-]+',url) or

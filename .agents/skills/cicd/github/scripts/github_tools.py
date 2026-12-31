@@ -2,7 +2,9 @@
 """Expose provider-specific tools under the selected Git provider."""
 from datetime import datetime, timezone
 from pathlib import Path
+import os
 import platform
+import sys
 import subprocess
 
 from operations import Problem, guide, export, versions
@@ -13,7 +15,19 @@ from preflight import REQUIRED, OPTIONAL, discover
 
 def launch(entry, actions):
     folder = Path(entry).resolve().parents[1]
+    def sibling(name, *args):
+        script = folder.parent/name/'scripts/cli.py'
+        if not script.is_file() or script.resolve() != script:
+            print('This tool requires the full skills checkout on the selected host.')
+            return
+        result = subprocess.run([sys.executable, '-B', str(script), *args], cwd=script.parents[1],
+                                env=dict(os.environ, SKILL_RETURN_TO='Git'))
+        if result.returncode:
+            print('Tool exited with status',result.returncode)
+
     def native(provider, checkout):
+        if provider == 'Bitbucket':
+            return sibling('bitbucket')
         ui = UI(folder.name)
         if checkout:
             ui.data['path:A:GitHub repository'] = checkout
@@ -77,6 +91,11 @@ def launch(entry, actions):
             if tool in REQUIRED + OPTIONAL}
     try:
         from provider_menu import start
-        select_target(entry,lambda: start(native=native),deps,open_setup)
+        def main():
+            extra = None
+            if (folder.parent/'git-operations/scripts/cli.py').is_file():
+                extra = lambda: sibling('git-operations','--more-tools')
+            start(native=native,extra=extra)
+        select_target(entry,main,deps,open_setup)
     except (KeyboardInterrupt, EOFError):
         print('Stopped. Inspect any pending changes before retrying.')

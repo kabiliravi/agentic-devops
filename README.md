@@ -30,6 +30,11 @@ In PowerShell, run these commands from the repository root.
 PowerShell reserves `start` for Start-Process. Include the relative path and
 extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
 
+The full catalog groups GitHub, Git Operations and Bitbucket under **git**.
+After selecting a target, press T for additional Git tools and preferences,
+or choose a provider. Bitbucket access keys and REST tools are under **3 then T**.
+The standalone launchers and their individual logs remain available.
+
 Choose **1 GitHub**, **2 GitLab**, **3 Bitbucket** or **4 Other Git server**
 for a custom host. Then choose the next step.
 

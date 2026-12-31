@@ -16,6 +16,25 @@ def catalog(root=ROOT):
                   and re.fullmatch('[a-z0-9-]+', p.parent.name))
 
 
+GIT_SKILLS = ('github', 'git-operations', 'bitbucket')
+
+
+def git_entry(folder):
+    return (folder.name == 'github' and folder.parent.name == 'cicd'
+            and (folder/'scripts/provider_menu.py').is_file()
+            and (folder/'scripts/github_tools.py').is_file())
+
+
+def display_name(folder):
+    return 'git' if git_entry(folder) else folder.name
+
+
+def menu_items(leaves):
+    """Group the Git launchers without hiding standalone exports or their logs."""
+    grouped = {p.parent for p in leaves if git_entry(p)}
+    return [p for p in leaves if p.parent not in grouped or p.name not in GIT_SKILLS[1:]]
+
+
 def command(folder):
     for script in ('scripts/cli.py', 'scripts/workflow.py', 'scripts/create.py'):
         if (folder/script).is_file() and (folder/script).resolve() == folder/script:
@@ -28,7 +47,7 @@ def command(folder):
 def open_skill(folder):
     args = command(folder)
     if args:
-        print('Opening', folder.name, '| Exit the child menu to return.', flush=True)
+        print('Opening', display_name(folder), '| Exit the child menu to return.', flush=True)
         if folder.name == 'jenkins' and sys.version_info < (3, 11):
             print('Jenkins requires Python 3.11+. Reopen the catalog with that interpreter.')
             return
@@ -57,7 +76,7 @@ def choose(items, cursor):
         phase = group[0] if len(group) > 1 else ''
         if phase == '06-deployment-and-infrastructure':
             phase = '06-deployment'
-        label = f'{kind}  {folder.name:<32} {phase}'
+        label = f'{kind}  {display_name(folder):<32} {phase}'
         mark = '>' if start+i == cursor else ' '
         rows.append(mark + ui.paint(f'[{KEYS[i]}]', '30;106') + ' ' +
                     ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))
@@ -82,7 +101,7 @@ def choose(items, cursor):
     if answer == '?':
         selected = items[cursor]
         if isinstance(selected, Path):
-            ui.show_help(selected.name, ui.help_text(selected/'README.md') or ui.help_text(selected/'SKILL.md'), inside=True)
+            ui.show_help(display_name(selected), ui.help_text(selected/'README.md') or ui.help_text(selected/'SKILL.md'), inside=True)
         else:
             ui.show_help('Catalog', 'Enter opens the highlighted phase or linked catalog. X returns. Select a skill and press ? to read its guide.', inside=True)
         return cursor, None
@@ -113,7 +132,7 @@ def walkthrough(folder):
     index = reviewed = 0
     while True:
         step = ''.join(ch for ch in steps[index] if ch.isprintable())
-        print(f'\n{folder.name} | {index+1}/{len(steps)} | {reviewed} reviewed')
+        print(f'\n{display_name(folder)} | {index+1}/{len(steps)} | {reviewed} reviewed')
         print(step)
         rows = [('O', '>', 'Open skill and return here on exit'),
                 ('A', '?', 'Ask AI about this step'), ('Z', '>', 'Read session logs')]
@@ -154,12 +173,15 @@ def main():
     state = ui.Defaults('devops-catalog')
     cursor = None
     while True:
-        items = catalog()
+        leaves = catalog()
+        items = menu_items(leaves)
         if not items:
             print('No skills found.')
             return
         if cursor is None:
-            cursor = next((i for i, p in enumerate(items) if p.name == state.data.get('skill')), 0)
+            saved = state.data.get('skill')
+            cursor = next((i for i,p in enumerate(items) if display_name(p)==saved
+                           or (git_entry(p) and saved in GIT_SKILLS)), 0)
         cursor = min(cursor, len(items)-1)
         try:
             with ui.screen():
@@ -174,9 +196,9 @@ def main():
                 from skill_ai import help_session
                 help_session(items[cursor].name, items[cursor])
             elif action == 'logs':
-                ui.view_logs([p.name for p in items])
+                ui.view_logs([p.name for p in leaves])
             else:
-                state.remember('skill', items[cursor].name)
+                state.remember('skill', display_name(items[cursor]))
                 open_skill(items[cursor])
         except (ui.Jump, KeyboardInterrupt):
             continue

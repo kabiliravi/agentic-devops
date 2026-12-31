@@ -1,4 +1,4 @@
-# GitHub, Actions, wiki and GitLab CI
+# Git repositories and provider tools
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
 
@@ -95,6 +95,12 @@ protected branches and write permissions. Changing transport cannot override
 server rules. Use Q to reconcile any interrupted operation before switching.
 Agent forwarding stays disabled. For a remote execution host, set up credentials
 on that host only if authorized.
+
+## Catalog navigation
+
+Open **git** in the main catalog. In the full checkout, T on the provider
+screen opens additional Git operations and preferences. Choose Bitbucket
+then T for repository access keys, Jenkins integration and the REST explorer.
 
 ## GitHub tools
 

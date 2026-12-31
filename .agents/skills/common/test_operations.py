@@ -40,13 +40,23 @@ class Workflows(unittest.TestCase):
     def cli(self, slug, *keys):
         return self.invoke(LEAVES[slug]/'scripts/cli.py',['L',*keys,'X'])
 
+    def test_git_entry_routes(self):
+        for answers, expected in [
+                (['1','T'], 'GitHub tools /'),
+                (['2','T'], 'GitLab CI'),
+                (['3','T'], 'Bitbucket Cloud / Repository access'),
+                (['T'], 'Select repository')]:
+            with self.subTest(route=answers):
+                self.assertIn(expected,self.cli('github',*answers))
+
     def test_every_child_returns(self):
-        for index,leaf in enumerate(catalog.catalog()):
+        visible = catalog.menu_items(catalog.catalog())
+        for index,leaf in enumerate(visible):
             with self.subTest(name=leaf.name):
                 key = catalog.KEYS[index]
                 result = self.invoke(ROOT/'common/catalog.py',[key,'X'])
-                self.assertIn('Opening '+leaf.name,result)
-                self.assertGreaterEqual(result.count('Skills / '+str(len(LEAVES))),2)
+                self.assertIn('Opening '+catalog.display_name(leaf),result)
+                self.assertGreaterEqual(result.count('Skills / '+str(len(visible))),2)
                 self.assertNotIn('Child exited with status',result)
 
     def test_every_new_menu_and_remote_bundle(self):

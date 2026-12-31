@@ -70,7 +70,7 @@ def repository(ui, name, native):
         rows += [('O','>','Browse remote snapshot'), ('K','*','Sign-in and troubleshooting')]
         if name == 'GitHub':
             rows.append(('A','>','GitHub Actions'))
-        if native and name in ('GitHub','GitLab'):
+        if native and name in ('GitHub','GitLab','Bitbucket'):
             rows.append(('T','>',name+' tools'))
         rows += [('I','#','Run history'), ('L','?','Latest run log'),
                  ('Q','?','Review pending change'), ('B','<','Choose another repository')]
@@ -117,7 +117,7 @@ def intent(ui, provider, native):
             rows.append(('K','*','Sign-in and troubleshooting'))
             rows.append(('W','>','Browse workspaces and repositories'))
         rows.append(('O','>','Open a remote URL without cloning'))
-        if native and name in ('GitHub','GitLab'):
+        if native and name in ('GitHub','GitLab','Bitbucket'):
             rows.append(('T','>',name+' tools'))
         rows += [('Q','?','Review pending change'), ('B','<','Change provider')]
         try:

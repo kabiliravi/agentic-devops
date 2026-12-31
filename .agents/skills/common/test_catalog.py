@@ -11,6 +11,15 @@ import skill_ui as ui
 
 
 class Catalog(unittest.TestCase):
+    def test_git_group(self):
+        leaves = catalog.catalog()
+        names = [catalog.display_name(p) for p in catalog.menu_items(leaves)]
+        self.assertEqual(names.count('git'),1)
+        self.assertFalse(set(names).intersection(catalog.GIT_SKILLS))
+        self.assertIn('jenkins', names)
+        detached = [p for p in leaves if p.name != 'github']
+        self.assertEqual(catalog.menu_items(detached),detached)
+
     def test_inventory_and_portability(self):
         leaves = catalog.catalog()
         self.assertEqual(set(leaves), {p.parent for p in catalog.ROOT.rglob("SKILL.md")})

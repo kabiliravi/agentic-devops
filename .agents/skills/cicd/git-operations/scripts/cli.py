@@ -2,6 +2,7 @@
 """Interactive Git operations on the selected machine."""
 from pathlib import Path
 import subprocess
+import sys
 
 import run_history
 from runtime import UI, Jump
@@ -68,6 +69,9 @@ def main():
 if __name__ == '__main__':
     try:
         from target import select_target
-        select_target(__file__, main, SETUP, None)
+        if sys.argv[1:] == ['--more-tools']:
+            more_tools()
+        else:
+            select_target(__file__, main, SETUP, None)
     except (KeyboardInterrupt, EOFError):
         print('Stopped. Review any pending operation before retrying.')

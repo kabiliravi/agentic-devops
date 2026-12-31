@@ -30,6 +30,14 @@ recovery plan, production effects and authorization. Never request tokens in cha
 3. Review each commented command and its impact against the [plan](references/plan.md).
    Approve each intended write separately. Resolve pending work before another write.
 
+## Provider authentication
+
+Choose K on a supported provider or repository. Use D to check the current
+OS account and storage, N to verify and optionally save a token, and G/A/T
+for SSH key creation, agent loading and host verification. See the
+[sign-in guide](README.md#provider-sign-in-and-troubleshooting).
+Test the specific repository before switching origin. Never request a token in chat.
+
 ## Verification
 
 Check branch, staged summary, new commit ID and remote branch SHA. Reopen

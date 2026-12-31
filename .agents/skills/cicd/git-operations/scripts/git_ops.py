@@ -4,11 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import shlex
 import subprocess
 import sys
 from urllib.parse import urlsplit
 
 import run_history
+import git_credentials
 from runtime import Jump
 
 # Reset inherited helper lists to avoid invoking plaintext credential stores.
@@ -43,9 +46,10 @@ def show(note, args):
 
 
 def call(args, folder=None, data=None, timeout=120, *, binary=False):
+    ssh = shlex.quote(Path(shutil.which('ssh') or 'ssh').as_posix())
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
                GH_PROMPT_DISABLED='1', GH_PAGER='cat', GIT_ALLOW_PROTOCOL='https:ssh:git',
-               GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no')
+               GIT_SSH_COMMAND=ssh+' -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no')
     for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_ASKPASS','SSH_ASKPASS','GIT_TRACE','GIT_TRACE_CURL'):
         env.pop(key, None)
     return subprocess.run(args, cwd=folder, input=data, **({} if binary else dict(text=True, encoding='utf8', errors='replace')),
@@ -155,6 +159,7 @@ def login(ui, url):
 
 
 def execute(ui, action, note, args, path, url, write=False, display=True):
+    args = git_credentials.git_command(args,url)
     show(note, args)
     if write:
         if ui.data.get('pending'):
@@ -171,10 +176,20 @@ def execute(ui, action, note, args, path, url, write=False, display=True):
     ok = result.returncode == 0
     run_history.record(ui,action,[('command','passed' if ok else 'failed')])
     if not ok:
+        if action in ('clone','pull','push','verify'):
+            from provider_access import explain
+            explain(result.stderr,url)
         if action in ('push','pull','clone') and authentication(result.stderr):
             print('Git authentication failed. No automatic retry.')
             ui.remember('pending',False)
-            login(ui,url)
+            if urlsplit(url).netloc in git_credentials.SITES and url.startswith('https://'):
+                from provider_access import menu
+                from forge_providers import PROVIDERS
+                name = next(p.name for p in PROVIDERS if p.site==endpoint(url).hostname)
+                if ui.ask('Type SETUP to create or save a token or configure SSH')=='SETUP':
+                    menu(ui,name,url)
+            else:
+                login(ui,url)
         elif args[0]=='gh':
             print('Check workflow permissions, ref and connectivity.')
             show('Check GitHub CLI login on the selected host', ['gh','auth','status','--hostname','github.com'])
@@ -271,6 +286,10 @@ def dispatch(ui,key):
     if key=='A':
         return github(ui,url)
     if key=='K':
+        if u.hostname in git_credentials.SITES and not u.port:
+            from provider_access import menu
+            from forge_providers import PROVIDERS
+            return menu(ui,next(p.name for p in PROVIDERS if p.site==u.hostname),url,folder)
         return login(ui,url)
     if key in ('U','P') and u.scheme=='git':
         if key=='P':

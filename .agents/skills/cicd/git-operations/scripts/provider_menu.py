@@ -7,6 +7,7 @@ import subprocess
 import git_ops as git
 import repo_browser as browser
 import run_history
+import provider_access
 from forge_providers import PROVIDERS
 from runtime import Jump, UI
 
@@ -66,7 +67,7 @@ def repository(ui, name, native):
                      ('J','>','Browse local commits')]
         else:
             rows.append(('C','+','Clone or match this URL to a local checkout'))
-        rows += [('O','>','Browse remote snapshot'), ('K','*','Credential setup')]
+        rows += [('O','>','Browse remote snapshot'), ('K','*','Sign-in and troubleshooting')]
         if name == 'GitHub':
             rows.append(('A','>','GitHub Actions'))
         if native and name in ('GitHub','GitLab'):
@@ -83,6 +84,8 @@ def repository(ui, name, native):
             if key == 'C':
                 browser.checkout(ui, url)
                 url, folder = ui.data['repos'][0]
+            elif key == 'K' and name != OTHER:
+                url = provider_access.menu(ui,name,url,folder) or url
             elif key == 'T':
                 native(name, folder)
             elif key in ('I','L'):
@@ -110,6 +113,7 @@ def intent(ui, provider, native):
                 ('L','>','Already cloned | open a local checkout'),
                 ('H','#','Choose a saved repository')]
         if provider:
+            rows.append(('K','*','Sign-in and troubleshooting'))
             rows.append(('W','>','Browse workspaces and repositories'))
         rows.append(('O','>','Open a remote URL without cloning'))
         if native and name in ('GitHub','GitLab'):
@@ -119,6 +123,9 @@ def intent(ui, provider, native):
             action = ui.menu(name+' / Choose a repository', rows)
             if action == 'B':
                 return
+            if action == 'K':
+                provider_access.menu(ui,name)
+                continue
             if action == 'T':
                 native(name, '')
                 continue

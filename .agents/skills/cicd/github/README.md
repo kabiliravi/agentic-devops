@@ -31,6 +31,7 @@ for a custom host. Then choose the next step.
 | C | Paste a clone URL and choose a local workspace. Review the destination before APPLY. |
 | L | Open an already cloned checkout. Check its origin or review adding a missing origin. |
 | H | Reopen a saved checkout or URL for this provider. |
+| K | Sign-in, token setup, SSH keys and troubleshooting |
 | W | Browse a cloud workspace, repository and files, or clone from the picker. |
 | O | Open a remote URL without a checkout. |
 | B | Change provider. |
@@ -38,6 +39,50 @@ for a custom host. Then choose the next step.
 The repository menu shows the URL and checkout path. S reviews status, U pulls,
 D stages, M commits, P pushes and E manages remotes. GitHub repositories also
 offer A for Actions. Choose B to return. Each write still requires review.
+
+## Provider sign-in and troubleshooting
+
+Choose GitHub, GitLab or Bitbucket, then **K** before cloning or after opening
+a checkout. Start with **D** to inspect the tools, SSH agent and encryption
+backend. **N** shows the official token creation page. Generate the token on
+the provider site, set an expiry, copy it while visible and paste it only into
+the hidden terminal prompt. Never send tokens to chat or include them in Git URLs.
+
+| Provider | Token permissions and identity | SSH registration |
+|---|---|---|
+| [GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) | Fine-grained token for selected repositories. Contents read for clone and pull, write for push. Check organization approval and SSO. | [GitHub keys](https://github.com/settings/ssh/new) |
+| [GitLab](https://docs.gitlab.com/user/profile/personal_access_tokens/) | Include read_user for identity checks. Choose read_repository or write_repository for Git and read_api for private group browsing. | [GitLab keys](https://gitlab.com/-/user_settings/ssh_keys) |
+| [Bitbucket](https://support.atlassian.com/bitbucket-cloud/docs/create-an-api-token/) | Select Bitbucket scopes for user read and repository read, plus write for push and workspace read for discovery. Use the Atlassian email for the API. | [Bitbucket keys](https://bitbucket.org/account/settings/ssh-keys/) |
+
+After the identity check, SAVE authorizes encrypted storage for this OS user,
+this execution host and this provider. A replacement supersedes the prior
+provider entry. The skill uses it for HTTPS Git and workspace browsing.
+It does not change global Git configuration. Separate tools such as gh
+and other API explorers can have independent logins.
+
+On Windows the folder is `$HOME\.local\state\skill-cli-vault\git-providers`.
+A user ACL and Windows DPAPI protect it. Linux requires a private user
+directory and working systemd-creds --user support. Programs running as you
+can access your credentials. Encryption failures stop saving. On Windows
+check that your normal profile is loaded. Never work around a failure by
+saving a token in a text file. F removes only this skill's local provider token.
+Revoke a leaked or retired token at the provider as well.
+
+### SSH recovery
+
+- `Generate and register an SSH key` - G offers a dedicated Ed25519 key, prints its public part and opens registration instructions. Choose a passphrase. Register the public key yourself.
+- `Load an existing key into ssh-agent` - A offers a one-hour load. Supply the absolute private key path locally, never key contents. Check the agent with `ssh-add -l`. On Windows check `Get-Service ssh-agent` and ask an authorized administrator to start it if needed.
+- `Test SSH identity and verify host fingerprint` - T opens the provider fingerprint reference. Compare the fingerprint before accepting. Stop on a mismatch. GitHub can return status 1 after a successful greeting.
+- `Test current remote read access` - R runs ls-remote. Public reads can succeed without authentication. Read success does not establish push rights.
+- `Test SSH repository access` - S tests the SSH equivalent of the selected URL. To retry a failed clone, choose C with the displayed SSH URL and a clean destination.
+- `Switch origin to SSH after a successful read test` - M requires matching fetch and push URLs and a successful SSH read before APPLY. Review the rollback command and verify both URLs afterward. No write is retried automatically.
+
+A DNS, proxy, TLS or network failure can occur before authentication. Check
+connectivity before rotating tokens. For rejected pushes, review divergence,
+protected branches and write permissions. Changing transport cannot override
+server rules. Use Q to reconcile any interrupted operation before switching.
+Agent forwarding stays disabled. For a remote execution host, set up credentials
+on that host only if authorized.
 
 ## GitHub tools
 

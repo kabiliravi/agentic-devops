@@ -46,14 +46,12 @@ class Tests(unittest.TestCase):
 
     def test_auth(self):
         for action in ('push','pull','clone'):
-            self.ui.ask.side_effect=['APPLY','SAVE','operator','dummy-secret']
+            self.ui.ask.side_effect=['APPLY','SETUP']
             denied=Mock(returncode=1,stderr='Authentication failed')
-            success=Mock(returncode=0,stderr='')
-            with patch.object(ops,'call',side_effect=[denied,success]) as invoke, self.assertRaises(ops.Jump):
+            with patch.object(ops,'call',return_value=denied) as invoke, patch('provider_access.menu') as menu, self.assertRaises(ops.Jump):
                 ops.execute(self.ui,action,'review',['git',action],None,URL,True)
-            self.assertNotIn('dummy-secret',str(self.ui.data)+str(invoke.call_args.args))
-            self.assertIn('dummy-secret',invoke.call_args.kwargs['data'])
-            self.assertTrue(self.ui.ask.call_args.kwargs['secret'])
+            invoke.assert_called_once()
+            menu.assert_called_once_with(self.ui,'GitHub',URL)
 
     def test_network_failure_is_not_auth(self):
         self.ui.ask.return_value='APPLY'

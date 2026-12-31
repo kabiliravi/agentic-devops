@@ -86,6 +86,14 @@ From GitHub instead of a terminal, use the repository's `.github/workflows/creat
 
 See [guided review and run history](README.md#guided-review-and-run-history) for action review, local evidence and AI assistance. Verify pending operations before retrying.
 
+## Provider authentication
+
+Choose K on a supported provider or repository. Use D to check the current
+OS account and storage, N to verify and optionally save a token, and G/A/T
+for SSH key creation, agent loading and host verification. See the
+[sign-in guide](README.md#provider-sign-in-and-troubleshooting).
+Test the specific repository before switching origin. Never request a token in chat.
+
 ## Verification
 
 - Bootstrap: `gh repo view <owner>/<name>` shows the expected visibility, description and default branch `main`, and the README renders with the purpose explained.

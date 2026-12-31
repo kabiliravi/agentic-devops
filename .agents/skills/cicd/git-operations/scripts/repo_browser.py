@@ -119,10 +119,10 @@ def snapshot(ui, url, path=None):
         ops.read(['git','init','--bare','--quiet',tmp])
         args = [*ops.GIT,'fetch','--no-tags','--depth=1','--',url,ref]
         ops.show('Fetch without checkout or changes to your workspace',args)
-        result = ops.call(args,tmp)
+        result = ops.call(ops.git_credentials.git_command(args,url),tmp)
         if result.returncode:
-            if ops.authentication(result.stderr):
-                ops.login(ui,url)
+            from provider_access import explain
+            explain(result.stderr,url)
             raise ValueError('Cannot fetch this ref. Check credentials, network and shallow fetch support.')
         browse(ui,Snapshot(tmp),url,'FETCH_HEAD')
 

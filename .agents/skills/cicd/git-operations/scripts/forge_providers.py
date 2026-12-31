@@ -43,6 +43,11 @@ class Cloud:
 
     def login(self, ui):
         print('Read-only API access on', self.host)
+        from git_credentials import stored
+        shared = stored(self.site)
+        if shared:
+            print('Authenticated as', ascii(self.authenticate(*shared)))
+            return
         vault = Vault(self.name + ' repository browser', 'https://' + self.host + self.prefix, ui.ask)
         saved = vault.choose()
         if saved:
@@ -50,6 +55,11 @@ class Cloud:
         else:
             account = ui.ask('Atlassian email') if self.name == 'Bitbucket' else ''
             token = ui.ask('Read-only API token', secret=True)
+        identity = self.authenticate(account,token)
+        print('Authenticated as', ascii(identity))
+        vault.verified(account or identity, token)
+
+    def authenticate(self, account, token):
         if not token or not token.isascii() or not token.isprintable():
             raise ValueError('A valid read token is required.')
         if self.name == 'Bitbucket':
@@ -65,8 +75,7 @@ class Cloud:
         identity = profile.get('login') or profile.get('username') or profile.get('uuid')
         if not identity:
             raise ValueError('Cannot verify the selected account.')
-        print('Authenticated as', ascii(identity))
-        vault.verified(account or identity, token)
+        return identity
 
     def listing(self, path, page, params=None):
         size = 'pagelen' if self.name == 'Bitbucket' else 'per_page'

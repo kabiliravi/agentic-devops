@@ -66,3 +66,22 @@ class ProviderMenuTests(unittest.TestCase):
                 self.assertIn('Already cloned',result.stdout)
                 self.assertIn(URL,result.stdout)
                 self.assertIn('GitLab / Choose a repository',result.stdout)
+
+    def test_switch_provider_inside_history(self):
+        ui = Mock(data={'history_initialized':True,'repos':[[URL,''],['https://gitlab.com/team/demo','']]})
+        ui.remember.side_effect = ui.data.__setitem__
+        ui.menu.side_effect = ['H','B']
+        ui.ask.return_value = 'LaB'
+        with patch('repository_history.console.key',side_effect=['P','ENTER']), patch.object(menu,'repository') as actions:
+            menu.intent(ui,menu.PROVIDERS[0],None)
+            actions.assert_called_once_with(ui,'GitLab',None)
+            self.assertEqual(ui.data['repos'][0][0],'https://gitlab.com/team/demo')
+
+    def test_first_menu_lists_local_clones(self):
+        ui = Mock()
+        ui.menu.side_effect = ['L',SystemExit]
+        with patch.object(menu,'UI',return_value=ui), patch.object(menu,'grid',return_value='GitHub') as grid, patch.object(menu,'repository'):
+            with self.assertRaises(SystemExit):
+                menu.start()
+            self.assertEqual(ui.menu.call_args_list[0].args[1][0][0],'L')
+            grid.assert_called_once_with(ui,local=True,manual=menu.existing)

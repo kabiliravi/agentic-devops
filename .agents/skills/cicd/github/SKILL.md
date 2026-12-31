@@ -145,6 +145,7 @@ Use [M for reviewed product exports](README.md#github-product-administration). V
 
 ## Repository selection
 
-Use H before provider selection for the complete history grid. L within a provider lists local clones.
+Before provider selection, L lists all clones and H includes saved URLs. Inside a provider both start filtered.
+In the grid use P for provider, L for local path, U for remote URL, / for any column and F to reset filters.
 Use A to import a parent or R for nested folders. Verify the selected origin before operations.
 D removes one history row and C clears all providers after confirmation. Keep local files intact.

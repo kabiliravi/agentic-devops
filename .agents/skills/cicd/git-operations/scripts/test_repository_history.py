@@ -45,3 +45,16 @@ class RepositoryHistoryTests(unittest.TestCase):
         self.assertEqual(history.merge(app,rows+rows),120)
         history.git.remember(app,rows[-1][0])
         self.assertEqual(len(history.entries(app)),120)
+
+    def test_combined_filters_and_reset(self):
+        app = Mock(data={'history_initialized':True,'repos':[
+            ['https://github.com/team/demo','/projects/api'],
+            ['https://github.com/team/demo','/projects/ui'],
+            ['https://github.com/other/demo','/projects/api'],
+            ['https://gitlab.com/team/demo','/projects/api'],
+            ['https://github.com/team/demo','']]})
+        app.ask.side_effect = ['HUB','API','TEAm','Dem']
+        with patch.object(history.console,'key',side_effect=['P','L','U','/','F','B']), \
+                patch.object(history,'paint',return_value=10) as paint, self.assertRaises(history.Jump):
+            history.grid(app,'GitLab',local=True)
+        self.assertEqual([len(call.args[0]) for call in paint.call_args_list],[1,3,2,1,1,4])

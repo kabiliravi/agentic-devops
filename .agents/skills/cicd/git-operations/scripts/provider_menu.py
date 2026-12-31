@@ -36,7 +36,8 @@ def existing(ui, name):
         raise ValueError('Choose the checkout folder containing .git.')
     names = git.read(['git', 'remote'], path).splitlines()
     url = git.origin(path) if 'origin' in names else ui.ask('No origin. Enter the provider URL to add')
-    validate(url, name)
+    if name:
+        validate(url, name)
     browser.register(ui, path, url)
 
 
@@ -127,6 +128,7 @@ def intent(ui, provider, native):
             if action == 'Q':
                 git.dispatch(ui,'Q')
                 continue
+            selected = name
             if action in ('C','O'):
                 url = ui.ask(name+' repository URL without credentials')
                 if not url:
@@ -137,13 +139,13 @@ def intent(ui, provider, native):
                 else:
                     git.remember(ui,url)
             elif action == 'L':
-                grid(ui,name,local=True,manual=existing)
+                selected = grid(ui,name,local=True,manual=existing)
             elif action == 'H':
-                history(ui, name)
+                selected = history(ui, name)
             elif action == 'W':
                 if not browser.provider_browser(ui,provider()):
                     continue
-            repository(ui,name,native)
+            repository(ui,selected,native)
         except Jump as jump:
             if jump.args != ('BACK',):
                 raise
@@ -156,12 +158,13 @@ def start(native=None, extra=None):
     ui.custom_history = True
     while True:
         try:
-            rows = ROOT + [('H','#','All saved repositories | import or manage history')]
+            rows = [('L','>','Local checkouts | all Git providers'),
+                    ('H','#','All saved repositories | include remote URLs')] + ROOT
             if extra:
                 rows.append(('T','>','More Git tools and preferences'))
             key = ui.menu('Choose Git provider / '+platform.node(),rows,root=True)
-            if key == 'H':
-                name = grid(ui)
+            if key in ('L','H'):
+                name = grid(ui,local=key=='L',manual=existing)
                 repository(ui,name,native)
             elif key == 'T':
                 extra()

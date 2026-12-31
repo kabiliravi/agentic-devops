@@ -37,11 +37,14 @@ for a custom host. Then choose the next step.
 | O | Open a remote URL without a checkout. |
 | B | Change provider. |
 
-**Repository grid** ? Press H before choosing a provider for all repositories.
+**Repository grid** ? Choose L before choosing a provider for all local clones, or H to include saved URLs.
 After choosing a provider, H filters history and L shows local checkouts only.
 The first visit from a local skills checkout imports immediate sibling checkouts with a valid origin.
 History lives in `~/.local/state/skill-cli/git-operations/defaults.json` on the selected machine.
-Use arrows and Enter to open a row, / to search and I for full paths.
+Use arrows and Enter to open a row and I for full paths.
+P changes provider (1 GitHub, 2 GitLab, 3 Bitbucket, 4 Other, blank for all) or accepts part of a name.
+L filters the local path, U the remote URL, and / any column. Partial matches ignore case.
+Filters combine. Blank clears one filter and F resets all filters while keeping the checkout or history view.
 A imports a parent folder and R searches nested folders up to each checkout. Confirm with IMPORT.
 D then REMOVE forgets one row. C then CLEAR forgets all providers, even in a filtered view.
 Both leave checkouts, remotes and credentials intact.

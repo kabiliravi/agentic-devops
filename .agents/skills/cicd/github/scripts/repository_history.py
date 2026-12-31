@@ -87,7 +87,7 @@ def initial_import(app):
     return note
 
 
-def entries(app, provider=None, local=False, search=''):
+def entries(app, provider=None, local=False, search='', *, folder='', remote='', provider_text=''):
     rows = []
     for row in app.data.get('repos',[]):
         if not (isinstance(row,list) and len(row)==2 and all(isinstance(x,str) for x in row)):
@@ -99,7 +99,9 @@ def entries(app, provider=None, local=False, search=''):
             continue
         if (provider and provider!=name) or (local and not path) or (path and not path.isprintable()):
             continue
-        if search.casefold() in ' '.join((name,path,url)).casefold():
+        if (provider_text.casefold() in name.casefold() and folder.casefold() in path.casefold()
+                and remote.casefold() in url.casefold()
+                and any(search.casefold() in value.casefold() for value in (name,path,url))):
             rows.append((name,path,url))
     return rows
 
@@ -131,8 +133,9 @@ def paint(rows, index, title, offset, note):
         text = line(label,row)
         body.append(console.paint(text,'30;106') if i==index and console.VT else text)
     if not visible:
-        body.append('No matches. A imports a folder. E opens an existing checkout.')
-    hints = ['Enter Open','A Add folder','E Enter path','D Remove row','C Clear all','/ Find','B Back']
+        body.append('No matches. F resets filters. A imports a folder. E enters a path.')
+    hints = ['Enter Open','P Provider','L Local path','U Remote URL','/ Find','F Reset filters',
+             'A Add folder','E Enter path','D Remove row','C Clear history','B Back']
     status = note or 'Arrows select / scroll | PgUp PgDn | I Full paths | R Recursive import'
     if console.VT:
         console.frame(title,body,status,hints,index,max(1,len(rows)))
@@ -144,12 +147,17 @@ def paint(rows, index, title, offset, note):
 def grid(app, provider=None, local=False, manual=None):
     note = initial_import(app)
     index = offset = 0
-    search = ''
+    filters = {}
+    fields = {'P':'provider_text','L':'folder','U':'remote','/':'search'}
+    labels = {'P':'Provider','L':'Local path','U':'Remote URL','/':'Any column'}
     while True:
-        rows = entries(app,provider,local,search)
+        rows = entries(app,provider,local,**filters)
         index = min(index,max(0,len(rows)-1))
         title = (provider or 'All providers')+(' / Local checkouts' if local else ' / History')
-        title += ' | '+str(len(rows)) + (' | '+search if search else '')
+        title += ' | '+str(len(rows))
+        for key,field in fields.items():
+            if filters.get(field):
+                title += ' | '+labels[key]+'='+filters[field]
         with console.screen():
             while True:
                 page = paint(rows,index,title,offset,note)
@@ -164,8 +172,22 @@ def grid(app, provider=None, local=False, manual=None):
                     break
         if key in ('B','BACK','ESC','X','Q'):
             raise Jump('BACK')
-        if key=='/':
-            search = app.ask('Search by provider, folder or URL. Blank resets')
+        if key=='F':
+            provider = None
+            filters.clear()
+            index = offset = 0
+            continue
+        if key in fields:
+            prompt = labels[key]+' contains (blank clears)'
+            if key=='P':
+                prompt = 'Provider name or part | 1 GitHub, 2 GitLab, 3 Bitbucket, 4 Other, blank all'
+            value = app.ask(prompt).strip()
+            if key=='P':
+                provider = {'1':'GitHub','2':'GitLab','3':'Bitbucket','4':OTHER}.get(value)
+                if provider:
+                    value = ''
+            filters[fields[key]] = value
+            index = offset = 0
             index = offset = 0
             continue
         if key=='E':
@@ -185,7 +207,7 @@ def grid(app, provider=None, local=False, manual=None):
                 count = merge(app,found)
                 app.remember('history_parent',str(root))
                 note = f'{count} added across all providers. H on the provider menu shows all.'
-                search = ''
+                index = offset = 0
             continue
         if key=='C':
             count = len(app.data.get('repos',[]))

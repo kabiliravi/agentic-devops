@@ -26,7 +26,7 @@ recovery plan, production effects and authorization. Never request tokens in cha
 ## Steps
 
 1. Run `python -B scripts/cli.py` from this folder. Verify the host and use H.
-2. Use W to browse workspaces and clone or reuse a repository, E for named remotes, J for local files or O for a remote snapshot. Use N to choose a repository, S for status or A for GitHub Actions.
+2. Choose the provider, then C to clone, L for an existing checkout, H for history or W for a workspace. Check the remote URL and checkout before choosing an operation. Use T from provider selection for the full Git tools menu.
 3. Review each commented command and its impact against the [plan](references/plan.md).
    Approve each intended write separately. Resolve pending work before another write.
 

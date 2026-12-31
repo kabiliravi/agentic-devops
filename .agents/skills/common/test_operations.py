@@ -56,7 +56,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual((leaf/'scripts/operations.py').read_text('utf8'),
                                  (ROOT/'common/operations.py').read_text('utf8'))
-                output = self.cli(name,'D','Z')
+                output = self.cli(name,'1','T','D','Z') if name == 'github' else self.cli(name,'D','Z')
                 for expected in ('[A]', '[B]', 'Local host','READ ONLY'):
                     self.assertIn(expected,output)
                 with zipfile.ZipFile(io.BytesIO(target.bundle(leaf))) as z:
@@ -81,9 +81,9 @@ class Workflows(unittest.TestCase):
             {'Severity':'HIGH','Match':'secret-example'}]}]}))
         encrypted = fixture('example.yml','sops:\n x: ENC[AES256_GCM,example]\n')
         for name,keys,hint in [
-            ('github',['A',root],'pull_request_target: 1'),
-            ('github',['W','A',root],'Home page detected'),
-            ('github',['L','B',ci],'Manual gate mentioned'),
+            ('github',['1','T','A',root],'pull_request_target: 1'),
+            ('github',['1','T','W','A',root],'Home page detected'),
+            ('github',['2','T','B',ci],'Manual gate mentioned'),
             ('docker-build',['A',root],'Review final USER'),
             ('ansible-config',['A',hosts],'Host entries: 1'),
             ('terraform-opentofu',['A',root],'Configuration files: 1'),
@@ -101,7 +101,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(json.loads(result.read_text())['skill'],'infra-security-scanning')
 
     def test_scaffold_cancel_then_create(self):
-        answers = ['B','example','demo','generic','Example service',str(self.tmp)]
+        answers = ['1','T','B','1','example','demo','Example service',str(self.tmp)]
         self.cli('github',*answers,'')
         self.assertFalse((self.tmp/'demo').exists())
         self.cli('github',*answers,'CREATE')

@@ -233,7 +233,7 @@ def github(ui,url):
 
 def clone(ui,url,dest):
     if endpoint(url).scheme=='git' and ui.ask('Unauthenticated transport. Type TRUST')!='TRUST':
-        return
+        raise Jump('BACK')
     if dest.exists() or dest.is_symlink() or not dest.parent.is_dir():
         raise ValueError('Choose a new directory under an existing parent.')
     execute(ui,'clone','Clone into a new directory without overwriting files',

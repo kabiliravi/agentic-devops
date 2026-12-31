@@ -12,6 +12,43 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
+## Start with a Git provider
+
+In PowerShell, run these commands from the repository root.
+
+```powershell
+# Open the provider menu on this computer
+.\start.bat
+
+# Choose this machine or a verified SSH host first
+.\start.bat -SelectTarget
+
+# Open the complete skills catalog
+.\start.bat -Catalog
+```
+
+PowerShell reserves `start` for Start-Process. Include the relative path and
+extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
+
+Choose **1 GitHub**, **2 GitLab**, **3 Bitbucket** or **4 Other Git server**
+for a custom host. Then choose the next step.
+
+| Key | Task |
+|---|---|
+| C | Paste a clone URL and choose a local workspace. Review the destination before APPLY. |
+| L | Open an already cloned checkout. Check its origin or review adding a missing origin. |
+| H | Reopen a saved checkout or URL for this provider. |
+| W | Browse a cloud workspace, repository and files, or clone from the picker. |
+| O | Open a remote URL without a checkout. |
+| B | Change provider. |
+
+The repository menu shows the URL and checkout path. S reviews status, U pulls,
+D stages, M commits, P pushes and E manages remotes. GitHub repositories also
+offer A for Actions. Choose B to return. Each write still requires review.
+
+From the root launcher, choose GitHub then T for feedback, wiki, API and
+publication tools. Choose GitLab then T for GitLab CI and API tools.
+
 ## Guided review and run history
 
 In skills using the shared Python action menu, use these controls after selecting the target.

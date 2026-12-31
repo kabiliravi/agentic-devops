@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
+from github_tools import launch
+from operations import require, field, location, read, document, run, output, data, count_rows
 from runtime import UI
-from operations import launch, require, field, location, read, document, run, output, data, count_rows
 
 from pathlib import Path
 import re
@@ -210,12 +211,12 @@ def explorer(ui, gitlab=False):
 
 if __name__ == '__main__':
     from feedback import wizard
-    launch(__file__, {"I": ("Feedback to issue wizard", wizard),
-                      "A": ("Review workflow permissions and triggers", first),
+    launch(__file__, {"A": ("Review workflow permissions and triggers", first),
                       "B": ("Choose a built-in project template (local preview)", second),
                       "O": ("Show saved Git Operations repositories and remote URLs", saved_repositories),
                       "U": ("Preview or publish a new scaffold to GitHub", publish),
                       "N": ("Check owner permissions and repository name", repository_tools),
                       "M": ("Manage GitHub MVP from product.json", product_admin),
+                      "I": ("Feedback to issue wizard", wizard),
                       "W": ("GitHub wiki", wiki), "E": ("GitHub REST API", explorer),
                       "L": ("GitLab CI and API", gitlab)})

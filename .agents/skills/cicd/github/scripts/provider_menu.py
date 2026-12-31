@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Provider first, then choose a checkout, then operate on that exact selection."""
+from pathlib import Path
+import platform
+import subprocess
+
+import git_ops as git
+import repo_browser as browser
+import run_history
+from forge_providers import PROVIDERS
+from runtime import Jump, UI
+
+OTHER = 'Other Git server'
+ROOT = [('1', '>', 'GitHub'), ('2', '>', 'GitLab'), ('3', '>', 'Bitbucket'),
+        ('4', '>', OTHER + ' or self-hosted instance')]
+
+
+def provider_for(url):
+    host = git.endpoint(url).hostname
+    return next((p.name for p in PROVIDERS if p.site == host), OTHER)
+
+
+def validate(url, name):
+    actual = provider_for(url)
+    if name != actual:
+        raise ValueError(f'This remote belongs to {actual}. Choose that provider first.')
+
+
+def existing(ui, name):
+    suggested = ''
+    if (Path.cwd()/'.git').exists():
+        try:
+            if provider_for(git.origin(Path.cwd())) == name:
+                suggested = str(Path.cwd())
+        except ValueError:
+            pass
+    path = git.destination(ui.ask('Absolute path to the existing repository', default=suggested))
+    if not (path / '.git').exists():
+        raise ValueError('Choose the checkout folder containing .git.')
+    names = git.read(['git', 'remote'], path).splitlines()
+    url = git.origin(path) if 'origin' in names else ui.ask('No origin. Enter the provider URL to add')
+    validate(url, name)
+    browser.register(ui, path, url)
+
+
+def history(ui, name):
+    rows = [row for row in ui.data.get('repos', []) if provider_for(row[0]) == name]
+    if not rows:
+        raise ValueError('No saved repositories for this provider. Choose C or L first.')
+    i = git.pick(ui, name+' / Saved repositories', [u+' | '+(p or 'URL only') for u,p in rows])
+    url, folder = rows[i]
+    if folder and git.origin(git.destination(folder)) != url:
+        raise ValueError('Saved origin changed. Choose L to review the checkout again.')
+    git.remember(ui, url, folder)
+
+
+def repository(ui, name, native):
+    url, folder = ui.data['repos'][0]
+    validate(url, name)
+    while True:
+        rows = []
+        if folder:
+            rows += [('S','?','Git status'), ('U','<','Pull fast-forward'),
+                     ('D','+','Stage path'), ('M','#','Commit staged changes'),
+                     ('P','>','Push branch'), ('E','>','Manage Git remotes'),
+                     ('J','>','Browse local commits')]
+        else:
+            rows.append(('C','+','Clone or match this URL to a local checkout'))
+        rows += [('O','>','Browse remote snapshot'), ('K','*','Credential setup')]
+        if name == 'GitHub':
+            rows.append(('A','>','GitHub Actions'))
+        if native and name in ('GitHub','GitLab'):
+            rows.append(('T','>',name+' tools'))
+        rows += [('I','#','Run history'), ('L','?','Latest run log'),
+                 ('Q','?','Review pending change'), ('B','<','Choose another repository')]
+        title = name+' / '+url+' | '+(folder or 'URL only')
+        if ui.data.get('pending'):
+            title += ' | Pending change: Q'
+        try:
+            key = ui.menu(title, rows)
+            if key == 'B':
+                return
+            if key == 'C':
+                browser.checkout(ui, url)
+                url, folder = ui.data['repos'][0]
+            elif key == 'T':
+                native(name, folder)
+            elif key in ('I','L'):
+                run_history.handle(ui,key,'',None)
+            else:
+                git.dispatch(ui,key)
+        except Jump as jump:
+            if jump.args != ('BACK',):
+                raise
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            failure(error)
+
+
+def failure(error):
+    if isinstance(error, ValueError):
+        print(error)
+    else:
+        print('Check access to the checkout, Git executable and selected service.')
+
+
+def intent(ui, provider, native):
+    name = provider.name if provider else OTHER
+    while True:
+        rows = [('C','+','Clone a repository from a URL'),
+                ('L','>','Already cloned | open a local checkout'),
+                ('H','#','Choose a saved repository')]
+        if provider:
+            rows.append(('W','>','Browse workspaces and repositories'))
+        rows.append(('O','>','Open a remote URL without cloning'))
+        if native and name in ('GitHub','GitLab'):
+            rows.append(('T','>',name+' tools'))
+        rows += [('Q','?','Review pending change'), ('B','<','Change provider')]
+        try:
+            action = ui.menu(name+' / Choose a repository', rows)
+            if action == 'B':
+                return
+            if action == 'T':
+                native(name, '')
+                continue
+            if action == 'Q':
+                git.dispatch(ui,'Q')
+                continue
+            if action in ('C','O'):
+                url = ui.ask(name+' repository URL without credentials')
+                if not url:
+                    continue
+                validate(url, name)
+                if action == 'C':
+                    browser.checkout(ui, url)
+                else:
+                    git.remember(ui,url)
+            elif action == 'L':
+                existing(ui, name)
+            elif action == 'H':
+                history(ui, name)
+            elif action == 'W':
+                if not browser.provider_browser(ui,provider()):
+                    continue
+            repository(ui,name,native)
+        except Jump as jump:
+            if jump.args != ('BACK',):
+                raise
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            failure(error)
+
+
+def start(native=None, extra=None):
+    ui = UI('git-operations')
+    ui.custom_history = True
+    while True:
+        try:
+            rows = ROOT.copy()
+            if extra:
+                rows.append(('T','>','More Git tools and preferences'))
+            key = ui.menu('Choose Git provider / '+platform.node(),rows,root=True)
+            if key == 'T':
+                extra()
+                ui = UI('git-operations')
+                ui.custom_history = True
+            else:
+                intent(ui, None if key=='4' else PROVIDERS[int(key)-1],native)
+        except Jump:
+            continue
+        except (KeyError, TypeError, AttributeError):
+            print('Unexpected response. Check the provider and access permissions.')

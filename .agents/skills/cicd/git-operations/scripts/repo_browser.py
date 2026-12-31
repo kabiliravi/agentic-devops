@@ -185,11 +185,12 @@ def provider_browser(ui, provider):
                     browse(ui,provider,repo,ref)
                 elif cmd=='H':
                     ops.remember(ui,url)
-                    return
+                    return True
                 else:
                     if cmd=='S':
                         url='git@'+provider.site+':'+repo+'.git'
-                    return checkout(ui,url)
+                    checkout(ui,url)
+                    return True
         if action != 'M':
             return
 

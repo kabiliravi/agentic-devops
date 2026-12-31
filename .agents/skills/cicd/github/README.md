@@ -5,8 +5,48 @@
 Run `sh start.sh` or `start.bat`. Choose the machine that holds your checkout.
 Credentials entered over SSH belong to the selected machine. Use only trusted hosts.
 
+## Start with a Git provider
+
+In PowerShell, run these commands from the repository root.
+
+```powershell
+# Open the provider menu on this computer
+.\start.bat
+
+# Choose this machine or a verified SSH host first
+.\start.bat -SelectTarget
+
+# Open the complete skills catalog
+.\start.bat -Catalog
+```
+
+PowerShell reserves `start` for Start-Process. Include the relative path and
+extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
+
+Choose **1 GitHub**, **2 GitLab**, **3 Bitbucket** or **4 Other Git server**
+for a custom host. Then choose the next step.
+
+| Key | Task |
+|---|---|
+| C | Paste a clone URL and choose a local workspace. Review the destination before APPLY. |
+| L | Open an already cloned checkout. Check its origin or review adding a missing origin. |
+| H | Reopen a saved checkout or URL for this provider. |
+| W | Browse a cloud workspace, repository and files, or clone from the picker. |
+| O | Open a remote URL without a checkout. |
+| B | Change provider. |
+
+The repository menu shows the URL and checkout path. S reviews status, U pulls,
+D stages, M commits, P pushes and E manages remotes. GitHub repositories also
+offer A for Actions. Choose B to return. Each write still requires review.
+
+## GitHub tools
+
+Choose GitHub then T before or after opening a checkout. Use I for feedback
+and 1 to return. For GitLab CI and API operations choose GitLab then T.
+
 | Key | Operation |
 |---|---|
+| I | Feedback to issue wizard |
 | A | Inspect Actions permissions, triggers and pinned references |
 | B | Select a built-in project template and preview local files |
 | O | Display saved Git Operations remote URLs and checkout paths for this user and host |
@@ -14,11 +54,10 @@ Credentials entered over SSH belong to the selected machine. Use only trusted ho
 | N | Check GitHub owner and repository name with Bash and gh in a full checkout |
 | W | [Wiki inventory and index checks](wiki-README.md), [setup and publishing scripts](wiki-SKILL.md) |
 | E | Browse GitHub repositories, branches, pull requests, issues and workflow runs |
-| L | [GitLab CI](gitlab-README.md) trigger and deployment checks or GitLab.com API |
 | P | Review the operating plan and recovery instructions |
 
 - `Choose a built-in project template` - Pick a layout from ARCHETYPES in scripts/scaffold_repo.py, then enter the GitHub owner and new repository name. The proposed URL is illustrative. B performs no repository scan or remote creation.
-- `Show saved Git Operations repositories` - Read the Git Operations history on this host. Entries come from URLs or checkouts selected in that skill. No remote lookup occurs. Open Git Operations and choose N then H to reuse a saved location.
+- `Show saved Git Operations repositories` - Read the Git Operations history on this host. Entries come from URLs or checkouts selected in that skill. No remote lookup occurs. Choose the provider then H to reuse a saved location.
 
 **W ? U** previews a wiki update from a clean matching checkout. Use a full local installation
 with Bash, Git and GitHub CLI for publishing. Verify the Git or gh identity separately from the

@@ -26,7 +26,7 @@ def check(ui):
     return missing
 
 
-def main():
+def more_tools():
     ui = UI(NAME)
     ui.custom_history = True
     while True:
@@ -35,7 +35,9 @@ def main():
             title = 'Git / ' + '  '.join(current[0])
             if ui.data.get('pending'):
                 title += ' | Q: review pending operation'
-            key = ui.workflow(title, ACTIONS, transient=tuple('CUDMPAKQWE'))
+            key = ui.workflow(title, [('1','<','Return to provider selection'), *ACTIONS], transient=tuple('CUDMPAKQWE'))
+            if key == '1':
+                return
             if run_history.handle(ui, key, 'Review installed tools on this host', check):
                 continue
             if key == 'H':
@@ -56,6 +58,11 @@ def main():
             print('Check Git, gh, filesystem access and local credential tools.')
         except ValueError as error:
             print(error)
+
+
+def main():
+    from provider_menu import start
+    start(extra=more_tools)
 
 
 if __name__ == '__main__':

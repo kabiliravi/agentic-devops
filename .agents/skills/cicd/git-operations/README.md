@@ -1,14 +1,48 @@
 # Git operations and GitHub Actions
 
-Start with `.\start.ps1` in PowerShell or
+From the skill folder run `.\start.bat` in PowerShell or
 `python -B scripts/cli.py`. Choose **L** for this computer. For a trusted remote
 machine use **S** for Linux, **W** for Windows, or **K** and **V** for explicit
 SSH keys. Check the host fingerprint and confirm the detected hostname.
 The selected machine owns the checkout, history, Git credentials and GitHub CLI session.
 
+## Start with a Git provider
+
+In PowerShell, run these commands from the repository root.
+
+```powershell
+# Open the provider menu on this computer
+.\start.bat
+
+# Choose this machine or a verified SSH host first
+.\start.bat -SelectTarget
+
+# Open the complete skills catalog
+.\start.bat -Catalog
+```
+
+PowerShell reserves `start` for Start-Process. Include the relative path and
+extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
+
+Choose **1 GitHub**, **2 GitLab**, **3 Bitbucket** or **4 Other Git server**
+for a custom host. Then choose the next step.
+
+| Key | Task |
+|---|---|
+| C | Paste a clone URL and choose a local workspace. Review the destination before APPLY. |
+| L | Open an already cloned checkout. Check its origin or review adding a missing origin. |
+| H | Reopen a saved checkout or URL for this provider. |
+| W | Browse a cloud workspace, repository and files, or clone from the picker. |
+| O | Open a remote URL without a checkout. |
+| B | Change provider. |
+
+The repository menu shows the URL and checkout path. S reviews status, U pulls,
+D stages, M commits, P pushes and E manages remotes. GitHub repositories also
+offer A for Actions. Choose B to return. Each write still requires review.
+
 ## Browse workspaces and repositories
 
-Open **W** from Git Operations. All local paths refer to the selected machine.
+Choose a cloud provider then W to browse its workspaces. For the full workspace menu below, choose T then W at the Git Operations provider screen. All local paths refer to the selected machine.
 To clone onto your Windows computer, choose **L** at the initial target selector.
 A remote SSH target keeps its own workspace, Git login and saved history.
 
@@ -51,7 +85,7 @@ or working files are created. The server must support shallow fetch.
 
 ### Reuse, clone and add remotes
 
-1. For a checkout you already have, choose N then D and enter its absolute
+1. For a checkout you already have, choose your provider then L and enter its absolute
    path. If origin is missing, enter the URL and confirm APPLY to add it.
    For local reading without a remote, use W then L then F.
 2. From a cloud repository select C for HTTPS or S for SSH. Alternatively
@@ -63,7 +97,7 @@ or working files are created. The server must support shallow fetch.
 3. Choose E then A for a second named remote such as upstream. E then L
    displays fetch and push URLs. E then F browses a selected remote.
    Pull and push continue to target origin only. Adding a remote never pushes.
-4. Choose N then H to reopen a saved entry. H within a cloud repository
+4. Choose your provider then H to reopen a saved entry. H within a cloud repository
    saves a URL only. Browsing a local workspace lists immediate Git children
    only when requested. This listing does not register them all.
 
@@ -78,21 +112,6 @@ or working files are created. The server must support shallow fetch.
 The provider-specific GitHub and Bitbucket skills remain available for their
 publication, workflow, wiki and API tools. Git Operations is the common entry
 point for repository browsing.
-
-## First run
-
-1. Press **N**, then **U** and enter a URL such as `https://github.com/owner/project.git`
-   or `git@github.com:owner/project.git`. Never paste credentials into the URL.
-   Choose **D** inside N to register an existing checkout by absolute path.
-2. Choose **C** to clone into a new absolute directory. If you only need GitHub
-   Actions, choose **A** directly after adding a GitHub URL.
-3. Next time, use **N** then **H**. Select a row with arrows and Enter or its
-   number. Use N and P to page through up to 100 recent URL and folder pairs.
-   The current repository appears in the menu title.
-4. Use **S** to review changes, **D** to stage each intended path, **M** to
-   commit and **P** to push. Each write shows a commented PowerShell command and
-   waits for APPLY. Confirm the remote SHA after publishing. Review the actual
-   staged diff separately for sensitive material before committing.
 
 ## Sign-in and recovery
 
@@ -127,7 +146,7 @@ is unavailable. Check storage before login and use `gh auth logout` to sign out.
 Workflow dispatch needs Actions write access and a workflow_dispatch trigger.
 Review cost, deployments and input defaults before dispatch or retry.
 
-## Menu reference
+## More Git tools (T on the Git Operations provider screen)
 
 - `Browse workspaces or clone` - Open a provider, local workspace or clone URL. Review the destination before applying.
 - `Manage Git remotes` - Inspect remote URLs, browse a snapshot or add a new named remote.

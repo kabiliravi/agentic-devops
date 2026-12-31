@@ -8,13 +8,17 @@ Credentials entered over SSH belong to the selected machine. Use only trusted ho
 | Key | Operation |
 |---|---|
 | A | Inspect Actions permissions, triggers and pinned references |
-| B | Preview a repository scaffold and optionally create it locally |
+| B | Select a built-in project template and preview local files |
+| O | Display saved Git Operations remote URLs and checkout paths for this user and host |
 | U | Preview a new scaffold and create the repository with GitHub CLI after approval |
 | N | Check GitHub owner and repository name with Bash and gh in a full checkout |
 | W | [Wiki inventory and index checks](wiki-README.md), [setup and publishing scripts](wiki-SKILL.md) |
 | E | Browse GitHub repositories, branches, pull requests, issues and workflow runs |
 | L | [GitLab CI](gitlab-README.md) trigger and deployment checks or GitLab.com API |
 | P | Review the operating plan and recovery instructions |
+
+- `Choose a built-in project template` - Pick a layout from ARCHETYPES in scripts/scaffold_repo.py, then enter the GitHub owner and new repository name. The proposed URL is illustrative. B performs no repository scan or remote creation.
+- `Show saved Git Operations repositories` - Read the Git Operations history on this host. Entries come from URLs or checkouts selected in that skill. No remote lookup occurs. Open Git Operations and choose N then H to reuse a saved location.
 
 **W ? U** previews a wiki update from a clean matching checkout. Use a full local installation
 with Bash, Git and GitHub CLI for publishing. Verify the Git or gh identity separately from the

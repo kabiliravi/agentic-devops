@@ -49,7 +49,7 @@ For pipelines:
 
 Run `sh start.sh` or `.\start.bat` with Python 3.10+ in a trusted checkout.
 Choose L for this host, S for verified SSH or X to return. Use A for
-**Review workflow permissions and triggers** and B for **Preview a local repository scaffold**.
+**Review workflow permissions and triggers** and B for **Choose a built-in project template (local preview)**.
 D checks prerequisites. C checks tool versions. G saves a reviewed summary
 to a new file only after SAVE. P opens this guide. Z shows read-only events.
 Confirm the exact target and use an authorized session. Review results

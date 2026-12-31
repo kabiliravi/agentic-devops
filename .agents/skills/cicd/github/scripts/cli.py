@@ -22,12 +22,49 @@ def first(ui):
             'Text checks only. Review reusable workflows separately.']
 
 
+def saved_repositories(ui):
+    import json
+    from urllib.parse import urlsplit
+
+    path = ui.home.parent / 'git-operations' / 'defaults.json'
+    print('Source: Git Operations history on this host and account. No directory or GitHub scan.')
+    print('Recorded locations only. Open git-operations > N > H to select and verify a checkout.')
+    if not path.is_file():
+        print('No saved repositories.')
+        return []
+    rows = json.loads(path.read_text('utf8')).get('repos', [])
+    if not rows:
+        print('No saved repositories.')
+    for index, (url, local) in enumerate(rows[:100], 1):
+        # Show only well-formed saved addresses, never embedded credentials or query strings.
+        parsed = urlsplit(url)
+        safe = (re.fullmatch(r'git@[\w.-]+:[\w./-]+',url) or
+                (parsed.scheme in ('https','ssh','git') and parsed.hostname and
+                 not parsed.password and parsed.username in (None,'git') and
+                 re.fullmatch(r'(?:git@)?[\w.-]+(?::\d+)?',parsed.netloc) and
+                 re.fullmatch(r'/[\w./-]+',parsed.path) and not parsed.query and not parsed.fragment))
+        if safe and url.isprintable() and (not local or local.isprintable()):
+            print(f'{index}. Saved remote URL: {url}')
+            print('   Checkout:', local or 'URL only, no local path saved')
+        else:
+            print(f'{index}. Invalid or sensitive history entry hidden.')
+    return []
+
+
 def second(ui):
+    from scaffold_repo import ARCHETYPES
     helper = str(Path(__file__).with_name('scaffold_repo.py'))
-    print(output(sys.executable,'-B',helper,'--list'))
-    owner = field(ui,'Owner',r'[a-zA-Z0-9][a-zA-Z0-9-]*')
-    name = field(ui,'Repository slug',r'[a-z][a-z0-9-]{0,62}')
-    kind = field(ui,'Archetype',default='generic')
+    keys = dict(zip('123456789ACDEHJKLMNPQSTUWY', ARCHETYPES))
+    rows = [(key, '>', name+' | '+ARCHETYPES[name]['summary']) for key,name in keys.items()]
+    choice = ui.menu('Built-in project templates | No repositories scanned | No remotes',
+                     rows + [('B','<','Back')])
+    if choice == 'B':
+        return []
+    kind = keys[choice]
+    print('Selected template:', kind, '| Creates local files only. No GitHub lookup.')
+    owner = field(ui,'GitHub username or organization for the new project',r'[a-zA-Z0-9][a-zA-Z0-9-]{0,38}')
+    name = field(ui,'New repository name (example: demo-api)',r'[a-z][a-z0-9-]{0,62}')
+    print(f'Proposed URL only: https://github.com/{owner}/{name}.git (not checked or created)')
     purpose = field(ui,'Short public purpose',r'[a-zA-Z0-9][a-zA-Z0-9 ,.-]{0,160}')
     args = [sys.executable,'-B',helper,'--name',name,'--owner',owner,'--purpose',purpose,'--archetype',kind]
     print(output(*args,'--dry-run'))
@@ -175,7 +212,8 @@ if __name__ == '__main__':
     from feedback import wizard
     launch(__file__, {"I": ("Feedback to issue wizard", wizard),
                       "A": ("Review workflow permissions and triggers", first),
-                      "B": ("Preview a local repository scaffold", second),
+                      "B": ("Choose a built-in project template (local preview)", second),
+                      "O": ("Show saved Git Operations repositories and remote URLs", saved_repositories),
                       "U": ("Preview or publish a new scaffold to GitHub", publish),
                       "N": ("Check owner permissions and repository name", repository_tools),
                       "M": ("Manage GitHub MVP from product.json", product_admin),

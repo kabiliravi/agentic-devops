@@ -12,19 +12,19 @@ A library of portable [Agent Skills](https://agentskills.io/) for safe DevOps an
 infrastructure work. Skills are Markdown instructions, not autonomous deployment
 tools: the agent still needs appropriate tools, scoped access, and human approval.
 
-## Start with a Git provider
+## Start the skills catalog
 
 In PowerShell, run these commands from the repository root.
 
 ```powershell
-# Open the provider menu on this computer
+# Open the full skills catalog (also available with -Catalog)
 .\start.bat
 
-# Choose this machine or a verified SSH host first
-.\start.bat -SelectTarget
+# Optional shortcut to Git on this computer
+.\start.bat -Git
 
-# Open the complete skills catalog
-.\start.bat -Catalog
+# Choose a local or SSH target for Git
+.\start.bat -SelectTarget
 ```
 
 PowerShell reserves `start` for Start-Process. Include the relative path and

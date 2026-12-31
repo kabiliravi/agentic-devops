@@ -6,19 +6,19 @@ machine use **S** for Linux, **W** for Windows, or **K** and **V** for explicit
 SSH keys. Check the host fingerprint and confirm the detected hostname.
 The selected machine owns the checkout, history, Git credentials and GitHub CLI session.
 
-## Start with a Git provider
+## Start the skills catalog
 
 In PowerShell, run these commands from the repository root.
 
 ```powershell
-# Open the provider menu on this computer
+# Open the full skills catalog (also available with -Catalog)
 .\start.bat
 
-# Choose this machine or a verified SSH host first
-.\start.bat -SelectTarget
+# Optional shortcut to Git on this computer
+.\start.bat -Git
 
-# Open the complete skills catalog
-.\start.bat -Catalog
+# Choose a local or SSH target for Git
+.\start.bat -SelectTarget
 ```
 
 PowerShell reserves `start` for Start-Process. Include the relative path and

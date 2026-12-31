@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Git and GitHub CLI operations on one reviewed repository at a time."""
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+import run_history
+from runtime import Jump
+
+# Reset inherited helper lists to avoid invoking plaintext credential stores.
+HELPER = 'wincred' if os.name == 'nt' else 'osxkeychain' if sys.platform == 'darwin' else 'libsecret'
+GIT = ['git', '-c', 'credential.helper=', '-c', 'credential.helper=' + HELPER,
+       '-c', 'credential.useHttpPath=true', '-c', 'http.followRedirects=false']
+
+
+def endpoint(url):
+    if not url or url.strip()!=url or not url.isascii() or not url.isprintable() or len(url) > 600:
+        raise ValueError('Enter a clean repository URL.')
+    if re.fullmatch(r'git@[\w.-]+:[\w./-]+', url):
+        url = 'ssh://' + url.replace(':', '/', 1)
+    u = urlsplit(url)
+    if (u.scheme not in ('https', 'ssh', 'git') or not u.hostname or
+            not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', u.hostname) or
+            not re.fullmatch(r'/[\w.-]+(?:/[\w.-]+)*/?', u.path) or
+            any(x in ('.', '..') for x in u.path.split('/')) or
+            '?' in url or '#' in url or '%' in url or u.password is not None or
+            ('@' in u.netloc and (u.scheme != 'ssh' or u.username != 'git')) or
+            u.netloc.endswith(':') or u.port == 0):
+        raise ValueError('Use HTTPS, git@host:path, ssh:// or git:// without embedded credentials.')
+    return u
+
+
+def show(note, args):
+    print('\n# ' + note + '\n' + shlex.join(map(str, args)), flush=True)
+
+
+def call(args, folder=None, data=None, timeout=120):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
+               GH_PROMPT_DISABLED='1', GH_PAGER='cat', GIT_ALLOW_PROTOCOL='https:ssh:git',
+               GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no')
+    for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_ASKPASS','SSH_ASKPASS','GIT_TRACE','GIT_TRACE_CURL'):
+        env.pop(key, None)
+    return subprocess.run(args, cwd=folder, input=data, text=True, encoding='utf8', errors='replace',
+                          capture_output=True, timeout=timeout, env=env)
+
+
+def read(args, folder=None):
+    result = call(args, folder)
+    if result.returncode:
+        raise ValueError('Check the checkout, remote, current branch and tool permissions.')
+    return result.stdout.strip()
+
+
+def origin(path, push=False):
+    if not (Path(path)/'.git').exists():
+        raise ValueError('Select a trusted repository root containing .git.')
+    urls = read(['git','remote','get-url', *(['--push'] if push else []), '--all','origin'],path)
+    endpoint(urls)
+    return urls
+
+
+def remember(ui, url, path=''):
+    endpoint(url)
+    items = [[url, str(path)]] + [x for x in ui.data.get('repos', []) if x != [url, str(path)]]
+    ui.remember('repos', items[:100])
+
+
+def pick(ui, title, labels):
+    if not labels:
+        raise ValueError('No entries available.')
+    start = 0
+    while True:
+        rows = [(str(i+1), '>', label) for i,label in enumerate(labels[start:start+9])]
+        if start:
+            rows.append(('P','<','Previous page'))
+        if start+9 < len(labels):
+            rows.append(('N','>','Next page'))
+        result = ui.menu(title, rows + [('B','<','Back')])
+        if result == 'B':
+            raise Jump('BACK')
+        if result.isdigit():
+            return start + int(result)-1
+        start += 9 if result == 'N' else -9
+
+
+def select(ui):
+    items = ui.data.get('repos', [])
+    action = ui.menu('Select repository', [('H','#','Repository history'),('U','+','Add URL'),
+                                            ('D','+','Add existing checkout'),('B','<','Back')])
+    if action == 'H':
+        url,path = items[pick(ui,'Repository history',[u+'  '+p for u,p in items])]
+    elif action == 'D':
+        path = destination(ui.ask('Absolute checkout directory'))
+        url = origin(path)
+    elif action == 'U':
+        url = ui.ask('Repository URL without credentials')
+        path = ''
+    else:
+        return
+    remember(ui,url,path)
+
+
+def destination(text):
+    path = Path(text).expanduser()
+    if not path.is_absolute() or not text.isprintable():
+        raise ValueError('Use an absolute path on the selected machine.')
+    return path.resolve()
+
+
+def authentication(error):
+    return any(x in error.lower() for x in ('authentication failed','invalid username','invalid credentials',
+        'permission denied (publickey','could not read username','could not read password',
+        'http 401','returned error: 401','invalid token','password authentication'))
+
+
+def login(ui, url):
+    u = endpoint(url)
+    if u.scheme == 'git':
+        print('git:// has no authentication. Select HTTPS or SSH instead.')
+        return
+    if u.scheme == 'ssh':
+        print('Verify the Git server host key separately. The agent holds the key for one hour.')
+        if ui.ask('Load an existing private key into ssh-agent? Type ADD') == 'ADD':
+            key = destination(ui.ask('Absolute private key path'))
+            if not key.is_file() or key.suffix == '.pub':
+                raise ValueError('Choose an existing private key.')
+            if subprocess.run(['ssh-add','-t','3600',str(key)]).returncode:
+                raise ValueError('Check your SSH agent and key.')
+        return
+    print('Store a repository-scoped access token on this machine using', HELPER, 'for', url)
+    if ui.ask('Save credentials for future Git operations? Type SAVE') != 'SAVE':
+        return
+    user = ui.ask('Git username')
+    if not re.fullmatch(r'[A-Za-z0-9_.@+-]{1,160}', user):
+        raise ValueError('Invalid username.')
+    token = ui.ask('Access token (hidden, blank cancels)', secret=True)
+    if not token:
+        return
+    if not token.isprintable() or token != token.strip():
+        raise ValueError('Invalid token.')
+    payload = f'url={url}\nusername={user}\npassword={token}\n\n'
+    result = call([*GIT, 'credential','approve'],data=payload)
+    if result.returncode or result.stderr:
+        raise ValueError('Could not confirm secure storage. Check the OS credential helper.')
+    print('Credential sent to the secure helper. Review and retry the operation.')
+
+
+def execute(ui, action, note, args, path, url, write=False, display=True):
+    show(note, args)
+    if write:
+        if ui.data.get('pending'):
+            raise ValueError('Review the pending operation first.')
+        if ui.ask('Type APPLY to execute this command') != 'APPLY':
+            raise Jump('BACK')
+        ui.remember('pending',[action,url,str(path or '')])
+    try:
+        result = call(args,path)
+    except FileNotFoundError:
+        if write:
+            ui.remember('pending',False)
+        raise ValueError('Install ' + args[0] + ' on this machine and check PATH.') from None
+    ok = result.returncode == 0
+    run_history.record(ui,action,[('command','passed' if ok else 'failed')])
+    if not ok:
+        if action in ('push','pull','clone') and authentication(result.stderr):
+            print('Git authentication failed. No automatic retry.')
+            ui.remember('pending',False)
+            login(ui,url)
+        elif args[0]=='gh':
+            print('Check workflow permissions, ref and connectivity.')
+            show('Check GitHub CLI login on the selected host', ['gh','auth','status','--hostname','github.com'])
+        elif 'host key verification failed' in result.stderr.lower():
+            print('Check the Git host fingerprint against trusted inventory. Do not bypass verification.')
+        elif 'repository not found' in result.stderr.lower():
+            print('Check the URL and private repository access. Use K to set up credentials.')
+        elif any(msg in result.stderr.lower() for msg in ('failed to connect','could not resolve','timed out')):
+            print('Network connection failed. Check DNS, proxy and firewall settings.')
+        elif 'non-fast-forward' in result.stderr or 'rejected' in result.stderr:
+            print('Push rejected. Inspect divergence and branch protection before retrying.')
+        else:
+            print('Check network, host trust, remote permissions, checkout and branch state.')
+        raise Jump('BACK')
+    if write and action != 'push':
+        ui.remember('pending',False)
+    if display:
+        print(''.join(c for c in result.stdout if c.isprintable() or c=='\n') or 'Command succeeded.')
+    return result.stdout
+
+
+def github(ui,url):
+    u=endpoint(url)
+    repo=u.path.strip('/').removesuffix('.git')
+    if u.hostname!='github.com' or u.port or not re.fullmatch(r'[\w.-]+/[\w.-]+',repo):
+        raise ValueError('GitHub Actions requires a github.com owner/repository URL.')
+    scope=['--repo','github.com/'+repo]
+    action=ui.menu(repo,[('W','>','List workflows'),('D','>','Dispatch workflow'),
+                         ('R','>','Recent runs'),('J','>','View run'),('T','>','Retry failed jobs'),
+                         ('C','>','Cancel run'),('B','<','Back')])
+    if action=='B':
+        return
+    workflow=action in 'WD'
+    args=(['workflow','list','--limit','100','--json','id,name,state'] if workflow else
+          ['run','list','--limit','100','--json','databaseId,workflowName,status,conclusion,headBranch'])
+    raw=execute(ui,'actions','Read GitHub Actions metadata',['gh',*args,*scope],None,url,display=False)
+    rows=json.loads(raw)
+    labels=[' '.join(str(v) for v in x.values() if v).replace('\n',' ') for x in rows]
+    labels=[''.join(c for c in x if c.isprintable()) for x in labels]
+    if action in ('W','R'):
+        print('\n'.join(labels) or 'No results.')
+        return
+    row=rows[pick(ui,repo,labels)]
+    ident=str(int(row['id' if workflow else 'databaseId']))
+    if action=='D':
+        ref=ui.ask('Branch or tag to run')
+        if not re.fullmatch(r'[\w][\w./-]*',ref):
+            raise ValueError('Enter a branch or tag.')
+        cmd=['workflow','run',ident,'--ref',ref]
+        print('This workflow can deploy or incur costs. Only dispatch workflows with default inputs.')
+    else:
+        cmd={'J':['run','view',ident], 'T':['run','rerun',ident,'--failed'],
+             'C':['run','cancel',ident]}[action]
+    execute(ui,'workflow' if workflow else 'run','Review selected GitHub Actions operation',
+            ['gh',*cmd,*scope],None,url,action!='J')
+
+def dispatch(ui,key):
+    if key=='N':
+        return select(ui)
+    if key=='Q':
+        pending=ui.data.get('pending')
+        if pending:
+            print('Check local and remote state before clearing this marker:', *pending)
+            if ui.ask('Type REVIEWED after checking the result')=='REVIEWED':
+                ui.remember('pending',False)
+        else:
+            print('No pending operation.')
+        return
+    if not ui.data.get('repos'):
+        select(ui)
+    if not ui.data.get('repos'):
+        return
+    url,folder=ui.data['repos'][0]
+    u=endpoint(url)
+    if key=='A':
+        return github(ui,url)
+    if key=='K':
+        return login(ui,url)
+    if key in ('C','U','P') and u.scheme=='git':
+        if key=='P':
+            raise ValueError('Use HTTPS or SSH to push.')
+        if ui.ask('Unauthenticated git:// transport. Type TRUST for a trusted network')!='TRUST':
+            return
+    if key=='C':
+        dest=destination(ui.ask('New absolute clone directory'))
+        if dest.exists() or not dest.parent.is_dir():
+            raise ValueError('Choose a new directory under an existing parent.')
+        execute(ui,'clone','Clone into a new directory without overwriting files',
+                [*GIT,'clone','--',url,str(dest)],None,url,True)
+        if origin(dest)!=url:
+            raise ValueError('Check the resulting origin before continuing.')
+        remember(ui,url,dest)
+        return
+    if not folder:
+        raise ValueError('Clone first or add an existing checkout with N.')
+    path=destination(folder)
+    if origin(path)!=url or (key=='P' and origin(path,True)!=url):
+        raise ValueError('Origin changed or push URL differs. Check remote settings.')
+    print('# Work in the selected checkout\ncd '+shlex.quote(str(path)))
+    def git(action,note,args,write=False):
+        return execute(ui,action,note,[*GIT,*args],path,url,write)
+    git('status','Review branch, index and local changes',['status','--short','--branch'])
+    if key=='S':
+        return
+    if key=='D':
+        name=ui.ask('One relative file or directory to stage')
+        if not name or Path(name).is_absolute() or '..' in Path(name).parts:
+            raise ValueError('Choose a path inside this checkout.')
+        git('stage','Stage only this literal path',['--literal-pathspecs','add','--',name],True)
+    if key=='M':
+        if not git('index','Review all staged files',['diff','--cached','--stat']).strip():
+            raise ValueError('Stage changes first.')
+        git('whitespace','Check staged whitespace',['diff','--cached','--check'])
+        message=ui.edit('Commit subject, blank line and explanation').strip()
+        if not message:
+            return
+        git('commit','Commit only the reviewed index',['commit','-m',message],True)
+        git('head','Verify the new commit ID',['rev-parse','HEAD'])
+    if key in ('P','U'):
+        branch=read(['git','symbolic-ref','--short','HEAD'],path)
+        if not branch or branch.startswith('-') or not branch.isprintable():
+            raise ValueError('Select a branch first.')
+        if key=='U':
+            if read(['git','status','--porcelain'],path):
+                raise ValueError('Pull requires a clean worktree.')
+            git('pull','Fast-forward only from the matching origin branch',
+                ['pull','--ff-only','origin','refs/heads/'+branch],True)
+        else:
+            ref='refs/heads/'+branch
+            sha=read(['git','rev-parse','HEAD'],path)
+            print('Publishing',sha,'to',url,ref)
+            git('push','Publish the reviewed commit without force or tags',
+                ['-c','push.followTags=false','push','origin',sha+':'+ref],True)
+            result=git('verify','Verify the remote branch SHA',['ls-remote','--refs','origin',ref])
+            if result.split()[:1]!=[sha]:
+                raise ValueError('Remote SHA unverified. Inspect remote state.')
+            ui.remember('pending',False)
+    git('status','Verify checkout state',['status','--short','--branch'])

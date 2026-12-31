@@ -278,6 +278,7 @@ copies in sync when updating the shared module for standalone exports.
 | [docker-setup](.agents/skills/containers/docker-setup/SKILL.md) | containers | Check Docker locally or over SSH, install Linux Engine or the Windows CLI. |
 | [docker-build](.agents/skills/containers/docker-build/SKILL.md) | containers | Build minimal, multi-stage, hardened container images. |
 | [kubernetes-ops](.agents/skills/containers/kubernetes-ops/SKILL.md) | containers | Deploy, debug, and operate Kubernetes and Helm safely. |
+| [git-operations](.agents/skills/cicd/git-operations/SKILL.md) | cicd | Recall repositories, clone, stage, commit, pull, push and manage GitHub Actions. |
 | [github](.agents/skills/cicd/github/SKILL.md) | cicd | GitHub repositories, Actions, wiki synchronization, GitLab CI checks and API browsing. |
 | [java](.agents/skills/frameworks/java/SKILL.md) | frameworks | Discover, install and test a JDK locally or over SSH. |
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |

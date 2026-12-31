@@ -64,7 +64,8 @@ def repository(ui, name, native):
             rows += [('S','?','Git status'), ('U','<','Pull fast-forward'),
                      ('D','+','Stage path'), ('M','#','Commit staged changes'),
                      ('P','>','Push branch'), ('E','>','Manage Git remotes'),
-                     ('J','>','Browse local commits')]
+                     ('J','>','Browse local commits'),
+                     ('Y','?','Diagnose Git and test stage, commit and push')]
         else:
             rows.append(('C','+','Clone or match this URL to a local checkout'))
         rows += [('O','>','Browse remote snapshot'), ('K','*','Sign-in and troubleshooting')]
@@ -85,6 +86,9 @@ def repository(ui, name, native):
             if key == 'C':
                 browser.checkout(ui, url)
                 url, folder = ui.data['repos'][0]
+            elif key == 'Y':
+                from git_check import menu
+                menu(ui,folder)
             elif key == 'K' and name != OTHER:
                 url = provider_access.menu(ui,name,url,folder) or url
             elif key == 'T':

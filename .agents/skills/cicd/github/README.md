@@ -40,6 +40,38 @@ The repository menu shows the URL and checkout path. S reviews status, U pulls,
 D stages, M commits, P pushes and E manages remotes. GitHub repositories also
 offer A for Actions. Choose B to return. Each write still requires review.
 
+## Diagnose staging and verify Git writes
+
+Select a local checkout and choose **Y**. The same checks are available from
+PowerShell in the skill folder.
+
+```powershell
+# Inspect the selected checkout without changing its index
+python -B .\scripts\git_check.py --repo "F:\projects\agentic-devops"
+
+# Create a disposable repository, commit and verify a real local push
+python -B .\scripts\git_check.py --local-test
+
+# Optional live test against the selected origin, with explicit confirmation
+python -B .\scripts\git_check.py --repo "F:\projects\agentic-devops" --remote-test
+```
+
+- `Diagnose Git and test stage, commit and push` - D inspects status, staged changes, locks, conflicts and identity. L tests an isolated local receiver. R offers a live test on a fresh clone of the remote default branch.
+- `Stage path` - Press D in the repository menu, then Enter to pick one changed file. You can also enter a relative or absolute path inside the checkout. Review the dry run before APPLY.
+
+The live test requires PUBLISH, can trigger CI and leaves a uniquely named
+test branch for review. Check branch protection, permissions and costs first.
+Only the generated test file is committed. Both tests compare the receiver
+commit ID to the test commit after a push dry run and a real push. Neither
+changes your original branch or index. A local pass cannot verify cloud access.
+After review, remove only the test branch through the provider if authorized.
+
+A failed stage releases its own marker only when the tracked index entries
+are unchanged. Q still applies to an older or uncertain marker. Never remove
+an index lock while another Git operation might own it. L shows the latest
+receipt. Z includes exit codes and safe failure descriptions for AI review.
+Raw Git errors, paths and secrets are excluded from these logs.
+
 ## Git results and pending changes
 
 The repository heading shows the latest Git action and outcome. L opens its

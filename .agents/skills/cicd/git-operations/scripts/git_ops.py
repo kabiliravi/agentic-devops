@@ -158,6 +158,69 @@ def login(ui, url):
     print('Credential sent to the secure helper. Review and retry the operation.')
 
 
+def failure_code(stderr):
+    """Map known Git diagnostics to safe, actionable messages without storing stderr."""
+    text = stderr.lower()
+    for code, phrases in (
+        ('lock', ('index.lock','another git process')),
+        ('pathspec', ('pathspec','did not match any files','outside repository')),
+        ('ignored', ('ignored by one of your .gitignore','ignored by one of your gitignore')),
+        ('identity', ('author identity unknown','unable to auto-detect email','committer identity unknown')),
+        ('conflict', ('unmerged files','unresolved conflict','fix conflicts')),
+        ('file-access', ('read-only file system','unable to index file','insufficient permission','access is denied')),
+        ('rejected', ('non-fast-forward','rejected','fetch first','protected branch')),
+        ('network', ('failed to connect','could not resolve','timed out','network is unreachable')),
+        ('host-key', ('host key verification failed','remote host identification has changed')),
+        ('hook', ('pre-commit hook','commit-msg hook','hook declined')),
+        ('disk', ('no space left','disk quota exceeded')),
+    ):
+        if any(word in text for word in phrases):
+            return code
+    if authentication(text):
+        return 'auth'
+    return 'file-access' if 'permission denied' in text else 'command'
+
+
+def index_state(path):
+    # Compare tracked entries, including conflict stages. Never save filenames in logs.
+    try:
+        result = call(['git','ls-files','--stage','-z'],path)
+        return result.stdout if result.returncode==0 else None
+    except (OSError,subprocess.SubprocessError):
+        return None
+
+
+def stage_path(ui,path):
+    name = ui.ask('File or folder (Enter to select a changed file)')
+    if not name:
+        result = call(['git','status','--porcelain=v1','-z','--no-renames','--untracked-files=all'],path)
+        if result.returncode:
+            run_history.reason(ui,failure_code(result.stderr))
+            raise ValueError('Could not list changed files.')
+        rows = result.stdout
+        changed = [r[3:] for r in rows.split('\0') if len(r)>3 and r[1]!=' ']
+        if not changed:
+            run_history.reason(ui,'no-changes')
+            raise ValueError('No unstaged files. Use M for changes already staged.')
+        name = changed[pick(ui,'Select one changed file',[ascii(x) for x in changed])]
+    if len(name)>1 and name[0]==name[-1] and name[0] in ('"',"'"):
+        name = name[1:-1]
+    candidate = Path(name)
+    if not name or '..' in candidate.parts or candidate.drive and not candidate.is_absolute():
+        run_history.reason(ui,'invalid-path')
+        raise ValueError('Use a path inside this checkout.')
+    if candidate.is_absolute():
+        try:
+            candidate = candidate.relative_to(path)
+        except ValueError:
+            run_history.reason(ui,'invalid-path')
+            raise ValueError('Path is outside the selected checkout.') from None
+    if any(part.lower()=='.git' for part in candidate.parts):
+        run_history.reason(ui,'invalid-path')
+        raise ValueError('Git metadata cannot be staged.')
+    return candidate.as_posix()
+
+
 def execute(ui, action, note, args, path, url, write=False, display=True):
     with run_history.operation(ui,action):
         return _execute(ui,action,note,args,path,url,write,display)
@@ -170,6 +233,7 @@ def check_pending(ui):
 
 
 def _execute(ui, action, note, args, path, url, write, display):
+    before_index = None
     if write:
         check_pending(ui)
     args = git_credentials.git_command(args,url)
@@ -177,6 +241,8 @@ def _execute(ui, action, note, args, path, url, write, display):
     if write:
         if ui.ask('Type APPLY to execute this command') != 'APPLY':
             raise Jump('BACK')
+        if action=='stage':
+            before_index = index_state(path)
         ui.remember('pending',[action,url,str(path or '')])
     try:
         result = call(args,path)
@@ -187,13 +253,13 @@ def _execute(ui, action, note, args, path, url, write, display):
     ok = result.returncode == 0
     run_history.step(ui,action,result.returncode,write)
     if not ok:
-        error = result.stderr.lower()
-        if authentication(error):
-            run_history.reason(ui,'auth')
-        elif any(word in error for word in ('timed out','failed to connect','could not resolve')):
-            run_history.reason(ui,'network')
-        elif 'rejected' in error or 'non-fast-forward' in error:
-            run_history.reason(ui,'rejected')
+        code = failure_code(result.stderr)
+        run_history.reason(ui,code)
+        if action=='stage' and before_index is not None and index_state(path)==before_index:
+            ui.remember('pending',False)
+            print('Index entries unchanged. You can retry staging.')
+        if code!='command':
+            print(run_history.REASONS[code])
         if action in ('clone','pull','push','verify'):
             from provider_access import explain
             explain(result.stderr,url)
@@ -208,6 +274,8 @@ def _execute(ui, action, note, args, path, url, write, display):
                     menu(ui,name,url)
             else:
                 login(ui,url)
+        elif action=='stage':
+            print('Use Y then D for checkout diagnostics. Press D then Enter to pick a changed file.')
         elif args[0]=='gh':
             print('Check workflow permissions, ref and connectivity.')
             show('Check GitHub CLI login on the selected host', ['gh','auth','status','--hostname','github.com'])
@@ -302,7 +370,10 @@ def _dispatch(ui,key):
             print('Earlier operation awaiting review:', *pending)
             print('This is a local safety marker. Clearing it cannot undo or retry the operation.')
             action = pending[0]
-            if action in ('push','pull','commit','stage','remote'):
+            if action=='test-push' and len(pending)==4:
+                print('Compare the recorded commit to the test branch before clearing.')
+                show('Verify the remote test branch',['git','ls-remote','--refs',pending[1],pending[2]])
+            elif action in ('push','pull','commit','stage','remote'):
                 print('Check the recorded checkout. Compare local and remote branches for pushes and pulls.')
                 if len(pending)>2 and pending[2]:
                     print('Set-Location -LiteralPath '+ps_quote(pending[2]))
@@ -359,10 +430,14 @@ def _dispatch(ui,key):
     if key=='S':
         return
     if key=='D':
-        name=ui.ask('One relative file or directory to stage')
-        if not name or Path(name).is_absolute() or '..' in Path(name).parts:
-            raise ValueError('Choose a path inside this checkout.')
-        git('stage','Stage only this literal path',['--literal-pathspecs','add','--',name],True)
+        name=stage_path(ui,path)
+        args=['--literal-pathspecs','add','--',name]
+        git('preview','Preview the literal staging path',['--literal-pathspecs','add','--dry-run','--',name])
+        before_index=index_state(path)
+        git('stage','Stage only the reviewed path',args,True)
+        if before_index is not None and index_state(path)==before_index:
+            run_history.reason(ui,'unchanged-index')
+        git('index','Review the resulting index',['diff','--cached','--stat'])
     if key=='M':
         if not git('index','Review all staged files',['diff','--cached','--stat']).strip():
             run_history.reason(ui,'empty')

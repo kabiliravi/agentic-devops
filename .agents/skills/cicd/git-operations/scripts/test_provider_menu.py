@@ -19,7 +19,7 @@ class ProviderMenuTests(unittest.TestCase):
         other = here.parents[1]/'github'/'scripts'
         if not (other/'github_tools.py').exists():
             self.skipTest('Standalone copy')
-        for name in ('git_ops','provider_menu','repo_browser','forge_providers','run_history','provider_access','git_credentials'):
+        for name in ('git_ops','provider_menu','repo_browser','forge_providers','run_history','provider_access','git_credentials','git_check'):
             self.assertEqual((here/(name+'.py')).read_text('utf8'), (other/(name+'.py')).read_text('utf8'))
 
     def test_clone_targets_selected_provider(self):

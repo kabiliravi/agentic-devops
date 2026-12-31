@@ -94,6 +94,15 @@ for SSH key creation, agent loading and host verification. See the
 [sign-in guide](README.md#provider-sign-in-and-troubleshooting).
 Test the specific repository before switching origin. Never request a token in chat.
 
+## Git write diagnostics
+
+Use Y on a checkout for the [diagnostic script](scripts/git_check.py).
+D inspects the checkout. L tests the write sequence locally with a disposable
+receiver. R requires explicit publication approval and may trigger CI.
+Inspect the resulting branch and compare commit IDs. Preserve existing locks
+and unrelated changes. Use the [operator guide](README.md#diagnose-staging-and-verify-git-writes)
+for review and cleanup.
+
 ## Verification
 
 - Bootstrap: `gh repo view <owner>/<name>` shows the expected visibility, description and default branch `main`, and the README renders with the purpose explained.

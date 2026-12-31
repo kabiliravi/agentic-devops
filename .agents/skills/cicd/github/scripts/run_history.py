@@ -22,6 +22,18 @@ def run_folder(app):
 
 # Fixed operation labels only. Never persist Git output, URLs, paths or user input.
 REASONS = {
+    'invalid-path': 'The path must be inside the checkout. Press D then Enter to select a file.',
+    'pathspec': 'Git could not match the path. Use D then Enter to choose a changed file.',
+    'ignored': 'Git ignored the selected path. Review ignore rules before retrying.',
+    'lock': 'Git reported an index lock problem. Check active processes and directory permissions. Do not remove a live lock.',
+    'file-access': 'Git could not access a file or index. Check permissions and read-only attributes.',
+    'identity': 'Git author or committer identity missing. Review user.name and user.email.',
+    'disk': 'Insufficient storage or quota. Check available disk space.',
+    'conflict': 'Unresolved merge conflicts. Inspect git status and resolve them first.',
+    'host-key': 'SSH host verification failed. Verify the fingerprint with the provider.',
+    'hook': 'A Git hook blocked this operation. Review the required checks.',
+    'no-changes': 'No unstaged files. Review staged changes before committing.',
+    'unchanged-index': 'Git add succeeded but did not change tracked index entries.',
     'pending': 'Not run. An earlier operation is pending. Use Q to review it.',
     'cancelled': 'Cancelled before execution.',
     'network': 'Network error. Check connectivity, DNS and proxy settings.',
@@ -95,6 +107,14 @@ def operation(app, action):
             app.last_git_log = None
             app.last_git_log = record(app,action,[],summary=(outcome,receipt))
             app.event('git_'+action+'_'+outcome)
+            if receipt['reason']:
+                app.event('git_'+action+'_reason_'+receipt['reason'])
+            log = vars(app).get('log')
+            if log and not log.is_symlink() and ui.private(log.parent):
+                with log.open('a',encoding='ascii') as stream:
+                    print('Result',label,message,file=stream)
+                    for name,code in receipt['steps']:
+                        print('Step',name,'exit',code,file=stream)
         except OSError:
             print('Could not save the complete log. Check permissions on the user log folder.')
 
@@ -134,7 +154,7 @@ def record(app, operation, checks, *, summary=None):
             rows.append('No completed Git step recorded.')
         if app.data.get('pending'):
             pending = app.data['pending']
-            known = ('pull','push','clone','stage','commit','remote','run','workflow')
+            known = ('pull','push','clone','stage','commit','remote','run','workflow','test-push')
             previous = pending[0] if isinstance(pending,list) and pending and pending[0] in known else 'unknown'
             rows.append('Pending operation: '+previous+'. Use Q before another change.')
     path.touch(mode=0o600, exist_ok=False)

@@ -225,6 +225,12 @@ class DatabaseTests(unittest.TestCase):
 
 
 
+    def test_database_name_prompt(self):
+        app = Mock()
+        app.ask.return_value = ''
+        self.assertIsNone(client.create_mongo(app,Mock(),None,[]))
+        app.ask.assert_called_once_with('Database name')
+
     def test_create_site(self):
         app,session = Mock(),Mock()
         site = '114f1528-1819-4f08-b216-d6f080a85e8a'

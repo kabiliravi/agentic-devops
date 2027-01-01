@@ -275,3 +275,32 @@ class WorkTests(unittest.TestCase):
         self.assertTrue(owner)
         f.unlink()
         self.assertEqual(info.rows([f.name])[f.name],('-','-','Local Test'))
+
+    def test_inline_index_prompts_without_screen_clears(self):
+        import io
+        import re
+        (self.root/'test.txt').write_bytes(b'new')
+        (self.root/'zzz').write_bytes(b'zzz')
+        self.app.data['pending'] = ['commit',*self.app.data['repos'][0]]
+        output = io.StringIO()
+        keys = [' ',' ',' ','S','PGUP','PGDN',*'REVIEWED','ENTER',
+                *'APPLY','ENTER','U','BACK','U',*'APPLY','ENTER','X']
+        with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'size',return_value=(150,14)), \
+                patch.object(tree.console,'key',side_effect=keys), patch('sys.stdout',output):
+            tree.browse(self.app,str(self.root))
+        text = output.getvalue()
+        self.assertEqual(text.count('\x1b[?1049h'),1)
+        self.assertEqual(text.count('\x1b[?1049l'),1)
+        self.assertNotIn('\x1b[2J',text)
+        self.assertEqual(text.count('XY  File / folder'),1)
+        self.assertLess(text.index('Last Git author'),text.index('File owner'))
+        self.assertIn('[x] A   test.txt',text)
+        self.assertIn('UNSTAGE | SUCCESS',text)
+        self.assertIn('Type REVIEWED',text)
+        prompts = re.findall(r'\x1b\[(\d+);1HType APPLY',text)
+        self.assertTrue(prompts)
+        self.assertEqual(set(prompts),{'19'})
+        self.assertEqual(tree.inventory(self.root),{'test.txt':'??','zzz':'??'})
+        self.assertFalse(self.app.data['pending'])
+        self.assertEqual(self.app.ask('restored'),'APPLY')

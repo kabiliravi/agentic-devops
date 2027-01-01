@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Working-tree browser and reviewed Git actions for literal paths."""
+from contextlib import ExitStack, contextmanager, redirect_stdout
+from io import StringIO
 import os
+import sys
+import textwrap
 from pathlib import Path, PureWindowsPath
 import stat
 import tempfile
@@ -337,7 +341,105 @@ def open_file(app,root,name,marked,*,new=False):
             return name
 
 
+class BrowserDisplay:
+    """Keep the grid mounted while selecting rows and reviewing local index changes."""
+    def __init__(self):
+        self.screen = ExitStack()
+        self.previous = []
+        self.output = sys.stdout
+
+    def close(self):
+        self.screen.close()
+        self.previous = []
+
+    @staticmethod
+    def line(number,text):
+        return f'\033[{number};1H{text}\033[K'
+
+    def draw(self,title,lines,legend,hints,cursor,count,bar):
+        if not self.previous:
+            self.screen.enter_context(console.screen())
+        rows = console.frame_rows(title,lines,legend,hints,cursor,count,bar,reserve=2)
+        rows.extend(['',''])
+        positioned = [self.line(i+1,value) for i,value in enumerate(rows)]
+        if bar:
+            bar.background = ''.join(positioned)
+        updates = [value for i,value in enumerate(positioned)
+                   if i>=len(self.previous) or value!=self.previous[i]]
+        self.previous = positioned
+        if updates:
+            print(''.join(updates),file=self.output,end='',flush=True)
+
+    @contextmanager
+    def prompts(self,app):
+        if not console.VT:
+            yield
+            return
+        # Only stage, unstage and pending review use this plain-text footer.
+        # Keep Git output in memory for scrollback, without logging file data.
+        capture = StringIO()
+        original = app.ask
+        inherited = 'ask' not in vars(app) and hasattr(type(app),'ask')
+
+        def ask(label):
+            width = console.size()[0]
+            history = []
+            for line in editor.clean(capture.getvalue()).expandtabs(4).splitlines():
+                history.extend(textwrap.wrap(line,width=width,replace_whitespace=False))
+            capture.seek(0)
+            capture.truncate()
+            value = ''
+            end = len(history)
+            previous = []
+            while True:
+                page = history[max(0,end-2):end]
+                page += ['']*(2-len(page))
+                page.append(f'PgUp/PgDn review {end}/{len(history)} | Esc cancels')
+                page.append(label+' > '+value+'_')
+                first = len(self.previous)-3
+                print(''.join(self.line(first+i,text[:width]) for i,text in enumerate(page)
+                              if not previous or previous[i]!=text),file=self.output,end='',flush=True)
+                previous = page
+                hit = console.key()
+                if hit in ('BACK','ESC'):
+                    raise Jump('BACK')
+                if hit=='ENTER':
+                    return value.strip()
+                if hit in ('PGUP','UP'):
+                    end = max(min(2,len(history)),end-(2 if hit=='PGUP' else 1))
+                elif hit in ('PGDN','DOWN'):
+                    end = min(len(history),end+(2 if hit=='PGDN' else 1))
+                elif hit=='HOME':
+                    end = min(2,len(history))
+                elif hit=='END':
+                    end = len(history)
+                elif hit=='BS':
+                    value = value[:-1]
+                elif len(hit)==1 and hit.isprintable() and len(value)<32:
+                    value += hit
+
+        try:
+            app.ask = ask
+            with redirect_stdout(capture):
+                yield
+        finally:
+            if inherited:
+                del app.ask
+            else:
+                app.ask = original
+            # The footer replaced the legend and shortcut rows.
+            del self.previous[-4:]
+
+
 def browse(app,folder,marked=None,selecting=False,focus=None):
+    display = BrowserDisplay()
+    try:
+        return browser_loop(app,folder,marked,selecting,focus,display)
+    finally:
+        display.close()
+
+
+def browser_loop(app,folder,marked,selecting,focus,display):
     root = git.destination(folder)
     if marked is None:
         marked = set()
@@ -375,56 +477,69 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
                 notice = focus+' is outside the Git file list. Check ignore rules.'
         focus = None
         cursor = max(0,min(cursor,len(items)-1))
-        with console.screen():
-            while True:
-                width,height = console.size()
-                height = max(1,height-2)
-                start = cursor//height*height
-                header = row(width,'    XY  File / folder','Modified (local)','Last Git author','File owner')
-                lines = [header]
-                visible = items[start:start+height]
-                info = details.rows([n if changes or query else prefix+n for n in visible]) if width>=64 else {}
-                for i,n in enumerate(visible,start):
-                    path = n if changes or query else prefix+n
-                    if n.endswith('/') and marked:
-                        children = targets(files,path,'D')
-                        count = sum(child in marked for child in children)
-                        flag = '[x]' if count and count==len(children) else '[-]' if count else '[ ]'
-                    else:
-                        flag = '[x]' if path in marked else '[ ]'
-                    line = row(width,f'{flag} {nodes[n]}  {n}',*info.get(path,('-','-','-')))
-                    if console.VT:
-                        color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
-                        lines.append(console.paint(line,color) if color else line)
-                    else:
-                        lines.append(('>' if i==cursor else ' ')+line)
-                title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-                hints = ['Enter Open','N New file','S Stage','U Unstage','V Diff','Space Mark','C Changes','G Git','B Up','Q Exit']
-                if selecting:
-                    hints = ['Space Mark','Enter Done','/ Find','B Back']
-                if not items:
-                    lines.append('No matching files. B goes back.'.ljust(width))
-                pending = app.data.get('pending') and not selecting
-                if pending:
-                    hints[-1:] = ['Q Review pending','X Exit']
-                legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
-                message = notice or ('Q Review pending before writing | X Exit' if pending else
-                                     'Actions target marked files | F10 File to clear marks' if marked else
-                                     'Git author = last commit. File owner may differ from the local editor.')
-                lines.extend([' '*width]*(height+1-len(lines)))
-                lines.append(message[:width].ljust(width))
-                if console.VT:
-                    console.frame(title,lines,legend,hints,cursor,max(1,len(items)),bar=bar)
+        page_info = {}
+        while True:
+            width,height = console.size()
+            height = max(1,height-(4 if console.VT else 2))
+            start = cursor//height*height
+            header = row(width,'    XY  File / folder','Modified (local)','File owner','Last Git author')
+            lines = [header]
+            visible = items[start:start+height]
+            if width>=64:
+                paths = [n if changes or query else prefix+n for n in visible]
+                page_info.update(details.rows([name for name in paths if name not in page_info]))
+            for i,n in enumerate(visible,start):
+                path = n if changes or query else prefix+n
+                if n.endswith('/') and marked:
+                    children = targets(files,path,'D')
+                    count = sum(child in marked for child in children)
+                    flag = '[x]' if count and count==len(children) else '[-]' if count else '[ ]'
                 else:
-                    print(title,*lines,legend,*hints,sep='\n')
-                notice = ''
-                k = console.key()
-                if bar:
-                    k = bar.dispatch(k,console.key)
-                k = k.upper()
-                if k not in ('UP','DOWN','HOME','END','PGUP','PGDN'):
-                    break
-                cursor = console.move(k,cursor,height,len(items))
+                    flag = '[x]' if path in marked else '[ ]'
+                line = row(width,f'{flag} {nodes[n]}  {n}',*page_info.get(path,('-','-','-')))
+                if console.VT:
+                    color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
+                    lines.append(console.paint(line,color) if color else line)
+                else:
+                    lines.append(('>' if i==cursor else ' ')+line)
+            title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
+            hints = ['Enter Open','N New file','S Stage','U Unstage','V Diff','Space Mark','C Changes','G Git','B Up','Q Exit']
+            if selecting:
+                hints = ['Space Mark','Enter Done','/ Find','B Back']
+            if not items:
+                lines.append('No matching files. B goes back.'.ljust(width))
+            pending = app.data.get('pending') and not selecting
+            if pending:
+                hints[-1:] = ['Q Review pending','X Exit']
+            legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
+            message = notice or ('Q Review pending before writing | X Exit' if pending else
+                                 'Actions target marked files | F10 File to clear marks' if marked else
+                                 'Git author = last commit. File owner may differ from the local editor.')
+            lines.extend([' '*width]*(height+1-len(lines)))
+            lines.append(message[:width].ljust(width))
+            if console.VT:
+                display.draw(title,lines,legend,hints,cursor,max(1,len(items)),bar)
+            else:
+                print(title,*lines,legend,*hints,sep='\n')
+            notice = ''
+            k = console.key()
+            if bar:
+                k = bar.dispatch(k,console.key)
+            k = k.upper()
+            if k in (' ','SPACE','M') and items:
+                name = items[cursor]
+                path = name if changes or query else prefix+name
+                group = set(targets(files,path,'D'))
+                if group.issubset(marked):
+                    marked.difference_update(group)
+                else:
+                    marked.update(group)
+                continue
+            if not k:
+                continue
+            if k not in ('UP','DOWN','HOME','END','PGUP','PGDN'):
+                break
+            cursor = console.move(k,cursor,height,len(items))
         n = items[cursor] if items else ''
         path = n if changes or query else prefix+n
         if selecting and k in ('ENTER','B','BACK','ESC'):
@@ -433,7 +548,8 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
             continue
         if not selecting and (k=='REVIEW' or (k=='Q' and pending)):
             try:
-                notice = review_pending(app,root)
+                with display.prompts(app):
+                    notice = review_pending(app,root)
             except Jump as jump:
                 if jump.args!=('BACK',):
                     raise
@@ -442,8 +558,14 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
         if not selecting and k=='CLEAR_MARKS':
             marked.clear()
             continue
-        if not selecting and k in ('S','U','V','H','COMMIT','P'):
-            key = {'S':'D','COMMIT':'M'}.get(k,k)
+        if not selecting and k in ('S','U'):
+            with display.prompts(app):
+                notice = quick_action(app,root,path if n else '',marked,'D' if k=='S' else 'U')
+            continue
+        if k in ('V','H','COMMIT','P','N','/','G') or (k=='ENTER' and n and not n.endswith('/')):
+            display.close()
+        if not selecting and k in ('V','H','COMMIT','P'):
+            key = 'M' if k=='COMMIT' else k
             notice = quick_action(app,root,path if n else '',marked,key)
             continue
         if k=='N' and not selecting:
@@ -476,12 +598,6 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
             query,cursor = app.ask('Partial file path across checkout'),0
         elif k=='G':
             actions(app,root,path if n else '',marked)
-        elif n and k in (' ','SPACE','M'):
-            group = set(targets(files,path,'D'))
-            if group.issubset(marked):
-                marked.difference_update(group)
-            else:
-                marked.update(group)
         elif n and k=='ENTER':
             if n.endswith('/'):
                 prefix,cursor = path,0

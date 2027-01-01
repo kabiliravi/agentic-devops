@@ -6,7 +6,7 @@ root = next((p for p in Path(__file__).resolve().parents if p.name == 'skills'),
 if root and (root / 'common/skill_ui.py').is_file():
     sys.path.insert(0, str(root / 'common'))
     import skill_ui as ui
-    if not hasattr(ui.UI, 'workflow') or not hasattr(ui, 'path_header'):
+    if not hasattr(ui.UI, 'workflow') or not hasattr(ui, 'frame_rows'):
         # A reviewed older shared runtime can coexist with newer standalone files.
         sys.path.pop(0)
         import ui

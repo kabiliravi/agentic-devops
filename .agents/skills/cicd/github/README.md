@@ -82,6 +82,9 @@ J browses immutable local commits. W from a local snapshot opens its current wor
 copy for a fresh review. Remote snapshots stay read-only.
 
 Use **S Stage**, **U Unstage** and **V Diff** in the browser or read-only working preview.
+When using S or U in the interactive browser, review the command below the file list.
+PgUp and PgDn scroll through the output. Type APPLY to confirm or Esc to cancel.
+The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
 otherwise the highlighted file or changes under the highlighted folder. Space toggles marks
 on files or whole folders. F10 > File clears marks. F10 > Git opens history, selective

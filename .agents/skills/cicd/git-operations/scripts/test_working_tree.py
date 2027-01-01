@@ -492,3 +492,28 @@ class WorkTests(unittest.TestCase):
         self.assertIn('Commit declined at final review',text)
         self.assertIn('Z latest log',text)
         self.assertEqual(self.git('diff','--cached','--name-only').strip(),'note')
+
+    def test_boxed_ai_draft_command_and_multiline_comment(self):
+        import skill_ai
+        (self.root/'test.txt').write_bytes(b'new first\nsecond\n')
+        self.git('add','test.txt')
+        with patch.object(skill_ai,'run',return_value='Add sample input\n\nFirst line\nSecond line') as ai:
+            out = self.inline_session([' ','M',*'/ai draft','ENTER','TAB','\x0e',*'Extra','ENTER','Y','X'])
+        self.assertIn('+ COMMIT | 1 included',out)
+        self.assertIn('+ Commit message ',out)
+        self.assertIn('+ Comment (optional)',out)
+        self.assertIn('F4 AI draft',out)
+        self.assertIn('+2 -0  test.txt',out)
+        self.assertIn('new first',ai.call_args.kwargs['composition'][1])
+        self.assertEqual(self.git('log','-1','--format=%B').strip(),
+                         'Add sample input\n\nFirst line\nSecond line\nExtra')
+
+    def test_f4_cancel_and_draft_in_comment(self):
+        import skill_ai
+        (self.root/'note').write_bytes(b'hello\n')
+        self.git('add','note')
+        with patch.object(skill_ai,'run',side_effect=[None,'Describe note\n\nNew note']) as ai:
+            out = self.inline_session([' ','M',*'Manual','F4','TAB',*'/ai draft','ENTER','ENTER','Y','X'])
+        self.assertEqual(ai.call_count,2)
+        self.assertIn('AI unavailable or cancelled',out)
+        self.assertEqual(self.git('log','-1','--format=%B').strip(),'Describe note\n\nNew note')

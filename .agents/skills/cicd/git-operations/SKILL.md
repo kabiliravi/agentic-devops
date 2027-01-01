@@ -83,5 +83,5 @@ Use + and - to check the current scope or clear marks. C groups checkout changes
 Review paths before bulk writes. F fetches origin, K previews incoming commits, and Y
 fast-forwards the current branch after approval. Marks apply only to file operations.
 M uses checked fully staged paths. Tab edits the optional comment. Enter reviews and Y commits.
-Z opens the latest run and Ctrl+G opens history. Use /ai only with explicit approval to
+Z opens the latest run and Ctrl+G opens history. Use F4 or /ai draft only with explicit approval to
 send the reviewed staged diff excerpt. Never send credentials or unrelated content.

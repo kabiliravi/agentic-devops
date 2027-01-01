@@ -90,11 +90,17 @@ Logs record results, cancellation reasons and step exit codes without storing me
 lists included files and skips unstaged or partially staged paths. Use S first if you
 intend to stage all edits in the selection. A explicitly commits the entire index.
 
-Type in **Commit message**. Tab switches to **Comment (optional)** and back. Enter
-opens review. Press Y once to commit, N or Esc to cancel. Blank messages stay open.
-To draft with AI, type /ai in Commit message and press Enter. Check the filtered
-staged patch excerpt (up to 12,000 characters) for secrets before approving transmission.
-Edit the suggested message and comment before committing. PgUp/PgDn scroll review output.
+The boxed editor starts with the staged file list and lines added or removed.
+Use PgUp/PgDn to inspect the list. Type in **Commit message** and use Tab to switch
+to **Comment (optional)**. Ctrl+N inserts a new comment line. Ctrl+Z undoes the
+last edit in the active field. Enter reviews the message. Press Y once to commit,
+N or Esc to cancel. Blank messages stay open.
+
+Press **F4** or type **/ai draft** and press Enter in either field for an editable
+subject and summary. The assistant uses a filtered excerpt of the selected staged
+changes (up to 12,000 characters), with separate space for file counts and patches.
+Review the proposed input for sensitive data before authorizing transmission.
+Cancelling AI keeps manual text. Review and edit the draft before committing.
 Other Git writes use APPLY. Cancelling a commit leaves the staged files intact.
 The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,

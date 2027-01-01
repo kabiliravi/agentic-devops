@@ -615,7 +615,7 @@ def connection_rows(profiles):
         address = endpoint(c)
         if not address.startswith('mongodb+srv://'):
             address = c.get('server',c['engine'])+'://'+address
-        tls = core.mysql_mode(c) if c['engine']=='mysql' else ('yes' if c['tls'] else 'no')
+        tls = core.mysql_mode(c) if c['engine']=='mysql' else ('verified' if c['tls'] else 'NO TLS')
         status = 'Anonymous' if c.get('user')=='' else Vault('Database login',c).status()
         rows[f"{i:3} | {str(status):<23} | {tls:<15} | {c['auth']:<12} | {address}"] = c
     return rows
@@ -732,18 +732,35 @@ def client(app,engine,manage=False):
             if not c:
                 return
         else:
-            if settings:
+            plain = False
+            if engine=='mongodb' and not core.loopback(host) and not host.startswith('mongodb+srv://'):
+                while True:
+                    mode = app.ask('MongoDB connection | Enter verified TLS | N No TLS | X cancel').strip().upper()
+                    if mode in ('','N','X'):
+                        break
+                if mode=='X':
+                    return
+                plain = mode=='N'
+                if plain:
+                    print('No TLS: traffic can be read or modified in transit. Use a trusted private network or VPN.')
+                    if app.ask('Use an unencrypted connection to '+host+':'+str(port)+'? [y/N]').lower()!='y':
+                        return
+                tls = not plain
+                ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
+            elif settings:
                 tls,ca = True,settings['tlsCAFile']
             else:
                 tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
                 ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
-            c = core.profile(engine,host,port,user,auth,tls,ca)
+            c = core.profile(engine,host,port,user,auth,tls,ca,plain=plain)
     if edit and server=='mariadb':
         c = core.profile(**dict(c,server=server))
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
     if engine=='mysql':
         print(server,'SSL mode',core.mysql_mode(c))
+    if c.get('plain'):
+        print('MongoDB | NO TLS | Unencrypted connection to',endpoint(c))
     allow = c.get('user')!='' and os.getenv('SKILL_NO_VAULT')!='1'
     stored = public_profile(c) if edit else c
     vault = Vault('Database login',stored)

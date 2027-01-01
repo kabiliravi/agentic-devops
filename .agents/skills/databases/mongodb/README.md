@@ -21,7 +21,7 @@ available for reuse or choose a different folder. Files are plaintext and never 
 ## Walk through the task
 
 1. Choose **D** to check PyMongo 4.8+. B also offers installation when the driver is missing. Tab fills INSTALL and Enter confirms each reviewed step. If pip is missing, the launcher offers a temporary installer environment when ensurepip is available, or a system python3-pip install on supported Linux targets. Review any sudo or package-manager prompt. The driver downloads into a private user directory. B continues to sign-in after verification. Use Python 3.10+, a trusted package index and compatible wheels.
-2. Choose **B** and enter the database host, port (default 27017), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
+2. Choose **B** and enter the database host, port (default 27017), user and hidden password. For MongoDB also supply the authentication database. Direct remote connections default to verified TLS. Specify a trusted CA file when necessary.
 3. After successful authentication choose Y to allow encrypted auto-login. The last valid host and port are remembered even if login fails. Enter a database username, separate from SSH. Only for MongoDB already configured without authentication on loopback, type /local at the username prompt. This checks database listing access without credentials. J or B opens the connection explorer after a successful login. Enter reconnects, N adds a server, E edits a copy, D forgets a profile and / searches. The grid hides usernames and passwords. Encrypted login stores the username and password together in the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** opens the same explorer. Expired logins require both fields again.
 4. Select a database, then one of its collections. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.
 5. Use **A** for administration templates or **E** for an editable command batch. Check your account and destination. Use a read-only account for exploration.
@@ -297,7 +297,7 @@ username or password. For SRV it identifies one seed before the cluster ping.
   A certificate issued only for localhost cannot verify a remote DNS name.
 - If TLS negotiation fails, the manual test can offer one unencrypted ping
   to that port. Enter declines. It sends no account credentials, but sends
-  driver metadata. Login never downgrades to plaintext. Compare with **S**
+  driver metadata. Login never downgrades automatically. Compare with **S**
   on the Linux server and review the TLS setting and server log.
 - A successful ping does not verify login, database permissions or all replica
   set hosts. Check your authentication database and member DNS separately.
@@ -305,8 +305,20 @@ username or password. For SRV it identifies one seed before the cluster ping.
 Remote connection failures also trigger a separate check without credentials.
 No saved connection, firewall rule or server setting changes during testing.
 
-For a direct remote hostname, the browser now verifies TLS before asking for
+For a direct remote hostname with TLS enabled, the browser verifies TLS before asking for
 a database password. If the peer closes the handshake, compare **S** on
 the server with **T** on the client. A plain ping alone does not verify TLS.
 **L** in the main menu shows the latest diagnostic stages, including whether
 authentication was skipped. Diagnostics log fixed status codes only.
+
+### Direct MongoDB without TLS
+
+Choose **J** and **N** for a new profile if the explorer opens. Enter the host,
+port, database username and authentication database. At **MongoDB connection**
+choose **N** for **No TLS** and confirm **Y**. The client skips certificate
+questions and remembers the mode after successful login. The explorer marks
+these profiles **NO TLS**. Use **E** to create a copy with a different mode.
+
+Use only over a trusted private network or protected VPN. Traffic may be
+read or modified en route. Encrypting credentials on disk does not protect
+the network connection. Enter keeps verified TLS. SRV profiles require TLS.

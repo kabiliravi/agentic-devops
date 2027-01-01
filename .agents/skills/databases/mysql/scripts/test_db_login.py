@@ -42,7 +42,7 @@ class Login(unittest.TestCase):
         return ui
 
     def test_restart_expiry(self):
-        app = self.login(['db.example.com','27017','demo-account','admin','','sample-password','y',''])
+        app = self.login(['db.example.com','27017','demo-account','admin','','','sample-password','y',''])
         for path in self.root.rglob('*'):
             if path.is_file():
                 for value in (b'demo-account',b'sample-password'):
@@ -80,7 +80,7 @@ class Login(unittest.TestCase):
 
     def test_backend_error(self):
         with patch.object(vault,'crypt',side_effect=OSError):
-            app = self.login(['db.example.com','27017','demo-account','admin','','sample-password','y',''])
+            app = self.login(['db.example.com','27017','demo-account','admin','','','sample-password','y',''])
         self.assertNotIn('demo-account',json.dumps(app.data))
         self.assertIn('Sign in',next(iter(client.connection_rows(app.data['database_connections']))))
         self.assertEqual(client.notice.call_args.args[0],'Login not saved')

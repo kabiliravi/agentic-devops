@@ -249,7 +249,7 @@ username or password. For SRV it identifies one seed before the cluster ping.
   A certificate issued only for localhost cannot verify a remote DNS name.
 - If TLS negotiation fails, the manual test can offer one unencrypted ping
   to that port. Enter declines. It sends no account credentials, but sends
-  driver metadata. Login never downgrades to plaintext. Compare with **S**
+  driver metadata. Login never downgrades automatically. Compare with **S**
   on the Linux server and review the TLS setting and server log.
 - A successful ping does not verify login, database permissions or all replica
   set hosts. Check your authentication database and member DNS separately.
@@ -257,8 +257,20 @@ username or password. For SRV it identifies one seed before the cluster ping.
 Remote connection failures also trigger a separate check without credentials.
 No saved connection, firewall rule or server setting changes during testing.
 
-For a direct remote hostname, the browser now verifies TLS before asking for
+For a direct remote hostname with TLS enabled, the browser verifies TLS before asking for
 a database password. If the peer closes the handshake, compare **S** on
 the server with **T** on the client. A plain ping alone does not verify TLS.
 **L** in the main menu shows the latest diagnostic stages, including whether
 authentication was skipped. Diagnostics log fixed status codes only.
+
+### Direct MongoDB without TLS
+
+Choose **J** and **N** for a new profile if the explorer opens. Enter the host,
+port, database username and authentication database. At **MongoDB connection**
+choose **N** for **No TLS** and confirm **Y**. The client skips certificate
+questions and remembers the mode after successful login. The explorer marks
+these profiles **NO TLS**. Use **E** to create a copy with a different mode.
+
+Use only over a trusted private network or protected VPN. Traffic may be
+read or modified en route. Encrypting credentials on disk does not protect
+the network connection. Enter keeps verified TLS. SRV profiles require TLS.

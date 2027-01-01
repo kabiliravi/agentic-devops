@@ -61,7 +61,7 @@ class Diagnostics(unittest.TestCase):
     def test_login_failure_triggers_diagnostics(self):
         import db_client
         app = Mock(data={})
-        app.ask.side_effect = ['db.example.com','27017','user','admin','','hidden']
+        app.ask.side_effect = ['db.example.com','27017','user','admin','','','hidden']
         error = type('ServerSelectionTimeoutError',(Exception,),{})('TLS failed')
         with patch.object(db_client,'drivers',return_value=True),patch.object(db_client.core,'connect',side_effect=error), \
              patch.object(db_client,'receipt'),patch.object(check,'check') as diagnose:
@@ -71,7 +71,7 @@ class Diagnostics(unittest.TestCase):
     def test_eof_stops_before_password_and_logs_only_codes(self):
         import db_client
         app = Mock(data={})
-        app.ask.side_effect = ['db.example.com','27017','user','admin','']
+        app.ask.side_effect = ['db.example.com','27017','user','admin','','']
         self.context.wrap_socket.side_effect = ssl.SSLEOFError()
         with patch.object(db_client,'drivers',return_value=True),patch.object(db_client.core,'connect') as connect, \
              patch.object(db_client,'notice'),patch.object(db_client.run_history,'record') as record:
@@ -79,3 +79,36 @@ class Diagnostics(unittest.TestCase):
         connect.assert_not_called()
         self.assertEqual(record.call_args.args[2],[('dns','passed'),('tcp','passed'),
                           ('tls-peer-closed','failed'),('authentication','skipped')])
+
+    def test_explicit_plain_connection_and_reopen(self):
+        import db_client
+        app = Mock(data={})
+        app.remember.side_effect = app.data.__setitem__
+        app.ask.side_effect = ['db.example.com','27017','user','admin','n','y','dummy','y','']
+        driver = MagicMock()
+        with (patch.dict(sys.modules,{'pymongo':driver}),patch.object(db_client,'drivers',return_value=True),
+              patch.object(db_client,'Vault') as vault,patch.object(db_client,'browse'),
+              patch.object(db_client,'receipt'),patch.object(db_client,'notice'),
+              patch.object(db_client,'key_frame',return_value='ENTER'),patch.object(check,'preflight') as preflight):
+            db_client.client(app,'mongodb')
+            self.assertTrue(app.data['database_profile']['plain'])
+            vault.return_value.read.return_value = ('user','dummy')
+            app.ask.reset_mock()
+            db_client.client(app,'mongodb')
+            app.ask.assert_not_called()
+            preflight.assert_not_called()
+            self.assertEqual(driver.MongoClient.call_count,2)
+            for call in driver.MongoClient.call_args_list:
+                self.assertFalse(call.kwargs['tls'])
+                self.assertNotIn('tlsCAFile',call.kwargs)
+
+    def test_no_silent_downgrade(self):
+        import db_client
+        app = Mock(data={})
+        app.ask.side_effect = ['db.example.com','27017','user','admin','n','']
+        with patch.object(db_client,'drivers',return_value=True), patch.object(db_client.core,'connect') as connect:
+            db_client.client(app,'mongodb')
+            connect.assert_not_called()
+        for host,plain in [('db.example.com',False),('mongodb+srv://db.example.com',True)]:
+            with self.assertRaises(ValueError):
+                check.profile('mongodb',host,27017,'demo','admin',False,plain=plain)

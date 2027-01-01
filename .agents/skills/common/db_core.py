@@ -25,7 +25,7 @@ def mysql_mode(c):
     return c.get('ssl_mode') or ('VERIFY_IDENTITY' if c['tls'] else 'DISABLED')
 
 
-def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None,server=None):
+def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None,server=None,plain=False):
     srv = engine=='mongodb' and host.startswith('mongodb+srv://')
     if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
         raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
@@ -35,13 +35,17 @@ def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None,server=None):
             or (not user and not anonymous) or not user.isprintable() or not isinstance(tls,bool)
             or not re.fullmatch(r'[A-Za-z0-9_-]+',auth)):
         raise ValueError('Check host, port, user and authentication database.')
-    if not loopback(host) and not tls:
+    if plain and (plain is not True or engine!='mongodb' or srv or tls or ca or loopback(host)):
+        raise ValueError('No TLS is a separate direct MongoDB setting. Do not specify a CA or SRV address.')
+    if not loopback(host) and not tls and not plain:
         raise ValueError('Remote hosts require verified TLS. A trusted loopback tunnel is also supported.')
     if ca:
         from pathlib import Path
         if not Path(ca).is_absolute() or not Path(ca).is_file():
             raise ValueError('Use an absolute path to an existing CA file.')
     result = dict(engine=engine,host=host,port=int(port),user=user,auth=auth,tls=tls,ca=ca)
+    if plain:
+        result['plain'] = True
     if server is not None:
         if engine!='mysql' or server!='mariadb':
             raise ValueError('Unknown database server type.')

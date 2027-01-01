@@ -30,7 +30,7 @@ def ping(host,port,tls,ca):
 
 
 def diagnose(host,port,tls=True,ca='',*,allow_plain=None,tls_only=False):
-    config = profile('mongodb',host,port,'diagnostic','admin',tls)
+    config = profile('mongodb',host,port,'diagnostic','admin',tls,plain=not tls and not loopback(host))
     if ca:
         from pathlib import Path
         if not Path(ca).is_absolute():
@@ -95,10 +95,10 @@ def diagnose(host,port,tls=True,ca='',*,allow_plain=None,tls_only=False):
                     except Exception:
                         lines.append('Plain ping inconclusive. Check mongod logs and that this port serves MongoDB.')
                     else:
-                        lines.append('Plain MongoDB ping passed. This endpoint accepts unencrypted traffic. Configure server TLS with a certificate covering this DNS name before remote login.')
+                        lines.append('Plain MongoDB ping passed. This endpoint accepts unencrypted traffic. Use verified TLS on public networks. On a trusted private connection choose N at MongoDB connection for No TLS.')
                 return lines
         else:
-            lines.append('TLS skipped for local loopback.')
+            lines.append('TLS skipped for local loopback.' if loopback(host) else 'TLS skipped by profile. Unencrypted connection.')
     if tls_only:
         return lines
     try:
@@ -145,7 +145,7 @@ def preflight(app,host,port,ca):
         return True
     log_steps(app,lines,True)
     notice('MongoDB connection stopped before authentication','\n'.join(lines+[
-        'No password needed until TLS works. Use T to retest this endpoint.']))
+        'Use T to retest. For a trusted private connection without TLS, choose N at MongoDB connection.']))
     return False
 
 

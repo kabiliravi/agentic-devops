@@ -29,7 +29,7 @@ def ping(host,port,tls,ca):
         client.admin.command('ping')
 
 
-def diagnose(host,port,tls=True,ca='',*,allow_plain=None):
+def diagnose(host,port,tls=True,ca='',*,allow_plain=None,tls_only=False):
     config = profile('mongodb',host,port,'diagnostic','admin',tls)
     if ca:
         from pathlib import Path
@@ -79,10 +79,16 @@ def diagnose(host,port,tls=True,ca='',*,allow_plain=None):
                 return lines+[f'TLS certificate error {exc.verify_code} | '+certificate_hint(exc)]
             except OSError as exc:
                 reason = getattr(exc,'reason',None) or type(exc).__name__
-                if 'CERTIFICATE_REQUIRED' in reason:
+                if reason=='UNEXPECTED_EOF_WHILE_READING' or isinstance(exc,ssl.SSLEOFError):
+                    lines += ['TLS failed | UNEXPECTED_EOF_WHILE_READING',
+                              'The endpoint closed the TLS handshake. This is not a password rejection.',
+                              'On the server press S to inspect TLS mode. A loopback ping with TLS skipped does not test this handshake.',
+                              'If T confirms a plain ping, check whether this port serves plaintext only. A CA file cannot enable TLS on the server.']
+                elif 'CERTIFICATE_REQUIRED' in reason:
                     return lines+['TLS failed. The server requires a client certificate. A CA alone is insufficient.']
-                lines += ['TLS failed | '+reason,
-                          'TCP opened but TLS did not complete. Check net.tls.mode, client certificate requirements, port and proxy.']
+                else:
+                    lines += ['TLS failed | '+reason,
+                              'TCP opened but TLS did not complete. Check net.tls.mode, client certificate requirements, port and proxy.']
                 if not srv and not loopback(host) and allow_plain and allow_plain():
                     try:
                         ping(host,port,False,'')
@@ -93,6 +99,8 @@ def diagnose(host,port,tls=True,ca='',*,allow_plain=None):
                 return lines
         else:
             lines.append('TLS skipped for local loopback.')
+    if tls_only:
+        return lines
     try:
         ping(host,port,tls,ca)
     except ImportError:
@@ -104,14 +112,50 @@ def diagnose(host,port,tls=True,ca='',*,allow_plain=None):
     return lines+['MongoDB ping OK. Credentials and permissions were not tested. If normal login fails, check authSource and replica set member DNS.']
 
 
+def log_steps(app,lines,preflight=False):
+    from db_client import run_history
+    stages = {'SRV OK':('srv','passed'),'SRV failed':('srv','failed'),
+              'DNS OK':('dns','passed'),'DNS failed':('dns','failed'),
+              'TCP OK':('tcp','passed'),'TCP refused':('tcp-refused','failed'),
+              'TCP timeout':('tcp-timeout','failed'),'TCP failed':('tcp','failed'),
+              'CA file failed':('ca-file','failed'),'TLS OK':('tls','passed'),
+              'TLS failed | UNEXPECTED_EOF_WHILE_READING':('tls-peer-closed','failed'),
+              'TLS failed':('tls','failed'),'TLS certificate error':('certificate','failed'),
+              'TLS skipped':('tls','skipped'),'MongoDB ping OK':('ping','passed'),
+              'MongoDB ping failed':('ping','failed'),'MongoDB answered':('anonymous-ping','failed'),
+              'PyMongo missing':('driver','missing'),'Plain MongoDB ping passed':('plain-ping','passed'),
+              'Plain ping inconclusive':('plain-ping','unknown')}
+    checks = []
+    for line in lines:
+        for prefix,check in stages.items():
+            if line.startswith(prefix):
+                checks.append(check)
+                break
+    checks.append(('authentication','skipped'))
+    try:
+        run_history.record(app,'mongodb-tls-preflight' if preflight else 'mongodb-connection-check',checks)
+    except OSError:
+        print('Could not save diagnostic steps.')
+
+
+def preflight(app,host,port,ca):
+    from db_client import notice
+    lines = diagnose(host,port,True,ca,tls_only=True)
+    if lines[-1].startswith('TLS OK'):
+        return True
+    log_steps(app,lines,True)
+    notice('MongoDB connection stopped before authentication','\n'.join(lines+[
+        'No password needed until TLS works. Use T to retest this endpoint.']))
+    return False
+
+
 def check(app,host,port,tls,ca,manual=False):
-    from db_client import notice,receipt
+    from db_client import notice
     def consent():
         print('TLS negotiation failed. A plain ping sends driver metadata without encryption. No credentials are sent.')
         return app.ask('Test a password-free plain MongoDB ping once? [y/N]').lower()=='y'
     lines = diagnose(host,port,tls,ca,allow_plain=consent if manual else None)
-    passed = lines[-1].startswith('MongoDB ping OK')
-    receipt(app,'mongodb-connection-check',passed)
+    log_steps(app,lines)
     if not manual:
         lines.insert(0,'Login failed. These are separate password-free checks. T tests again with another CA or endpoint.')
     notice('MongoDB connection diagnostics','\n'.join(lines))

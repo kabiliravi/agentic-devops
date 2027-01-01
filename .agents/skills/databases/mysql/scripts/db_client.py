@@ -765,6 +765,10 @@ def client(app,engine,manage=False):
     c = core.profile(**dict((k,v) for k,v in c.items() if k not in ('login_id','user')),user=account)
     automatic = bool(password)
     if not automatic and c['user']:
+        if engine=='mongodb' and c['tls'] and not core.loopback(c['host']) and not c['host'].startswith('mongodb+srv://'):
+            import mongo_check
+            if not mongo_check.preflight(app,c['host'],c['port'],c['ca']):
+                return
         print('Sign in to',endpoint(c))
         if allow:
             print('After successful login choose Y to encrypt both username and password with an expiration date.')

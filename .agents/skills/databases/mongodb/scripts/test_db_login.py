@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Exercise database sign-in across independent UI instances and simulated expiry."""
 import os
+import sys
 import json
 from datetime import date
 from pathlib import Path
@@ -26,7 +27,8 @@ class Login(unittest.TestCase):
             key = secrets.token_bytes(32)
             records[scope,key] = data
             return key
-        for p in (patch.object(Path,'home',return_value=self.root),patch.dict(os.environ,SKILL_NO_VAULT='0'),
+        for p in (patch.dict(sys.modules,{'mongo_check':Mock(preflight=Mock(return_value=True))}),
+                  patch.object(Path,'home',return_value=self.root),patch.dict(os.environ,SKILL_NO_VAULT='0'),
                   patch.object(vault,'crypt',backend),patch.object(client,'drivers',return_value=True),
                   patch.object(client,'notice'),patch.object(client,'receipt'),patch.object(client,'browse'),
                   patch.object(client,'key_frame',return_value='ENTER'),patch.object(client.core,'connect')):

@@ -67,3 +67,15 @@ class Diagnostics(unittest.TestCase):
              patch.object(db_client,'receipt'),patch.object(check,'check') as diagnose:
             db_client.client(app,'mongodb')
         diagnose.assert_called_once_with(app,'db.example.com',27017,True,'')
+
+    def test_eof_stops_before_password_and_logs_only_codes(self):
+        import db_client
+        app = Mock(data={})
+        app.ask.side_effect = ['db.example.com','27017','user','admin','']
+        self.context.wrap_socket.side_effect = ssl.SSLEOFError()
+        with patch.object(db_client,'drivers',return_value=True),patch.object(db_client.core,'connect') as connect, \
+             patch.object(db_client,'notice'),patch.object(db_client.run_history,'record') as record:
+            db_client.client(app,'mongodb')
+        connect.assert_not_called()
+        self.assertEqual(record.call_args.args[2],[('dns','passed'),('tcp','passed'),
+                          ('tls-peer-closed','failed'),('authentication','skipped')])

@@ -304,3 +304,9 @@ username or password. For SRV it identifies one seed before the cluster ping.
 
 Remote connection failures also trigger a separate check without credentials.
 No saved connection, firewall rule or server setting changes during testing.
+
+For a direct remote hostname, the browser now verifies TLS before asking for
+a database password. If the peer closes the handshake, compare **S** on
+the server with **T** on the client. A plain ping alone does not verify TLS.
+**L** in the main menu shows the latest diagnostic stages, including whether
+authentication was skipped. Diagnostics log fixed status codes only.

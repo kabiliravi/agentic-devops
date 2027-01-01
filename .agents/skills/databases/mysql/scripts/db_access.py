@@ -168,8 +168,10 @@ def check_native(options,host="127.0.0.1",port=27017):
 
 def secure(app,engine):
     from db_client import drivers,notice,receipt
-    from db_listener import auth_endpoint,diagnostic
+    from db_listener import auth_endpoint,diagnostic,ensure_running
     host,port = auth_endpoint(engine)
+    if not ensure_running(app,engine):
+        return
     if engine=='mysql':
         exe = shutil.which('mysql_secure_installation')
         if not exe:
@@ -261,3 +263,31 @@ def secure(app,engine):
                          '. Keep access restricted during recovery.') from exc
     receipt(app,'mongodb-authorization',True)
     notice('Authorization verified','B connects using the administrator in admin. U manages users and roles. Grant a separate account the required data roles.')
+
+
+def test_anonymous(app):
+    from db_listener import auth_endpoint,ensure_running,diagnostic
+    from db_client import drivers,notice,receipt,browse
+    host,port = auth_endpoint('mongodb')
+    if not ensure_running(app,'mongodb') or not drivers(app,'mongodb',True,connecting=True):
+        return
+    from pymongo import MongoClient
+    from pymongo.errors import OperationFailure,ConnectionFailure
+    with MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=8000) as client:
+        try:
+            client.admin.command('ping')
+            names = client.list_database_names()
+        except OperationFailure as exc:
+            receipt(app,'anonymous-test',False)
+            if exc.code!=13:
+                raise
+            notice('Anonymous access denied','MongoDB responded. Use B with your database username and password.')
+            return
+        except ConnectionFailure as exc:
+            receipt(app,'anonymous-test',False)
+            raise ValueError(diagnostic('mongodb',host,port)) from exc
+        receipt(app,'anonymous-test',True)
+        print(f'{host}:{port} | Ping and listing succeeded without credentials. {len(names)} visible databases.')
+        if app.ask('Browse this connection without credentials? [y/N]').lower()=='y':
+            c = core.profile('mongodb',host,port,'','admin',False)
+            browse(app,c,None,core.Mongo(client))

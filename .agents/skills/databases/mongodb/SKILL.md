@@ -73,5 +73,11 @@ starts or restarts the service and verifies its listening sockets against the se
 If verification fails, review the service journal and restore the reported backup
 after checking it. Use **K** then **E** to update saved client settings.
 Keep loopback for SSH browsing. Before adding a network address, configure access
-control, verified TLS and firewall restrictions. Wildcard addresses are rejected.
+control, verified TLS and firewall restrictions. Use 0.0.0.0 alone only when
+all IPv4 interfaces are intended. Prefer a specific private address or loopback.
 MongoDB uses /etc/mongod.conf. Enable authentication on loopback first.
+
+**M then T** tests local ping and database listing without credentials and offers
+to browse on success. **T** and **A** offer to start a stopped loopback service
+before connecting. **L** offers the authorization wizard before network binding.
+After enabling authorization, return to **L** to review any listener change.

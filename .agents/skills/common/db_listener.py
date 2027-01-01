@@ -31,6 +31,8 @@ def port_number(value):
 
 
 def addresses(value):
+    if value.strip()=='0.0.0.0':
+        return '0.0.0.0'
     result = []
     for raw in value.split(','):
         try:
@@ -38,7 +40,7 @@ def addresses(value):
         except ValueError as exc:
             raise ValueError('Enter comma-separated IPv4 addresses assigned to this server.') from exc
         if addr.is_unspecified or addr.is_multicast or addr.is_reserved or addr.is_link_local:
-            raise ValueError('Choose specific local IPv4 addresses, no wildcard or multicast.')
+            raise ValueError('Choose specific local IPv4 addresses, use 0.0.0.0 alone for all interfaces.')
         if str(addr) not in result:
             result.append(str(addr))
     return ','.join(result)
@@ -139,6 +141,8 @@ def verify(engine,host,port,sudo):
         return False
     output = subprocess.check_output(sudo+['/usr/bin/ss','-H','-ltnp','sport','=',str(port)],text=True)
     bound = {line.split()[3] for line in output.splitlines() if f'pid={pid},' in line}
+    if host=='0.0.0.0':
+        return bound=={'0.0.0.0:'+str(port)}
     return bound=={ip+':'+str(port) for ip in host.split(',')}
 
 
@@ -162,14 +166,33 @@ def listener(app,engine):
         raise ValueError('Expected a protected root-owned configuration.')
     if app.ask('Edit bind addresses and TCP port? [y/N]').lower()!='y':
         return
-    host = addresses(app.ask('Server IPv4 addresses separated by commas',default='127.0.0.1' if old in ('localhost','*','0.0.0.0') else old))
+    while True:
+        value = app.ask('Server IPv4 addresses, 0.0.0.0 for ALL interfaces, - cancels',
+                        default='127.0.0.1' if old in ('localhost','*') else old)
+        if value=='-':
+            return
+        try:
+            host = addresses(value)
+        except ValueError as exc:
+            print(exc)
+            continue
+        if host=='0.0.0.0':
+            print('All IPv4 interfaces includes public interfaces. SSH browsing only needs loopback.')
+        if (engine=='mongodb' and any(not ipaddress.ip_address(ip).is_loopback for ip in host.split(','))
+                and not re.search(r'(?m)^security:\s*\n +authorization:\s*enabled\s*(?:#.*)?$',original)):
+            print('Network binding needs MongoDB authorization first. Keep loopback during setup.')
+            if app.ask('Open the authentication wizard now? [y/N]').lower()=='y':
+                from db_access import secure
+                secure(app,engine)
+                print('Return to M then L to review the network listener after authentication.')
+                return
+            continue
+        break
     port = port_number(app.ask('TCP port',default=str(old_port)))
     if (host,port)==(old,old_port):
         print('No change.')
         return
     if any(not ipaddress.ip_address(ip).is_loopback for ip in host.split(',')):
-        if engine=='mongodb' and not re.search(r'(?m)^security:\s*\n +authorization:\s*enabled\s*(?:#.*)?$',original):
-            raise ValueError('Enable MongoDB authorization using M then A before adding a network address.')
         if engine=='mysql' and re.search(r'(?mi)^\s*skip[-_]grant[-_]tables\b',original):
             raise ValueError('Restore MySQL grant checking before enabling network access.')
         print('Network clients require verified TLS. Restrict the firewall to trusted clients. No firewall changes are made.')
@@ -204,3 +227,27 @@ def listener(app,engine):
                          '. Restore the previous configuration from '+backup+' to '+str(path)+' and restart after review.') from exc
     receipt(app,'listener-change',True)
     notice('Listener verified',f'{unit} is listening on {host}:{port}. Use K then E to update saved profiles.')
+
+
+def ensure_running(app,engine):
+    if not sys.platform.startswith('linux'):
+        return True
+    state = status(engine)
+    if state not in ('inactive','failed'):
+        return True
+    unit = SERVICES[engine]
+    hosts,port = endpoint(engine,config(engine).read_text('utf8'))
+    print(socket.gethostname(),unit,state,'configured listener',hosts,port)
+    if engine=='mongodb' and hosts not in ('localhost','127.0.0.1'):
+        if not all(ip.is_loopback for ip in map(ipaddress.IPv4Address,hosts.split(','))):
+            raise ValueError('Review M then L and restore loopback before starting for local authentication setup.')
+    if app.ask('Start '+unit+' now and continue? [y/N]').lower()!='y':
+        return False
+    sudo = ['/usr/bin/sudo'] if os.geteuid() else []
+    try:
+        subprocess.run(sudo+['/usr/bin/systemctl','start',unit],check=True,timeout=120)
+    except (subprocess.SubprocessError,OSError) as exc:
+        raise ValueError('Start failed. Review systemctl status '+unit+' and journalctl -u '+unit+' -n 30.') from exc
+    if status(engine)!='active':
+        raise ValueError(diagnostic(engine,hosts,port))
+    return True

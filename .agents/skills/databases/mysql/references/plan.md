@@ -57,5 +57,6 @@ starts or restarts the service and verifies its listening sockets against the se
 If verification fails, review the service journal and restore the reported backup
 after checking it. Use **K** then **E** to update saved client settings.
 Keep loopback for SSH browsing. Before adding a network address, configure access
-control, verified TLS and firewall restrictions. Wildcard addresses are rejected.
+control, verified TLS and firewall restrictions. Use 0.0.0.0 alone only when
+all IPv4 interfaces are intended. Prefer a specific private address or loopback.
 MySQL uses the mysqld section of a standard native configuration. This changes classic TCP, leaving the X Protocol alone.

@@ -10,17 +10,27 @@ OPS = {'=':'$eq','!=':'$ne','>':'$gt','>=':'$gte','<':'$lt','<=':'$lte'}
 LOCAL = ('127.0.0.1','localhost','::1')
 
 
+def loopback(host):
+    import ipaddress
+    if host in LOCAL:
+        return True
+    try:
+        return ipaddress.IPv4Address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def profile(engine,host,port,user,auth,tls,ca=''):
     srv = engine=='mongodb' and host.startswith('mongodb+srv://')
     if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
         raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
-    anonymous = engine=='mongodb' and host in LOCAL and user==''
+    anonymous = engine=='mongodb' and loopback(host) and user==''
     if (engine not in PORTS or not srv and not re.fullmatch(r'[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,252}',host)
             or not str(port).isdigit() or not 1<=int(port)<=65535
             or (not user and not anonymous) or not user.isprintable() or not isinstance(tls,bool)
             or not re.fullmatch(r'[A-Za-z0-9_-]+',auth)):
         raise ValueError('Check host, port, user and authentication database.')
-    if host not in LOCAL and not tls:
+    if not loopback(host) and not tls:
         raise ValueError('Remote hosts require verified TLS. A trusted loopback tunnel is also supported.')
     if ca:
         from pathlib import Path

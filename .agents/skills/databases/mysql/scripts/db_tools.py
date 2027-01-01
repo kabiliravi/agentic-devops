@@ -226,14 +226,18 @@ def manifest(engine,name,namespace,secret):
 
 def setup(app,engine):
     from db_client import notice
+    extra = [('T','?','Test and browse local MongoDB without credentials')] if engine=='mongodb' else []
     action = app.menu(engine+' / Server setup',[
-        ('L','>','Listener | inspect or change bind addresses and TCP port'),
+        ('L','>','Listener | inspect or change bind addresses and TCP port'),*extra,
         ('A','+','Authentication wizard | existing native server'),
         ('N','+','Native OS | selected machine or SSH VM'),('D','+','Docker | local port and named volume'),
         ('O','+','Podman | loopback and named volume'),('K','+','Kubernetes | single replica and persistent volume'),('S','>','Service status, start, stop or restart'),('B','<','Back')])
     if action=='B':
         return
     from db_access import secure
+    if action=='T' and engine=='mongodb':
+        from db_access import test_anonymous
+        return test_anonymous(app)
     if action=='L':
         from db_listener import listener
         return listener(app,engine)

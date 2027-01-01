@@ -22,7 +22,8 @@ class ListenerTests(unittest.TestCase):
         self.assertIn('1a\\port = 3310',listener.edits('mysql','[mysqld]\n','127.0.0.1',3310))
 
     def test_reject(self):
-        for value in ('0.0.0.0','host','::','127.0.0.1\nbad','224.0.0.1'):
+        self.assertEqual(listener.addresses('0.0.0.0'),'0.0.0.0')
+        for value in ('0.0.0.0,127.0.0.1','host','::','127.0.0.1\nbad','224.0.0.1'):
             with self.assertRaises(ValueError):
                 listener.addresses(value)
         for value in ('0','65536','23;','-1'):
@@ -59,3 +60,28 @@ class ListenerTests(unittest.TestCase):
             listener.listener(app,'mysql')
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0][0],'/usr/bin/ss')
+
+    def test_stopped_service(self):
+        app = Mock()
+        app.ask.side_effect = ['n','y']
+        with (patch.object(listener.sys,'platform','linux'),patch.object(listener,'config') as config,
+              patch.object(listener,'status',side_effect=['inactive','inactive','active']),
+              patch('os.geteuid',return_value=1000,create=True),
+              patch.object(listener.subprocess,'run') as run):
+            config.return_value.read_text.return_value = 'net:\n  bindIp: 127.0.0.1\n'
+            self.assertFalse(listener.ensure_running(app,'mongodb'))
+            run.assert_not_called()
+            self.assertTrue(listener.ensure_running(app,'mongodb'))
+            self.assertEqual(run.call_args.args[0][-2:],['start','mongod.service'])
+
+    def test_no_unauthenticated_network_change(self):
+        app = Mock()
+        app.ask.side_effect = ['y','0.0.0.0','y']
+        with (patch.object(listener.sys,'platform','linux'),patch.object(listener,'config') as config,
+              patch.object(listener,'status',return_value='inactive'),patch.object(listener,'Path'),
+              patch.object(listener.subprocess,'run') as run,patch.object(db_access,'secure') as wizard):
+            config.return_value.read_text.return_value = 'net:\n  bindIp: 127.0.0.1\n'
+            config.return_value.stat.return_value = Mock(st_uid=0,st_mode=0o644)
+            listener.listener(app,'mongodb')
+            wizard.assert_called_once_with(app,'mongodb')
+            run.assert_called_once()

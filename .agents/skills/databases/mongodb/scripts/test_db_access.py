@@ -87,7 +87,7 @@ class AccessTests(unittest.TestCase):
                                {'pid':42},{'users':[]},{},info,info,Denied()]
         errors = Mock(OperationFailure=Denied,PyMongoError=Denied)
         with (patch.dict(sys.modules,{'pymongo':driver,'pymongo.errors':errors}),
-              patch.object(access.sys,'platform','linux'),patch.object(access,'Path') as path,
+              patch.object(access.sys,'platform','linux'),patch('db_listener.status',return_value='active'),patch.object(access,'Path') as path,
               patch.object(access.subprocess,'check_output',return_value=b'42'),
               patch.object(access.subprocess,'run') as run,patch('os.geteuid',return_value=1000,create=True),
               patch.object(db_client,'drivers',return_value=True),patch.object(db_client,'receipt'),
@@ -100,3 +100,25 @@ class AccessTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][-2:],['restart','mongod.service'])
             self.assertNotIn('dummy',str(run.call_args_list))
             self.assertEqual(command.call_count,7)
+
+    def test_anonymous_access(self):
+        import sys
+        from unittest.mock import MagicMock
+        class Denied(Exception):
+            code = 13
+        driver = MagicMock()
+        client = driver.MongoClient.return_value.__enter__.return_value
+        errors = Mock(OperationFailure=Denied,ConnectionFailure=OSError)
+        with (patch.dict(sys.modules,{'pymongo':driver,'pymongo.errors':errors}),
+              patch('db_listener.auth_endpoint',return_value=('127.0.0.1',27017)),
+              patch('db_listener.ensure_running',return_value=True),
+              patch.object(db_client,'drivers',return_value=True),patch.object(db_client,'receipt'),
+              patch.object(db_client,'notice') as notice,patch.object(db_client,'browse') as browse):
+            client.list_database_names.return_value = ['demo']
+            access.test_anonymous(answers('y'))
+            browse.assert_called_once()
+            self.assertNotIn('password',driver.MongoClient.call_args.kwargs)
+            client.list_database_names.side_effect = Denied()
+            access.test_anonymous(answers())
+            notice.assert_called_once()
+            browse.assert_called_once()

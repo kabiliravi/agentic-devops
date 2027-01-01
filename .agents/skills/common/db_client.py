@@ -498,7 +498,7 @@ def client(app,engine,manage=False):
         port = 27017 if host.startswith('mongodb+srv://') else app.ask('Port',default=str(old.get('port',core.PORTS[engine])))
         core.profile(engine,host,port,'check','admin',True)
         app.remember('database_endpoint',dict(host=host,port=int(port)))
-        loopback = engine=='mongodb' and host in core.LOCAL
+        loopback = engine=='mongodb' and core.loopback(host)
         if loopback:
             print('For a local MongoDB configured without authentication, enter /local instead of a username.')
         while True:
@@ -512,7 +512,7 @@ def client(app,engine,manage=False):
                 break
             print('A database username is required. No connection attempted. Enter - to cancel.')
         auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' and user else ('admin' if not user else 'mysql')
-        tls = host not in core.LOCAL or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
+        tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
         ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
         c = core.profile(engine,host,port,user,auth,tls,ca)
     if c['engine']!=engine:

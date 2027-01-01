@@ -341,9 +341,55 @@ def quick_action(app,root,current,marked,key):
         return str(error)+' | Z latest log'
 
 
+def delete_files(app,root,names):
+    """Delete only reviewed regular working files. Leave Git's index intact."""
+    def snapshot(name):
+        path = root/name
+        if (Path(name).is_absolute() or '..' in path.relative_to(root).parts
+                or '.git' in name.lower().split('/') or path.resolve()!=path
+                or path.is_symlink() or not path.is_file()):
+            raise ValueError('Select existing regular files only. No folders, links or missing paths.')
+        info = path.stat()
+        return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns
+
+    count = 0
+    try:
+        with git.run_history.operation(app,'delete'):
+            files = inventory(root)
+            if not names or any(n not in files or files[n] in CONFLICTS for n in names):
+                raise ValueError('Choose existing files. Resolve conflicts before deleting.')
+            reviewed = {n:snapshot(n) for n in sorted(names)}
+            print('Permanent deletion from',root,'| Untracked files and local edits may be lost.')
+            for name in reviewed:
+                print(files[name],name)
+            label = f'Permanently delete {len(names)} file(s), including local edits? [y/N]'
+            if console.VT:
+                approved = app.ask(label,confirm=True)=='APPLY'
+            else:
+                approved = app.ask(label).strip().lower()=='y'
+            if not approved:
+                raise Jump('BACK')
+            current = inventory(root)
+            if any(current.get(n)!=files[n] or snapshot(n)!=state for n,state in reviewed.items()):
+                raise ValueError('Selection changed. Review files again.')
+            for name,state in reviewed.items():
+                if snapshot(name)!=state:
+                    raise ValueError('File changed during deletion.')
+                (root/name).unlink()
+                count += 1
+                app._git_receipt['changed'] = True
+        return f'Deleted {count} file(s). Index unchanged. S stages tracked deletions.'
+    except Jump as jump:
+        if jump.args!=('BACK',):
+            raise
+        return 'Delete cancelled. Files unchanged.'
+    except (OSError,ValueError) as error:
+        return f'Deleted {count} of {len(names)}. '+str(error)
+
+
 def browser_bar():
     console.BARS['working_tree'] = {
-        'File':[('Open','ENTER'),('New file','N'),('Mark file or folder','SPACE'),
+        'File':[('Open','ENTER'),('New file','N'),('Delete files','DEL'),('Mark file or folder','SPACE'),
                 ('Check all in view','+'),('Uncheck all','-'),('Up','B'),('Exit','X')],
         'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
                ('Commit selection','M'),('Commit all staged','A'),('Pull fast-forward','L'),
@@ -704,7 +750,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                     lines.append(('>' if i==cursor else ' ')+line)
             title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
             hints = ['Enter Open','S Stage','U Unstage','M Commit','Z Last log','L Pull','P Push','D Sign-in','Space Mark',
-                     '+ Check all','- Uncheck all','V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
+                     '+ Check all','- Uncheck all','Del Delete','V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
             if selecting:
                 hints = ['Space Mark','+ Check all','- Uncheck all','Enter Done','/ Find','B Back']
             if not items:
@@ -752,6 +798,10 @@ def browser_loop(app,folder,marked,selecting,focus,display):
         if selecting and k in ('ENTER','B','BACK','ESC'):
             return
         if selecting and k in ('C','G'):
+            continue
+        if not selecting and k=='DEL':
+            with display.prompts(app,expanded=True):
+                notice = delete_files(app,root,marked or ({path} if n and not n.endswith('/') else set()))
             continue
         if not selecting and k in ('Z','LOG'):
             try:

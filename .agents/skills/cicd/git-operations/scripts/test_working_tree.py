@@ -422,6 +422,35 @@ class WorkTests(unittest.TestCase):
         self.assertNotIn('\x1b[2J',text)
         return text
 
+    def test_delete_review_and_stage(self):
+        path = self.root/'tracked'
+        path.write_bytes(b'base\n')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        self.inline_session(['DEL','ENTER','X'])
+        self.assertTrue(path.exists())
+        path.write_bytes(b'edit\n')
+        extra = self.root/'extra'
+        extra.write_bytes(b'new')
+        text = self.inline_session(['C','+','DEL','y','X'])
+        self.assertIn('Permanently delete 2',text)
+        self.assertFalse(extra.exists())
+        self.assertEqual(tree.inventory(self.root),{'tracked':' D'})
+        self.inline_session(['C',' ','S','Y','X'])
+        self.assertEqual(tree.inventory(self.root),{'tracked':'D '})
+
+    def test_delete_rechecks_file_after_confirmation(self):
+        path = self.root/'new'
+        path.write_bytes(b'old')
+        def change(*args,**kwargs):
+            path.write_bytes(b'changed after review')
+            return 'APPLY'
+        self.app.ask.side_effect = change
+        with patch.object(tree.console,'VT',True):
+            result = tree.delete_files(self.app,self.root,{'new'})
+        self.assertIn('Selection changed',result)
+        self.assertTrue(path.exists())
+
     def test_browser_sign_in_without_changes(self):
         url = 'https://bitbucket.org/team/demo.git'
         self.git('remote','set-url','origin',url)

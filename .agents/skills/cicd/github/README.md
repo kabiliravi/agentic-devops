@@ -57,7 +57,10 @@ D deleted and ?? untracked. A star marks a folder with changes. Use C for change
 / to find a path and Space to mark files across folders. B goes up and X exits. Q exits when no operation is pending.
 
 The XY columns show the index on the left and working tree on the right. A mark [x]
-only selects a path. After staging a new file, ?? becomes A in the index column.
+only selects a path. Del or F10 > File > Delete files previews all marked files
+across folders, or the highlighted file when nothing is marked. Y permanently
+deletes working copies, including untracked files and local edits. Enter cancels.
+Use S to stage tracked deletions. After staging a new file, ?? becomes A in the index column.
 Modified (local) is the filesystem timestamp on the selected host. Last Git author
 is the author of the latest commit touching the path. File owner is the filesystem
 account, shown on wider terminals. Neither identifies the editor of uncommitted

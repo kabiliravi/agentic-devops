@@ -57,6 +57,76 @@ def protect(path):
                    capture_output=True,check=True)
 
 
+def mongo_binary(tool):
+    candidates = [shutil.which(tool)]
+    if sys.platform=='win32':
+        for key in ('ProgramW6432','ProgramFiles'):
+            root = Path(os.environ.get(key,'C:/Program Files'))/'MongoDB'/'Tools'
+            candidates.extend(sorted(root.glob('*/bin/'+tool+'.exe'),reverse=True))
+    else:
+        candidates.extend(Path(d)/tool for d in ('/usr/bin','/usr/local/bin','/opt/homebrew/bin'))
+    for candidate in candidates:
+        if not candidate or not Path(candidate).is_absolute() or not Path(candidate).is_file():
+            continue
+        try:
+            probe = subprocess.run([str(candidate),'--version'],capture_output=True,timeout=10)
+        except (OSError,subprocess.TimeoutExpired):
+            continue
+        version = re.search(rb'(?im)^'+tool.encode()+rb' version:\s*v?(\d+\.\d+\.\d+)',probe.stdout)
+        if probe.returncode==0 and version and tuple(map(int,version[1].split(b'.'))) >= (100,3,0):
+            print(tool,version[1].decode(),candidate)
+            return str(candidate)
+    return None
+
+
+def install_tools(app):
+    package = 'mongodb-database-tools'
+    if sys.platform=='win32':
+        args = ['winget','install','--exact','--id','MongoDB.DatabaseTools','--source','winget']
+    elif sys.platform=='darwin':
+        args = ['brew','install','mongodb/brew/'+package]
+    elif sys.platform.startswith('linux'):
+        prefix = ['/usr/bin/sudo','--'] if os.geteuid() else []
+        if shutil.which('apt-get'):
+            apt = '/usr/bin/apt-get'
+            def preview():
+                return subprocess.run([apt,'--simulate','--no-remove','install',package],
+                                      capture_output=True,text=True)
+            plan = preview()
+            if plan.returncode:
+                print('No install plan yet. Refresh configured package indexes and retry.')
+                if not reviewed(app,prefix+[apt,'update'],'UPDATE'):
+                    return False
+                plan = preview()
+            if plan.returncode:
+                raise ValueError('APT cannot install mongodb-database-tools. Check the configured MongoDB repository. '
+                                 'https://www.mongodb.com/docs/database-tools/installation/')
+            print(plan.stdout)
+            args = prefix+[apt,'--no-remove','install',package]
+        elif shutil.which('dnf'):
+            args = prefix+['/usr/bin/dnf','install',package]
+        else:
+            raise ValueError('Use MongoDB Database Tools from https://www.mongodb.com/docs/database-tools/installation/')
+    else:
+        raise ValueError('Unsupported package manager. See https://www.mongodb.com/docs/database-tools/installation/')
+    return reviewed(app,args)
+
+
+def ensure_tools(app,tool=None):
+    required = (tool,) if tool else ('mongodump','mongorestore')
+    paths = [mongo_binary(name) for name in required]
+    if not all(paths):
+        print(platform.node(),'needs MongoDB Database Tools 100.3+ for',
+              ', '.join(n for n,p in zip(required,paths) if not p))
+        print('Review the tools installation on this client. Cancel to stop the pending operation.')
+        if not install_tools(app):
+            return None
+        paths = [mongo_binary(name) for name in required]
+        if not all(paths):
+            raise ValueError('Tools still unavailable after installation. Check PATH and retry M > G on this client.')
+    return paths[0]
+
+
 def backup_all(app,c=None,password=None):
     """One full native dump, published only after checking the inventory."""
     import db_core
@@ -70,9 +140,9 @@ def backup_all(app,c=None,password=None):
                  tls=bool(tls),ca=tls.get('tlsCAFile',''))
         if not drivers(app,'mongodb',True,connecting=True):
             return False
-    exe = shutil.which('mongodump')
+    exe = ensure_tools(app,'mongodump')
     if not exe:
-        raise ValueError('Install MongoDB Database Tools on this client and put mongodump on PATH.')
+        return False
     print('Full logical dump including users and roles. Excludes local. Pause writes and protect the destination.')
     print('Source',c['host'],c['port'],'| Use an account with the backup role on admin.')
     if c.get('plain'):
@@ -161,7 +231,9 @@ def transfer(app,c,password,name,restore):
     maria = c.get('server')=='mariadb'
     if maria:
         tool = 'mariadb' if restore else 'mariadb-dump'
-    exe = shutil.which(tool)
+    exe = shutil.which(tool) if sql else ensure_tools(app,tool)
+    if not sql and not exe:
+        return
     if not exe:
         raise ValueError('Install '+tool+' on the selected client host and verify PATH.')
     if restore:
@@ -347,7 +419,7 @@ def manifest(engine,name,namespace,secret):
 
 def setup(app,engine):
     from db_client import notice
-    extra = [('F','>','Back up all MongoDB databases'),('E','+','Enable verified TLS on MongoDB loopback'),
+    extra = [('G','+','Check or install MongoDB Database Tools'),('F','>','Back up all MongoDB databases'),('E','+','Enable verified TLS on MongoDB loopback'),
              ('T','?','Test and browse local MongoDB without credentials'),
              ('P','>','Storage | MongoDB data directory and log file')] if engine=='mongodb' else []
     action = app.menu(engine+' / Server setup',[
@@ -358,6 +430,10 @@ def setup(app,engine):
     if action=='B':
         return
     from db_access import secure
+    if action=='G' and engine=='mongodb':
+        if ensure_tools(app):
+            notice('Database Tools ready','mongodump and mongorestore verified on '+platform.node())
+        return
     if action=='F' and engine=='mongodb':
         return backup_all(app)
     if action=='E' and engine=='mongodb':

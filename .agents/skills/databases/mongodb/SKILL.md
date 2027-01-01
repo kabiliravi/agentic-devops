@@ -290,7 +290,14 @@ Revoke role to remove the grant from the account in admin.
 ## Back up before changing MongoDB
 
 Press **F** in the database list or **M > F** on a native server while MongoDB
-is running. Install MongoDB Database Tools on that client. Pause writers,
+is running. Use **M > G** to check or install mongodump and
+mongorestore on that client. Backups and restores also check their required
+tool automatically. Review the package command and type INSTALL to proceed.
+On Debian, review the APT preview. UPDATE refreshes configured indexes if
+needed. Linux uses existing APT or DNF repositories, Windows uses WinGet
+and macOS uses Homebrew. After verification the pending operation resumes.
+Canceling or failing installation stops the pending change. The installer
+does not configure repositories or grant database privileges. Pause writers,
 choose a protected absolute directory outside the data directory and enter
 the environment. Use an account with the backup role on admin. A user with
 only userAdminAnyDatabase can use **U > Grant role** to assign backup on

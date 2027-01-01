@@ -174,7 +174,7 @@ class DatabaseTests(unittest.TestCase):
             tools.destination(Path('.'),'mysql','demo','../oops')
 
     def test_transfer(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(tools,'protect'), patch.object(tools.shutil,'which',return_value='tool'),patch.object(client,'notice'),patch.object(client,'receipt'):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(tools,'mongo_binary',return_value='tool'), patch.object(tools,'protect'), patch.object(tools.shutil,'which',return_value='tool'),patch.object(client,'notice'),patch.object(client,'receipt'):
             root = Path(tmp).resolve()
             for engine in core.PORTS:
                 c = core.profile(engine,'localhost',core.PORTS[engine],'demo','admin',False)

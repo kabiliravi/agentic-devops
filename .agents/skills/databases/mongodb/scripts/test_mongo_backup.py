@@ -14,7 +14,7 @@ class BackupTests(unittest.TestCase):
     def test_full_dump(self):
         c = dict(host='127.0.0.1',port=27017,user='ops',auth='admin',engine='mongodb',tls=False)
         with (tempfile.TemporaryDirectory() as tmp,patch('db_core.connect') as connect,
-              patch.object(db_tools,'protect'),patch.object(db_tools.shutil,'which',return_value='mongodump'),
+              patch.object(db_tools,'protect'),patch.object(db_tools,'mongo_binary',return_value='mongodump'),
               patch.object(db_client,'receipt'),patch.object(db_client,'notice'),
               patch.object(db_tools.subprocess,'run') as run):
             root = Path(tmp).resolve()
@@ -74,3 +74,39 @@ class BackupTests(unittest.TestCase):
                 if decision:
                     self.assertEqual(command.call_args_list[2].args[0],dict(grantRolesToUser='admin',roles=[grant]))
                 run.assert_not_called()
+
+    def test_install_and_resume(self):
+        with (patch.object(db_tools.sys,'platform','linux'),
+              patch.object(db_tools.os,'geteuid',return_value=1000,create=True),
+              patch.object(db_tools.shutil,'which',return_value='/usr/bin/apt-get'),
+              patch.object(db_tools,'mongo_binary',side_effect=[None,'/usr/bin/mongodump']),
+              patch.object(db_tools.subprocess,'run',return_value=Mock(returncode=0,stdout='plan')) as run,
+              patch.object(db_tools,'reviewed',return_value=True) as review):
+            app = Mock()
+            self.assertEqual(db_tools.ensure_tools(app,'mongodump'),'/usr/bin/mongodump')
+            self.assertIn('--simulate',run.call_args.args[0])
+            review.assert_called_once_with(app,['/usr/bin/sudo','--','/usr/bin/apt-get','--no-remove',
+                                                'install','mongodb-database-tools'])
+
+    def test_cancel_blocks_backup(self):
+        app = Mock()
+        app.ask.return_value = 'B'
+        with (patch.object(db_tools,'mongo_binary',return_value=None),
+              patch.object(db_tools,'install_tools',return_value=False),
+              patch('db_core.connect') as connect):
+            self.assertFalse(db_tools.before_change(app,dict(engine='mongodb')))
+            connect.assert_not_called()
+
+    def test_recheck_both_tools(self):
+        with (patch.object(db_tools,'mongo_binary',side_effect=['dump',None,'dump',None]),
+              patch.object(db_tools,'install_tools',return_value=True)):
+            with self.assertRaisesRegex(ValueError,'still unavailable'):
+                db_tools.ensure_tools(Mock())
+
+    def test_version_probe(self):
+        with (patch.object(db_tools.shutil,'which',return_value=str(Path(sys.executable).resolve())),
+              patch.object(db_tools.subprocess,'run') as run):
+            run.return_value = Mock(returncode=0,stdout=b'mongodump version: 100.12.0')
+            self.assertTrue(db_tools.mongo_binary('mongodump'))
+            run.return_value = Mock(returncode=0,stdout=b'mongodump version: 100.2.0')
+            self.assertIsNone(db_tools.mongo_binary('mongodump'))

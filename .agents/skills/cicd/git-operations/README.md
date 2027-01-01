@@ -55,7 +55,19 @@ After selecting a checkout, choose **W Working folder**. This view includes trac
 untracked files except ignored untracked paths. Enter opens a folder or a read-only preview.
 Git status columns show index and worktree changes. M means modified, A added,
 D deleted and ?? untracked. A star marks a folder with changes. Use C for changes only,
-/ to find a path and Space to mark files across folders. B goes up and Q exits.
+/ to find a path and Space to mark files across folders. B goes up and X exits. Q exits when no operation is pending.
+
+The XY columns show the index on the left and working tree on the right. A mark [x]
+only selects a path. After staging a new file, ?? becomes A in the index column.
+Modified (local) is the filesystem timestamp on the selected host. Last Git author
+is the author of the latest commit touching the path. File owner is the filesystem
+account, shown on wider terminals. Neither identifies the editor of uncommitted
+changes. A dash means information is unavailable.
+
+If an earlier operation is pending, press Q or F10 > Git > Review pending. Writes
+also open review automatically. Check the recorded operation and type REVIEWED
+only after checking its outcome. This clears the marker without repeating the
+earlier command. Confirm the new command separately with APPLY.
 
 Press **N** to create a file in the current folder. Enter a filename and type directly
 in the editor. Ctrl+S asks before creating the UTF-8 file, even when empty. Ctrl+X cancels before

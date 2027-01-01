@@ -6,6 +6,7 @@ import stat
 import tempfile
 
 import git_ops as git
+from file_details import Details, row
 import text_editor as editor
 from forge_providers import LIMIT
 from runtime import Jump, ui as console
@@ -74,7 +75,32 @@ def save(root,name,original,data):
         temp.unlink(missing_ok=True)
 
 
+def review_pending(app,root):
+    pending = app.data.get('pending')
+    if not pending:
+        return 'No pending operation.'
+    if len(pending)>2 and pending[2]==str(root):
+        print('Current checkout status before review')
+        result = git.call(['git','status','--short','--branch'],root)
+        if not result.returncode:
+            print(editor.clean(result.stdout))
+    git.dispatch(app,'Q')
+    if app.data.get('pending'):
+        return 'Pending operation retained. F10 > Git > Review pending. No new write ran.'
+    return 'Earlier operation reviewed. No automatic retry of the earlier command.'
+
+
 def operate(app,root,names,key):
+    if key in ('D','U','M','P') and app.data.get('pending'):
+        message = review_pending(app,root)
+        if app.data.get('pending'):
+            raise ValueError(message)
+    action = {'D':'stage','U':'unstage','M':'commit','V':'diff','H':'history','P':'push'}[key]
+    with git.run_history.operation(app,action):
+        return checked_operation(app,root,names,key)
+
+
+def checked_operation(app,root,names,key):
     url,folder = app.data['repos'][0]
     if git.destination(folder)!=root or git.origin(root)!=url:
         raise ValueError('Checkout or origin changed. Reopen the repository.')
@@ -114,6 +140,9 @@ def operate(app,root,names,key):
                 raise ValueError('Cannot verify the initial branch. Check HEAD before unstaging.')
             run('unstage','Unstage initial additions and keep files on disk','rm','--cached','--',*staged,write=True)
         run('status','Verify working files','status','--short','--',*staged)
+        after = inventory(root)
+        if any(after.get(n,'  ')[0] not in (' ','?') for n in staged):
+            raise ValueError('Some paths are still staged. Review the index.')
     elif key=='D':
         targets = [n for n in names if status[n][1]!=' ']
         if not targets:
@@ -121,6 +150,9 @@ def operate(app,root,names,key):
         run('preview','Preview selected files including deletions','add','--dry-run','--',*targets)
         run('stage','Stage selected paths','add','--',*targets,write=True)
         run('index','Verify selected index entries','diff','--cached','--stat','--',*targets)
+        after = inventory(root)
+        if any(after.get(n,'  ')[1]!=' ' for n in targets):
+            raise ValueError('Some paths still have unstaged changes. Refresh and inspect the diff.')
     elif key=='M':
         if any(status[n][1]!=' ' or status[n][0]==' ' for n in names):
             raise ValueError('Stage all selected changes first. Remove unchanged files from the selection.')
@@ -135,7 +167,7 @@ def operate(app,root,names,key):
         run('whitespace','Check selected staged paths','diff','--cached','--check','--',*names)
         message = app.edit('Commit selected files | subject and explanation').strip()
         if not message:
-            return
+            raise Jump('BACK')
         run('commit','Commit selected paths only. Other staged files stay staged.',
             'commit','--only','-m',message,'--',*names,write=True,guard=verify)
         run('head','Verify commit and changed paths','show','--stat','--oneline','HEAD')
@@ -167,12 +199,11 @@ def quick_action(app,root,current,marked,key):
         operate(app,root,names,key)
         if key=='M':
             marked.intersection_update(n for n,s in inventory(root).items() if s!='  ')
-        return {'D':'Stage','U':'Unstage','V':'Diff','H':'History','M':'Commit','P':'Push'}[key]+' | '+(
-            str(vars(app).get('last_git_result') or 'Done'))
+        return str(vars(app).get('last_git_result') or 'Done')
     except Jump as jump:
         if jump.args!=('BACK',):
             raise
-        return 'Cancelled or failed. Check the latest run log.'
+        return str(vars(app).get('last_git_result') or 'Cancelled')+' | Check the latest run log.'
     except (OSError,ValueError) as error:
         return str(error)
 
@@ -180,9 +211,9 @@ def quick_action(app,root,current,marked,key):
 def browser_bar():
     console.BARS['working_tree'] = {
         'File':[('Open','ENTER'),('New file','N'),('Mark file or folder','SPACE'),
-                ('Clear marks','CLEAR_MARKS'),('Up','B'),('Exit','Q')],
+                ('Clear marks','CLEAR_MARKS'),('Up','B'),('Exit','X')],
         'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
-               ('Commit selection','COMMIT'),('More scopes','G'),('Push branch','P')],
+               ('Review pending','REVIEW'),('Commit selection','COMMIT'),('More scopes','G'),('Push branch','P')],
         'View':[('Changes only','C'),('Find path','/'),('Refresh','R')],
         'Navigate':console.NAV,
         'Help':[('Keyboard guide','GUIDE')]}
@@ -198,7 +229,12 @@ def actions(app,root,current,marked):
                 rows.append(('M','>',f'Marked files ({len(marked)})'))
             rows += [('A','>','All changes including untracked and deleted files'),
                      ('P','>','Push branch | all outgoing commits'),('B','<','Back')]
+            if app.data.get('pending'):
+                rows.insert(0,('Q','?','Review pending operation'))
             scope = app.menu('Git / Choose scope',rows)
+            if scope=='Q':
+                print(review_pending(app,root))
+                continue
             if scope=='B':
                 return
             if scope=='S':
@@ -310,11 +346,13 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
         parent,_,focus = focus.rpartition('/')
         prefix = parent+'/' if parent else ''
     bar = None if selecting else browser_bar()
+    details = Details(root)
     notice = ''
     changes = selecting
     cursor = 0
     while True:
         files = inventory(root)
+        details.refresh()
         marked.intersection_update(files)
         nodes = {}
         for name,status in files.items():
@@ -340,10 +378,13 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
         with console.screen():
             while True:
                 width,height = console.size()
-                height = max(1,height)
+                height = max(1,height-2)
                 start = cursor//height*height
-                lines = []
-                for i,n in enumerate(items[start:start+height],start):
+                header = row(width,'    XY  File / folder','Modified (local)','Last Git author','File owner')
+                lines = [header]
+                visible = items[start:start+height]
+                info = details.rows([n if changes or query else prefix+n for n in visible]) if width>=64 else {}
+                for i,n in enumerate(visible,start):
                     path = n if changes or query else prefix+n
                     if n.endswith('/') and marked:
                         children = targets(files,path,'D')
@@ -351,7 +392,7 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
                         flag = '[x]' if count and count==len(children) else '[-]' if count else '[ ]'
                     else:
                         flag = '[x]' if path in marked else '[ ]'
-                    line = f'{flag} {nodes[n]}  {n}'[:width].ljust(width)
+                    line = row(width,f'{flag} {nodes[n]}  {n}',*info.get(path,('-','-','-')))
                     if console.VT:
                         color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
                         lines.append(console.paint(line,color) if color else line)
@@ -363,8 +404,15 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
                     hints = ['Space Mark','Enter Done','/ Find','B Back']
                 if not items:
                     lines.append('No matching files. B goes back.'.ljust(width))
-                legend = 'Index / worktree    M modified   A added   ?? new   D deleted   * changed folder'
-                legend = notice or ('Actions target marked files | F10 File to clear marks' if marked else legend)
+                pending = app.data.get('pending') and not selecting
+                if pending:
+                    hints[-1:] = ['Q Review pending','X Exit']
+                legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
+                message = notice or ('Q Review pending before writing | X Exit' if pending else
+                                     'Actions target marked files | F10 File to clear marks' if marked else
+                                     'Git author = last commit. File owner may differ from the local editor.')
+                lines.extend([' '*width]*(height+1-len(lines)))
+                lines.append(message[:width].ljust(width))
                 if console.VT:
                     console.frame(title,lines,legend,hints,cursor,max(1,len(items)),bar=bar)
                 else:
@@ -382,6 +430,14 @@ def browse(app,folder,marked=None,selecting=False,focus=None):
         if selecting and k in ('ENTER','B','BACK','ESC'):
             return
         if selecting and k in ('C','G'):
+            continue
+        if not selecting and (k=='REVIEW' or (k=='Q' and pending)):
+            try:
+                notice = review_pending(app,root)
+            except Jump as jump:
+                if jump.args!=('BACK',):
+                    raise
+                notice = 'Pending review cancelled.'
             continue
         if not selecting and k=='CLEAR_MARKS':
             marked.clear()

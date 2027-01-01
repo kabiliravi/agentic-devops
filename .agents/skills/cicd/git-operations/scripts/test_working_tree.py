@@ -225,3 +225,53 @@ class WorkTests(unittest.TestCase):
         tree.operate(self.app,self.root,[f.name],'U')
         self.assertEqual(tree.inventory(self.root)[f.name],'??')
         self.assertEqual(f.read_bytes(),b'first')
+
+    def test_review_then_stage_marked_file(self):
+        (self.root/'test.txt').write_text('new')
+        (self.root/'other').write_text('keep')
+        self.app.data['pending'] = ['push',*self.app.data['repos'][0]]
+        self.app.ask.side_effect = ['', 'REVIEWED', 'APPLY']
+        message = tree.quick_action(self.app,self.root,'other',{'test.txt'},'D')
+        self.assertIn('retained',message)
+        self.assertEqual(tree.inventory(self.root)['test.txt'],'??')
+        self.assertTrue(self.app.data['pending'])
+        message = tree.quick_action(self.app,self.root,'other',{'test.txt'},'D')
+        self.assertEqual(message,'STAGE | SUCCESS')
+        self.assertFalse(self.app.data['pending'])
+        self.assertEqual(tree.inventory(self.root),{'test.txt':'A ','other':'??'})
+
+    def test_browser_pending_and_legend(self):
+        import io
+        (self.root/'test.txt').write_text('new')
+        self.app.data['pending'] = ['commit',*self.app.data['repos'][0]]
+        self.app.ask.side_effect = ['REVIEWED','APPLY','APPLY']
+        output = io.StringIO()
+        with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'size',return_value=(150,10)), \
+                patch.object(tree.console,'key',side_effect=[' ','Q','S','U','X']), patch('sys.stdout',output):
+            tree.browse(self.app,str(self.root))
+        text = output.getvalue()
+        self.assertIn('[x] A   test.txt',text)
+        self.assertIn('Q Review pending',text)
+        self.assertIn('UNSTAGE | SUCCESS',text)
+        self.assertEqual(text.count('?? untracked'),5)
+        self.assertIn('Modified (local)',text)
+        self.assertIn('Last Git author',text)
+        self.assertIn('File owner',text)
+        self.assertEqual(tree.inventory(self.root)['test.txt'],'??')
+
+    def test_file_details(self):
+        f = self.root/'notes.md'
+        f.write_text('hello')
+        info = tree.Details(self.root)
+        info.refresh()
+        self.assertEqual(info.rows([f.name])[f.name][2],'-')
+        self.git('add',f.name)
+        self.git('commit','-m','save')
+        info.refresh()
+        stamp,owner,author = info.rows([f.name])[f.name]
+        self.assertEqual(author,'Local Test')
+        self.assertEqual(len(stamp),19)
+        self.assertTrue(owner)
+        f.unlink()
+        self.assertEqual(info.rows([f.name])[f.name],('-','-','Local Test'))

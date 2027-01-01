@@ -375,7 +375,7 @@ def _dispatch(ui,key):
             if action=='test-push' and len(pending)==4:
                 print('Compare the recorded commit to the test branch before clearing.')
                 show('Verify the remote test branch',['git','ls-remote','--refs',pending[1],pending[2]])
-            elif action in ('push','pull','commit','stage','remote'):
+            elif action in ('push','pull','commit','stage','unstage','remote'):
                 print('Check the recorded checkout. Compare local and remote branches for pushes and pulls.')
                 if len(pending)>2 and pending[2]:
                     print('Set-Location -LiteralPath '+ps_quote(pending[2]))

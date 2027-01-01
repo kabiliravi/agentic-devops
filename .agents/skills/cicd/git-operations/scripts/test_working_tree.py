@@ -408,3 +408,67 @@ class WorkTests(unittest.TestCase):
                 dirty.unlink()
                 action('Y')
                 self.assertEqual(self.git('rev-parse','HEAD'),expected)
+
+    def inline_session(self,keys):
+        import io
+        output = io.StringIO()
+        with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'size',return_value=(150,18)), \
+                patch.object(tree.console,'key',side_effect=keys),patch('sys.stdout',output):
+            tree.browse(self.app,str(self.root))
+        text = output.getvalue()
+        self.assertEqual(text.count('\x1b[?1049h'),1)
+        self.assertEqual(text.count('\x1b[?1049l'),1)
+        self.assertNotIn('\x1b[2J',text)
+        return text
+
+    def test_mixed_selection_and_manual_comment(self):
+        (self.root/'DEPLOYMENT.md').write_bytes(b'old\n')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        (self.root/'DEPLOYMENT.md').write_bytes(b'new\n')
+        (self.root/'test.txt').write_bytes(b'test\n')
+        self.git('add','test.txt')
+        out = self.inline_session(['+','M','ENTER',*'test: Add case','ENTER',*'Reason for test','ENTER',*'APPLY','ENTER','X'])
+        self.assertIn('Enter commits 1 fully staged only',out)
+        self.assertIn('Commit subject',out)
+        self.assertIn('Comment (optional)',out)
+        self.assertEqual(self.git('log','-1','--format=%B').strip(),'test: Add case\n\nReason for test')
+        self.assertEqual(tree.inventory(self.root)['DEPLOYMENT.md'],' M')
+        self.inline_session(['+','M',*'STAGE','ENTER',*'APPLY','ENTER',*'docs: explain','ENTER','ENTER',*'APPLY','ENTER','X'])
+        self.assertFalse(self.git('status','--porcelain'))
+
+    def test_inline_ai_draft_selected_and_editable(self):
+        import skill_ai
+        (self.root/'a').write_text('example\npassword=private_value\n')
+        (self.root/'b').write_text('outside_selection')
+        self.git('add','a','b')
+        with patch.object(skill_ai,'run',return_value='Add example\n\nDetails') as ai:
+            self.inline_session(['M',*'/ai','ENTER',*'AI','ENTER','!','ENTER','!','ENTER',*'APPLY','ENTER','X'])
+        patch_text = ai.call_args.kwargs['composition'][1]
+        self.assertIn('example',patch_text)
+        self.assertNotIn('private_value',patch_text)
+        self.assertNotIn('outside_selection',patch_text)
+        self.assertEqual(self.git('log','-1','--format=%B').strip(),'Add example!\n\nDetails!')
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'b')
+
+    def test_inline_all_staged_push_pull(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Path(tmp).resolve()/'receiver.git'
+            self.git('init','--bare','-b','main',str(remote))
+            self.git('remote','set-url','origin',str(remote))
+            (self.root/'demo').write_bytes(b'first\n')
+            self.git('add','demo')
+            real_call = tree.git.call
+            def local_transport(args,folder=None,**kwargs):
+                if any(op in args for op in ('pull','push','ls-remote')):
+                    self.assertEqual(self.git('remote','get-url','origin').strip(),str(remote))
+                    return subprocess.run(args,cwd=folder,capture_output=True,text=True,timeout=20)
+                return real_call(args,folder,**kwargs)
+            with patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
+                    patch.object(tree.git,'call',side_effect=local_transport):
+                out = self.inline_session(['A',*'Initial','ENTER','ENTER',*'APPLY','ENTER',
+                    'P',*'APPLY','ENTER','L',*'APPLY','ENTER','X'])
+            self.assertIn('PUSH | SUCCESS',out)
+            self.assertIn('PULL | SUCCESS',out)
+            self.assertEqual(self.git('rev-parse','HEAD'),self.git('--git-dir',str(remote),'rev-parse','main'))

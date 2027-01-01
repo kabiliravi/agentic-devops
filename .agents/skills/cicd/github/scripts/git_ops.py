@@ -268,6 +268,8 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
         if action in ('push','pull','clone') and authentication(result.stderr):
             print('Git authentication failed. No automatic retry.')
             ui.remember('pending',False)
+            if vars(ui).get('_commit_input'):
+                raise ValueError('Authentication failed. Open K in the repository menu, then retry.')
             if urlsplit(url).netloc in git_credentials.SITES and url.startswith('https://'):
                 from provider_access import menu
                 from forge_providers import PROVIDERS
@@ -445,10 +447,17 @@ def _dispatch(ui,key):
             run_history.reason(ui,'empty')
             raise ValueError('Stage changes first.')
         git('whitespace','Check staged whitespace',['diff','--cached','--check'])
-        message=ui.edit('Commit subject, blank line and explanation').strip()
+        reviewed = index_state(path)
+        if reviewed is None:
+            raise ValueError('Cannot read the staged changes.')
+        prompt = vars(ui).get('_commit_input')
+        message = prompt(path,None) if prompt else ui.edit('Commit subject, blank line and explanation').strip()
         if not message:
             raise Jump('BACK')
-        git('commit','Commit only the reviewed index',['commit','-m',message],True)
+        def verify_index():
+            if index_state(path)!=reviewed:
+                raise ValueError('Staged changes changed during review. Review the index again.')
+        execute(ui,'commit','Commit only the reviewed index',[*GIT,'commit','-m',message],path,url,True,guard=verify_index)
         git('head','Verify the new commit ID',['rev-parse','HEAD'])
     if key in ('P','U'):
         branch=read(['git','symbolic-ref','--short','HEAD'],path)

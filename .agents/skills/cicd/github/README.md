@@ -82,7 +82,18 @@ J browses immutable local commits. W from a local snapshot opens its current wor
 copy for a fresh review. Remote snapshots stay read-only.
 
 Use **S Stage**, **U Unstage** and **V Diff** in the browser or read-only working preview.
-When using S or U in the interactive browser, review the command below the file list.
+In the interactive browser, S, U, M, A, L and P keep the file list visible.
+Review each prompt below the list. M commits fully staged paths in your selection.
+With mixed changes, Enter uses only fully staged files. Type STAGE to include the
+remaining selected edits, including partially staged files. Review and approve staging
+separately. Cancelling the commit leaves any approved staging in place.
+
+Enter a commit subject and optional comment, or type /ai at the subject prompt.
+Type AI to open the configured assistant. Inspect the proposed input for secrets
+before authorizing transmission. It uses a filtered excerpt of the selected staged
+diff (up to 12,000 characters). A uses the full index as its scope. Edit the proposed
+subject and comment with arrow keys and Backspace. Enter accepts each field.
+Review the final command and type APPLY to commit. Esc cancels.
 PgUp and PgDn scroll through the output. Type APPLY to confirm or Esc to cancel.
 The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,

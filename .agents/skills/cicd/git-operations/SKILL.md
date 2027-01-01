@@ -82,3 +82,6 @@ Review literal paths and diffs before staging or committing. Push publishes the 
 Use + and - to check the current scope or clear marks. C groups checkout changes by folder.
 Review paths before bulk writes. F fetches origin, K previews incoming commits, and Y
 fast-forwards the current branch after approval. Marks apply only to file operations.
+M offers fully staged paths or a separate STAGE review for remaining edits. Review the
+subject and optional comment before APPLY. Use /ai only with explicit approval to
+send the reviewed staged diff excerpt. Never send credentials or unrelated content.

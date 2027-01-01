@@ -227,19 +227,28 @@ def manifest(engine,name,namespace,secret):
 def setup(app,engine):
     from db_client import notice
     action = app.menu(engine+' / Server setup',[
+        ('A','+','Authentication wizard | existing native server'),
         ('N','+','Native OS | selected machine or SSH VM'),('D','+','Docker | local port and named volume'),
         ('O','+','Podman | loopback and named volume'),('K','+','Kubernetes | single replica and persistent volume'),('S','>','Service status, start, stop or restart'),('B','<','Back')])
     if action=='B':
         return
+    from db_access import secure
+    if action=='A':
+        return secure(app,engine)
+    def offer():
+        if app.ask('Run authentication wizard on this native server? [y/N]').lower()=='y':
+            secure(app,engine)
     if action=='N':
         if engine=='mongodb' and (sys.platform=='win32' or sys.platform.startswith('linux') and
                 platform.freedesktop_os_release().get('VERSION_ID')=='13' and platform.freedesktop_os_release().get('ID')=='debian'):
             from preflight import setup as mongo_setup
             mongo_setup(app)
+            offer()
             return
         print('Development host only. Verify trusted vendor repositories, existing data, backups and service defaults first.')
         if reviewed(app,native(engine)):
             notice('Package command completed','Complete vendor initialization, restrict network access, then check service status and sign in.')
+            offer()
     elif action=='S':
         service = 'mongod' if engine=='mongodb' else 'mysql'
         if sys.platform=='win32':

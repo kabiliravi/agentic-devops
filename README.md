@@ -32,8 +32,9 @@ extension. Where script execution is permitted, `.\start.ps1` accepts the same s
 
 Open folders with Enter. Select **..** or press Esc to go up one level. The root has no parent row.
 Open **databases** and choose [MongoDB](.agents/skills/databases/mongodb/README.md)
-or [MySQL](.agents/skills/databases/mysql/README.md). J opens the browser on this machine without SSH.
-MongoDB grids offer J for JSON filters, export and import by ID. MySQL offers O to open SQL
+or [MySQL](.agents/skills/databases/mysql/README.md). J opens the browser on this machine without SSH. C opens saved connection strings.
+Use M then A for native authentication setup and U after login for users and roles.
+Both database grids offer J for JSON filters, export and import by ID or primary key. MySQL offers O to open SQL
 and Ctrl+S for file actions. After target selection D checks the driver, B connects
 and M opens server setup. Inside a database, Enter shows a paged grid, F combines
 filters, E edits a command batch, A opens administration, K backs up and T restores.

@@ -43,3 +43,21 @@ Preserve existing server data and volumes. K manages local sign-in and expiratio
 Use structured filters for untrusted input. The command editor can modify or delete data.
 Require explicit approval for destructive changes. Check permissions, current costs,
 network isolation and backup coverage. Keep production changes outside the setup wizard.
+
+## Authentication and access
+
+Choose **C** on the first screen for local connection strings or **K** on the selected
+machine. **N** starts a new connection. After signing in, press **U** in the database
+or object list for users, passwords, roles, memberships and privilege changes.
+Check the target, keep a recovery administrator and inspect grants after each change.
+Passwords are entered at hidden prompts. Rotate any saved login after password changes.
+
+On a native server choose **M**, then **A** to launch mysql_secure_installation.
+Review the utility prompts individually. Use provider controls for managed instances.
+Specify the host for each account and role. Grant or revoke privileges on global, database,
+table, column or routine scopes, assign roles, set default roles and inspect grants.
+Use the SQL editor for vendor-specific privileges. In a table grid **J** saves or loads
+filter presets and exports all matching rows as JSON. Imports accept up to 32 MiB of
+scalar rows with writable columns. Matching primary keys update supplied fields.
+Other rows insert. Supply every composite key field or omit the entire key for generated
+IDs. Use transactional tables and back up first. Dates and decimals export as strings.

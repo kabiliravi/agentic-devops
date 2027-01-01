@@ -119,3 +119,66 @@ def apply_documents(collection, docs):
             modified += result.modified_count
             inserted += int(result.upserted_id is not None)
     return f'{inserted} inserted, {matched} matched, {modified} modified'
+
+
+def sql_documents(session,name,obj,view):
+    from datetime import date,time,timedelta
+    from decimal import Decimal
+    def encode(value):
+        if isinstance(value,(date,time,timedelta,Decimal)):
+            return str(value)
+        raise ValueError('Binary or unsupported column. Use a native backup instead.')
+    offset = 0
+    yield '[\n'
+    while True:
+        rows = session.page(name,obj,view,offset,500)
+        for row in rows[:500]:
+            if offset:
+                yield ',\n'
+            yield json.dumps(row,default=encode,allow_nan=False)
+            offset += 1
+        if len(rows)<=500:
+            break
+    yield '\n]\n'
+
+
+def sql_import(session,name,obj,docs):
+    from contextlib import closing
+    from db_core import ident
+    meta = session.metadata(name,obj)
+    allowed = {r['COLUMN_NAME'] for r in meta if 'GENERATED' not in r['EXTRA'].replace('DEFAULT_GENERATED','')}
+    keys = [r['COLUMN_NAME'] for r in meta if r['COLUMN_KEY']=='PRI']
+    if not keys or not docs or not isinstance(docs,list):
+        raise ValueError('Import requires a primary key and a nonempty JSON array.')
+    for row in docs:
+        if (not isinstance(row,dict) or not row or not set(row)<=allowed or
+                any(type(v) not in (str,int,float,bool,type(None)) for v in row.values()) or
+                any(k in row for k in keys) and not all(row.get(k) is not None for k in keys)):
+            raise ValueError('Use writable columns, scalar values and either all primary key fields or none.')
+    table = ident(name)+'.'+ident(obj)
+    where = ' AND '.join(ident(k)+'=?' for k in keys)
+    inserts = updates = 0
+    session.db.start_transaction()
+    try:
+        with closing(session.db.cursor(prepared=True)) as cur:
+            for row in docs:
+                found = False
+                if keys[0] in row:
+                    values = tuple(row[k] for k in keys)
+                    cur.execute('SELECT 1 FROM '+table+' WHERE '+where+' FOR UPDATE',values)
+                    found = bool(cur.fetchall())
+                if found:
+                    change = [k for k in row if k not in keys]
+                    if change:
+                        sets = ','.join(ident(k)+'=?' for k in change)
+                        cur.execute('UPDATE '+table+' SET '+sets+' WHERE '+where,tuple(row[k] for k in change)+values)
+                        updates += cur.rowcount
+                else:
+                    columns = ','.join(map(ident,row))
+                    cur.execute('INSERT INTO '+table+' ('+columns+') VALUES ('+','.join(['?']*len(row))+')',tuple(row.values()))
+                    inserts += 1
+        session.db.commit()
+    except BaseException:
+        session.db.rollback()
+        raise
+    return f'{inserts} inserted, {updates} modified'

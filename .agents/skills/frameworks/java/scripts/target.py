@@ -594,6 +594,7 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
         if console:
             rows.append(('Z', 'Local logs'))
         if browser:
+            rows.insert(0, ('C', 'Connection explorer | saved database connection strings'))
             rows.insert(0, ('J', 'Browse databases from this machine | cloud, container or server'))
         rows.append(('X', 'Back'))
         if terminal and console and hasattr(console, 'menu_key'):
@@ -616,6 +617,9 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
         if choice == 'E' and folder.name=='linux-server-admin' and console:
             import ssh_access
             ssh_access.linux(console)
+            continue
+        if browser and choice == 'C':
+            browser('K')
             continue
         if browser and choice == 'J':
             browser()

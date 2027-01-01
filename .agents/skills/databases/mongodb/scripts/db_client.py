@@ -211,7 +211,10 @@ def results(app,title,rows):
 
 def exchange_json(app,session,name,obj,view):
     options = ['Save filter','Load filter','Export all matching documents','Import documents by _id']
-    _,choice = pick(app,'MongoDB JSON | '+name+'/'+obj,options)
+    sql = isinstance(session,core.MySQL)
+    if sql:
+        options[2:] = ['Export all matching rows','Import rows by primary key']
+    _,choice = pick(app,('MySQL' if sql else 'MongoDB')+' JSON | '+name+'/'+obj,options)
     if not choice:
         return view
     path = files.choose(app,pick,'.json',choice in (options[0],options[2]))
@@ -221,6 +224,20 @@ def exchange_json(app,session,name,obj,view):
         files.save(path,[files.preset(view)])
     elif choice==options[1]:
         return files.restore(files.read(path),view.fields)
+    elif sql and choice==options[2]:
+        files.save(path,files.sql_documents(session,name,obj,view))
+    elif sql:
+        docs = json.loads(files.read(path))
+        if isinstance(docs,dict):
+            docs = [docs]
+        if not isinstance(docs,list):
+            raise ValueError('Choose a JSON array of rows.')
+        print(safe(path),'->',safe(name),safe(obj),len(docs),'rows. Grid filters ignored. Nontransactional writes may persist.')
+        if app.ask('Update matching primary keys and insert new rows? [y/N]').lower()=='y':
+            summary = files.sql_import(session,name,obj,docs)
+            receipt(app,'row-import',True)
+            notice('Import complete',summary)
+        return view
     elif choice==options[2]:
         with closing(session.cursor(name,obj,view)) as cursor:
             files.save(path,files.documents(cursor))
@@ -362,7 +379,7 @@ def browse(app,c,password,session):
     name = None
     label = f"{c['engine']} | {c['user']}@{endpoint(c)}"
     while True:
-        actions = {'E':'Editor','A':'Admin','R':'Refresh'}
+        actions = {'U':'Users and roles','E':'Editor','A':'Admin','R':'Refresh'}
         if c['engine']=='mysql':
             actions['O']='Open SQL file'
         if name:
@@ -397,7 +414,7 @@ def browse(app,c,password,session):
                 grid(app,label+' / '+name+'/'+obj,
                      lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
                      lambda:editor(app,c,password,name,obj),meta,
-                     (lambda v:exchange_json(app,session,name,obj,v)) if c['engine']=='mongodb' else None)
+                     lambda v:exchange_json(app,session,name,obj,v))
             elif hit=='O':
                 path = files.choose(app,pick,'.sql')
                 if path:
@@ -406,6 +423,9 @@ def browse(app,c,password,session):
                 meta()
             elif hit=='E':
                 editor(app,c,password,name,obj)
+            elif hit=='U':
+                from db_access import manage
+                manage(app,c,session,name)
             elif hit=='A':
                 administer(app,c,password,name,obj)
             elif hit in ('K','T'):
@@ -430,10 +450,10 @@ def connection_rows(profiles):
     return rows
 
 
-def explorer(app,engine):
+def explorer(app,engine,show_empty=False):
     old = app.data.get('database_profile')
     profiles = app.data.get('database_connections',[old] if old else [])
-    while profiles:
+    while profiles or show_empty:
         rows = connection_rows(profiles)
         if any(c['engine']!=engine for c in rows.values()):
             raise ValueError('Unexpected engine in saved connections.')
@@ -462,7 +482,7 @@ def explorer(app,engine):
 
 
 def client(app,engine,manage=False):
-    old,edit = explorer(app,engine)
+    old,edit = explorer(app,engine,manage)
     if old is None:
         return
     if manage and not drivers(app,engine,True,connecting=True):

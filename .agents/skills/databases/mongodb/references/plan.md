@@ -57,3 +57,23 @@ before retrying a failed deployment. Back up the data and preserve named volumes
 and claims. With explicit approval remove only the new workloads and service.
 Verify original service settings and listener state. Package removal does not
 undo writes. Restore a tested backup to an isolated target before replacing data.
+
+## Authentication and access
+
+Choose **C** on the first screen for local connection strings or **K** on the selected
+machine. **N** starts a new connection. After signing in, press **U** in the database
+or object list for users, passwords, roles, memberships and privilege changes.
+Check the target, keep a recovery administrator and inspect grants after each change.
+Passwords are entered at hidden prompts. Rotate any saved login after password changes.
+
+For an existing standalone Linux mongod choose **M**, then **A** on the server.
+The wizard checks the local systemd service, loopback binding, default port and /etc/mongod.conf.
+It creates the first userAdminAnyDatabase administrator or verifies an existing administrator.
+After confirmation it saves a configuration backup, enables authorization, restarts mongod
+and checks both login and denial of anonymous user listing. Schedule downtime, back up
+data and prepare application credentials first. If verification fails, inspect the service
+and backup before recovery. Restoring the original settings can disable authorization.
+Use provider tools for managed clusters and platform-specific setup for other deployments.
+MongoDB grants privileges through roles. Create a role, grant resource actions, then
+assign it to a user or another role. Grant readWrite on the application database to a
+separate application user when needed.

@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Reviewed account and role changes on the selected database connection."""
+from contextlib import closing
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+import db_core as core
+
+ACTIONS = ['List accounts','List roles and memberships','Inspect grants','Create user','Set password',
+           'Drop user','Create role','Drop role','Grant role','Revoke role','Grant privileges','Revoke privileges']
+
+
+def password(app):
+    value = app.ask('New password',secret=True)
+    if not value or not value.isprintable() or value != app.ask('Confirm new password',secret=True):
+        raise ValueError('Enter matching nonempty printable passwords.')
+    return value
+
+
+def field(app,label,default=''):
+    value = app.ask(label,default=default)
+    if not value or not value.isprintable():
+        raise ValueError('A name is required.')
+    return value
+
+
+def mongo_plan(app,action,db):
+    if action=='List accounts':
+        return {'usersInfo':1}
+    if action=='List roles and memberships':
+        return {'rolesInfo':1,'showBuiltinRoles':True,'showPrivileges':True}
+    role = action in ('Create role','Drop role','Grant privileges','Revoke privileges')
+    if action in ('Grant role','Revoke role','Inspect grants'):
+        role = app.ask('Target is a role? [y/N]').lower()=='y'
+    target = field(app,'Target role' if role else 'Target username')
+    if action=='Inspect grants':
+        return {'rolesInfo' if role else 'usersInfo':target,'showPrivileges':True}
+    if action=='Create user':
+        return {'createUser':target,'roles':[]}
+    if action=='Set password':
+        return {'updateUser':target}
+    if action=='Create role':
+        return {'createRole':target,'roles':[],'privileges':[]}
+    if action.startswith('Drop'):
+        return {'dropRole' if role else 'dropUser':target}
+    grant = action.startswith('Grant')
+    if action.endswith('role'):
+        key = ('grantRolesTo' if grant else 'revokeRolesFrom')+('Role' if role else 'User')
+        return {key:target,'roles':[{'role':field(app,'Assigned role, e.g. read or readWrite'),
+                                    'db':field(app,'Role database',db)}]}
+    scope = field(app,'Resource DATABASE, COLLECTION, ALL databases or CLUSTER','DATABASE').upper()
+    if scope=='CLUSTER':
+        resource = {'cluster':True}
+    elif scope in ('DATABASE','COLLECTION','ALL'):
+        resource = {'db':'' if scope=='ALL' else field(app,'Resource database',db),
+                    'collection':field(app,'Collection') if scope=='COLLECTION' else ''}
+    else:
+        raise ValueError('Unknown resource type.')
+    actions = [s.strip() for s in field(app,'Comma-separated MongoDB actions, e.g. find,insert').split(',')]
+    if not all(re.fullmatch('[a-zA-Z][a-zA-Z0-9]*',s) for s in actions):
+        raise ValueError('Use action names only.')
+    return {'grantPrivilegesToRole' if grant else 'revokePrivilegesFromRole':target,
+            'privileges':[{'resource':resource,'actions':actions}]}
+
+
+def account(app,label):
+    name = field(app,label)
+    host = field(app,'Account host | % means any host','localhost')
+    if not re.fullmatch(r'[A-Za-z0-9_.@+-]+',name) or not re.fullmatch(r'[A-Za-z0-9.:%_-]+',host):
+        raise ValueError('Unsupported account or host characters.')
+    return "'"+name+"'@'"+host+"'"
+
+
+def mysql_plan(app,action):
+    if action=='List accounts':
+        return 'SELECT User,Host,account_locked,plugin FROM mysql.user'
+    if action=='List roles and memberships':
+        return 'SELECT FROM_USER,FROM_HOST,TO_USER,TO_HOST,WITH_ADMIN_OPTION FROM mysql.role_edges'
+    target = account(app,'Target account or role name')
+    simple = {'Inspect grants':'SHOW GRANTS FOR ','Create user':'CREATE USER ','Set password':'ALTER USER ',
+              'Drop user':'DROP USER ','Create role':'CREATE ROLE ','Drop role':'DROP ROLE ',
+              'Lock user':'ALTER USER ','Unlock user':'ALTER USER '}
+    if action in simple:
+        suffix = {'Lock user':' ACCOUNT LOCK','Unlock user':' ACCOUNT UNLOCK'}.get(action,'')
+        return simple[action]+target+suffix
+    if action=='Rename account or role':
+        return 'RENAME USER '+target+' TO '+account(app,'New account or role')
+    grant = action.startswith('Grant')
+    if action=='Set default roles':
+        mode = field(app,'ALL, NONE or ONE','ALL').upper()
+        if mode not in ('ALL','NONE','ONE'):
+            raise ValueError('Invalid role mode.')
+        return 'SET DEFAULT ROLE '+(account(app,'Role') if mode=='ONE' else mode)+' TO '+target
+    if action.endswith('role'):
+        body = account(app,'Assigned role name')
+        if grant and app.ask('Allow role delegation? [y/N]').lower()=='y':
+            return 'GRANT '+body+' TO '+target+' WITH ADMIN OPTION'
+    else:
+        privileges = [x.strip().upper() for x in field(app,'Privileges separated by commas, e.g. SELECT,UPDATE').split(',')]
+        allowed = set('SELECT INSERT UPDATE DELETE CREATE DROP INDEX ALTER EXECUTE REFERENCES TRIGGER EVENT PROCESS RELOAD FILE SHUTDOWN SUPER REPLICATION_SLAVE_ADMIN'.split())
+        allowed.update(['ALL PRIVILEGES','CREATE USER','CREATE ROLE','DROP ROLE','CREATE VIEW','SHOW VIEW',
+                        'CREATE ROUTINE','ALTER ROUTINE','CREATE TEMPORARY TABLES','LOCK TABLES','SHOW DATABASES',
+                        'REPLICATION CLIENT','REPLICATION SLAVE','CREATE TABLESPACE','SYSTEM_USER','ROLE_ADMIN'])
+        if not set(privileges)<=allowed:
+            raise ValueError('Unsupported privilege. Use a reviewed SQL batch for other server-specific grants.')
+        scope = field(app,'GLOBAL, DATABASE, TABLE, COLUMN, FUNCTION or PROCEDURE','DATABASE').upper()
+        if scope not in ('GLOBAL','DATABASE','TABLE','COLUMN','FUNCTION','PROCEDURE'):
+            raise ValueError('Invalid scope.')
+        resource = '*.*'
+        if scope!='GLOBAL':
+            db = field(app,'Database')
+            if scope=='DATABASE' and any(s in db for s in ('%','_','\\')):
+                raise ValueError('Database grant patterns need manual review in the SQL editor.')
+            resource = core.ident(db)+'.'+('*' if scope=='DATABASE' else core.ident(field(app,'Object name')))
+        if scope in ('FUNCTION','PROCEDURE'):
+            resource = scope+' '+resource
+        if scope=='COLUMN':
+            column = core.ident(field(app,'Column'))
+            privileges = [x+' ('+column+')' for x in privileges]
+        body = ', '.join(privileges)+' ON '+resource
+        if grant and app.ask('Allow privilege delegation? [y/N]').lower()=='y':
+            return 'GRANT '+body+' TO '+target+' WITH GRANT OPTION'
+    return ('GRANT '+body+' TO ' if grant else 'REVOKE '+body+' FROM ')+target
+
+
+def manage(app,c,session,name):
+    from db_client import pick,results,receipt,safe
+    sql = c['engine']=='mysql'
+    choices = ACTIONS+(['Set default roles','Lock user','Unlock user','Rename account or role'] if sql else [])
+    _,action = pick(app,'Users and roles | '+safe(c['host']),choices)
+    if not action:
+        return
+    db = None if sql else field(app,'Database owning the user or role',name or 'admin')
+    plan = mysql_plan(app,action) if sql else mongo_plan(app,action,db)
+    write = action not in ACTIONS[:3]
+    if write:
+        print(safe(c['host']),c['port'],safe(db or ''),action,safe(plan))
+        if app.ask('Apply change now? Check admin recovery access first [y/N]').lower()!='y':
+            return
+    secret = password(app) if action in ('Create user','Set password') else None
+    if sql:
+        with closing(session.db.cursor()) as cur:
+            if secret:
+                cur.execute(plan+' IDENTIFIED BY %s',(secret,))
+            else:
+                cur.execute(plan)
+            rows = [dict(zip(cur.column_names,row)) for row in cur.fetchall()] if cur.with_rows else []
+    else:
+        if secret:
+            plan['pwd'] = secret
+        reply = session.db[db].command(plan)
+        rows = reply.get('users',reply.get('roles',[]))
+    receipt(app,'database-access',True)
+    results(app,action,[{'Result':'Applied. Inspect grants to verify.'}] if write else rows)
+
+
+def check_native(options):
+    parsed = options['parsed']
+    net = parsed.get('net',{})
+    if (parsed.get('config')!='/etc/mongod.conf' or parsed.get('replication') or parsed.get('sharding')
+            or net.get('bindIp') not in ('127.0.0.1','localhost') or net.get('port',27017)!=27017
+            or parsed.get('security') or net.get('tls')):
+        raise ValueError('Only a standalone loopback mongod with default port and /etc/mongod.conf is supported.')
+
+
+def secure(app,engine):
+    from db_client import drivers,notice,receipt
+    if engine=='mysql':
+        exe = shutil.which('mysql_secure_installation')
+        if not exe:
+            raise ValueError('Install the MySQL server utilities including mysql_secure_installation on this server.')
+        print('Local MySQL hardening. Review root authentication, anonymous accounts, remote root and test database removal.')
+        if app.ask('Run '+exe+' interactively? [y/N]').lower()=='y':
+            subprocess.run([exe,'--no-defaults','--host=localhost'],check=True)
+            receipt(app,'mysql-hardening',True)
+            notice('Utility completed','Connect with B and inspect accounts and grants with U.')
+        return
+    if not drivers(app,engine,True,connecting=True):
+        return
+    from pymongo import MongoClient
+    from pymongo.errors import OperationFailure,PyMongoError
+    def local(**kwargs):
+        return MongoClient('127.0.0.1',27017,serverSelectionTimeoutMS=4000,**kwargs)
+    with local() as client:
+        try:
+            options = client.admin.command('getCmdLineOpts')
+        except OperationFailure as exc:
+            if exc.code!=13:
+                raise
+            notice('Anonymous administration denied','Sign in with B using a database administrator, then choose U for accounts and roles.')
+            return
+        if not sys.platform.startswith('linux'):
+            raise ValueError('Automatic restart requires native Linux systemd. Use the MongoDB access control guide for this platform.')
+        check_native(options)
+        path = Path('/etc/mongod.conf')
+        if path.is_symlink() or path.stat().st_uid!=0 or path.stat().st_mode & 0o022:
+            raise ValueError('Expected a root-owned protected /etc/mongod.conf.')
+        original = path.read_bytes()
+        if re.search(rb'(?m)^\s*(?:security\s*:|\.\.\.|---)',original):
+            raise ValueError('Review existing YAML security settings or document markers manually.')
+        def pid():
+            return int(subprocess.check_output(['/usr/bin/systemctl','show','mongod.service','-p','MainPID','--value']))
+        server = client.admin.command('serverStatus')['pid']
+        if pid()!=server:
+            raise ValueError('Listener does not match mongod.service.')
+        users = client.admin.command('usersInfo',1)['users']
+        print('Anonymous administration is possible. Local admin accounts:',len(users))
+        user = field(app,'Administrator in admin | existing name or new first administrator')
+        existing = next((x for x in users if x['user']==user),None)
+        if existing:
+            secret = app.ask('Existing administrator password',secret=True)
+        else:
+            if users:
+                raise ValueError('Use an existing admin account. Review users with B and U first.')
+            if app.ask('Create '+user+' with userAdminAnyDatabase in admin? [y/N]').lower()!='y':
+                return
+            secret = password(app)
+            client.admin.command('createUser',user,pwd=secret,roles=[{'role':'userAdminAnyDatabase','db':'admin'}])
+            print('Account created. Authorization still needs to be enabled.')
+    def verify():
+        with local(username=user,password=secret,authSource='admin') as client:
+            info = client.admin.command('connectionStatus')['authInfo']
+            if not any(x['user']==user and x['db']=='admin' for x in info['authenticatedUsers']) or not any(
+                    r['db']=='admin' and r['role'] in ('root','userAdminAnyDatabase') for r in info['authenticatedUserRoles']):
+                raise ValueError('Could not verify an admin with root or userAdminAnyDatabase. No restart requested.')
+    verify()
+    suffix = '.before-auth-'+str(time.time_ns())
+    backup = str(path)+suffix
+    print('Verified login. Enable security.authorization and restart mongod.service. Existing apps will need credentials.')
+    print('Back up data first. Config backup:',backup)
+    if app.ask('Enable access control and restart now? [y/N]').lower()!='y':
+        return
+    if path.read_bytes()!=original or pid()!=server:
+        raise ValueError('Configuration or service changed. Review again.')
+    import os
+    sudo = ['/usr/bin/sudo'] if os.geteuid() else []
+    try:
+        subprocess.run(sudo+['/usr/bin/sed','-i'+suffix,r'$a\security:\n  authorization: enabled',str(path)],check=True)
+        subprocess.run(sudo+['/usr/bin/systemctl','restart','mongod.service'],check=True)
+        verify()
+        with local() as client:
+            try:
+                client.admin.command('usersInfo',1)
+            except OperationFailure as exc:
+                if exc.code!=13:
+                    raise
+            else:
+                raise ValueError('Anonymous user listing still permitted.')
+    except (OSError,subprocess.SubprocessError,PyMongoError,ValueError) as exc:
+        raise ValueError('Setup incomplete. Check mongod.service and /etc/mongod.conf. Original config if created: '+backup+
+                         '. Keep access restricted during recovery.') from exc
+    receipt(app,'mongodb-authorization',True)
+    notice('Authorization verified','B connects using the administrator in admin. U manages users and roles. Grant a separate account the required data roles.')

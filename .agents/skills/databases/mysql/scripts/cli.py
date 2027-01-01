@@ -25,10 +25,10 @@ def check(ui):
     return missing
 
 
-def local_browser():
+def local_browser(action="B"):
     from db_client import dispatch
     try:
-        dispatch(UI(NAME), NAME, 'B')
+        dispatch(UI(NAME), NAME, action)
     except Jump:
         return
 
@@ -40,9 +40,9 @@ def main():
         try:
             title = 'MongoDB' if NAME=='mongodb' else 'MySQL'
             actions = [('B','>','Connect and browse databases | data, editor and administration'),
-                       ('K','>','Connection explorer | open, add, edit or forget'),
+                       ('K','>','Connection explorer | saved connection strings'),
                        ('D','+','Check or install client driver'),
-                       ('M','+',title+' setup | native, Docker, Kubernetes and services'),
+                       ('M','+',title+' setup and authentication wizard | native, Docker, Kubernetes and services'),
                        ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),
                        ('P','>','Review plan')]
             actions.extend(run_history.ACTIONS)

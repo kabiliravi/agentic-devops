@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import unittest
+from unittest.mock import Mock,patch
+import runtime
+import db_access as access
+import db_client
+import db_files
+
+
+def answers(*values):
+    app = Mock()
+    app.ask.side_effect = values
+    return app
+
+
+class AccessTests(unittest.TestCase):
+    def test_empty_explorer(self):
+        with patch.object(db_client,'pick',return_value=('N',None)) as pick:
+            self.assertEqual(db_client.explorer(Mock(data={}),'mongodb',True),({},True))
+            self.assertEqual(pick.call_args.args[2],[])
+
+    def test_local_only(self):
+        options = {'parsed':{'config':'/etc/mongod.conf','net':{'bindIp':'127.0.0.1'}}}
+        access.check_native(options)
+        options['parsed']['replication'] = {'replSetName':'r'}
+        with self.assertRaises(ValueError):
+            access.check_native(options)
+        options['parsed'].pop('replication')
+        options['parsed']['net']['bindIp']='0.0.0.0'
+        with self.assertRaises(ValueError):
+            access.check_native(options)
+
+    def test_nested_roles(self):
+        plan = access.mongo_plan(answers('y','staff','read','sales'),'Grant role','admin')
+        self.assertEqual(plan,{'grantRolesToRole':'staff','roles':[{'role':'read','db':'sales'}]})
+        revoke = access.mongo_plan(answers('n','dev','read','sales'),'Revoke role','admin')
+        self.assertEqual(revoke['revokeRolesFromUser'],'dev')
+
+    def test_scopes(self):
+        plan = access.mongo_plan(answers('dev','collection','sales','items','find,insert'),'Grant privileges','admin')
+        self.assertEqual(plan['privileges'][0]['resource'],{'db':'sales','collection':'items'})
+        q = access.mysql_plan(answers('dev','localhost','SELECT','COLUMN','sales','items','sku','n'),'Grant privileges')
+        self.assertEqual(q,"GRANT SELECT ("+access.core.ident('sku')+") ON "+access.core.ident('sales')+'.'+access.core.ident('items')+" TO 'dev'@'localhost'")
+
+    def test_reject_invalid(self):
+        with self.assertRaises(ValueError):
+            access.mysql_plan(answers("bad'","localhost"),'Create user')
+        with self.assertRaises(ValueError):
+            access.mysql_plan(answers('dev','localhost','INVALID'),'Grant privileges')
+        with self.assertRaises(ValueError):
+            access.password(answers('one','two'))
+
+    def test_cancel(self):
+        db = Mock()
+        with patch.object(db_client,'pick',return_value=('ENTER','Drop user')):
+            access.manage(answers('dev','localhost','n'),dict(engine='mysql',host='localhost',port=3306),db,None)
+        db.db.cursor.assert_not_called()
+
+    def test_utility(self):
+        with patch.object(access.shutil,'which',return_value='mysql_secure_installation'),patch.object(access.subprocess,'run') as run:
+            access.secure(answers('n'),'mysql')
+            run.assert_not_called()
+
+    def test_sql_import(self):
+        session = Mock()
+        session.metadata.return_value = [dict(COLUMN_NAME=k,COLUMN_KEY='PRI' if k=='id' else '',EXTRA='') for k in ('id','text')]
+        cur = session.db.cursor.return_value
+        cur.fetchall.return_value = [(1,)]
+        cur.rowcount = 1
+        db_files.sql_import(session,'demo','items',[{'id':1,'text':'bound value'},{'text':'new value'}])
+        self.assertEqual(cur.execute.call_args_list[1].args[1],('bound value',1))
+        self.assertNotIn('bound value',cur.execute.call_args_list[1].args[0])
+        session.db.commit.assert_called_once()
+        with self.assertRaises(ValueError):
+            db_files.sql_import(session,'demo','items',[{'bad':1}])
+
+    def test_native_restart_only_after_verified_login(self):
+        import sys
+        from unittest.mock import MagicMock
+        class Denied(Exception):
+            code = 13
+        driver = MagicMock()
+        command = driver.MongoClient.return_value.__enter__.return_value.admin.command
+        info = {'authInfo':{'authenticatedUsers':[{'user':'operator','db':'admin'}],
+                            'authenticatedUserRoles':[{'role':'userAdminAnyDatabase','db':'admin'}]}}
+        command.side_effect = [{'parsed':{'config':'/etc/mongod.conf','net':{'bindIp':'127.0.0.1'}}},
+                               {'pid':42},{'users':[]},{},info,info,Denied()]
+        errors = Mock(OperationFailure=Denied,PyMongoError=Denied)
+        with (patch.dict(sys.modules,{'pymongo':driver,'pymongo.errors':errors}),
+              patch.object(access.sys,'platform','linux'),patch.object(access,'Path') as path,
+              patch.object(access.subprocess,'check_output',return_value=b'42'),
+              patch.object(access.subprocess,'run') as run,patch('os.geteuid',return_value=1000,create=True),
+              patch.object(db_client,'drivers',return_value=True),patch.object(db_client,'receipt'),
+              patch.object(db_client,'notice')):
+            path.return_value.is_symlink.return_value = False
+            path.return_value.stat.return_value = Mock(st_uid=0,st_mode=0o644)
+            path.return_value.read_bytes.return_value = b'net: {}'
+            access.secure(answers('operator','y','dummy','dummy','y'),'mongodb')
+            self.assertEqual(run.call_count,2)
+            self.assertEqual(run.call_args.args[0][-2:],['restart','mongod.service'])
+            self.assertNotIn('dummy',str(run.call_args_list))
+            self.assertEqual(command.call_count,7)

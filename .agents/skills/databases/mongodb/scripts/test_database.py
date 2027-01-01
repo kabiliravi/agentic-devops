@@ -166,7 +166,8 @@ class DatabaseTests(unittest.TestCase):
         now = datetime(2027,1,1,12,34,56,tzinfo=timezone.utc)
         for engine,ext in tools.SUFFIX.items():
             path = tools.destination(Path('.'),engine,'demo','qa',now)
-            self.assertEqual(path.name,'demo-qa-20270101T123456Z'+ext)
+            stem = 'demo-qa-localhost-20270101123456-'+str(int(now.timestamp()*1000))
+            self.assertEqual(path,Path(stem+'.sql') if engine=='mysql' else Path(stem)/'demo.archive.gz')
         with self.assertRaises(ValueError):
             tools.destination(Path('.'),'mysql','demo','../oops')
 
@@ -182,7 +183,7 @@ class DatabaseTests(unittest.TestCase):
                     kw['stdout'].write(b'fixture')
                 with patch.object(tools.subprocess,'run',side_effect=dump):
                     tools.transfer(app,c,'dummy-secret','demo',False)
-                path = next(root.glob('*'+tools.SUFFIX[engine]))
+                path = next(root.rglob('*'+tools.SUFFIX[engine]))
                 self.assertEqual(path.read_bytes(),b'fixture')
                 app.ask.side_effect = [str(path),'RESTORE']
                 with patch.object(tools.subprocess,'run') as restore:
@@ -200,6 +201,32 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tools.manifest('mysql','bad name','qa','login')
 
+
+
+    def test_create_site(self):
+        app,session = Mock(),Mock()
+        site = '114f1528-1819-4f08-b216-d6f080a85e8a'
+        db = Mock()
+        session.db = {site:db}
+        with patch.object(client,'notice'),patch.object(client,'receipt'):
+            app.ask.side_effect = [site,'document_defs, forms','n']
+            self.assertIsNone(client.create_mongo(app,session,None,[]))
+            db.command.assert_not_called()
+            app.ask.side_effect = [site,'document_defs, forms','y']
+            self.assertEqual(client.create_mongo(app,session,None,[]),site)
+            self.assertEqual([call.args[0] for call in db.command.call_args_list],
+                             [{'create':'document_defs'},{'create':'forms'}])
+
+    def test_admin_template_review(self):
+        app = Mock()
+        app.ask.side_effect = ['RUN','n']
+        config = core.profile('mongodb','localhost',27017,'tester','admin',False)
+        with (patch.object(client,'pick',return_value=('ENTER','Connection status')),
+              patch.object(client.text_editor,'code_view',return_value='SAVE'),
+              patch.object(core,'connect') as connect,patch.object(client,'receipt')):
+            client.administer(app,config,'dummy',None,None)
+            args = connect.return_value.run.call_args.args
+            self.assertEqual(json.loads(args[1].rstrip(';')),{'connectionStatus':1})
 
 if __name__=='__main__':
     unittest.main()

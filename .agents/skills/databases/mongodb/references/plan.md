@@ -145,3 +145,15 @@ A database may be empty or have no visible collections. Press **B** to return.
 
 Enter or 1 chooses one month for encrypted login reuse. The browser confirms
 the expiration date after the credential store succeeds.
+
+## Create a database or collection
+
+Press **N** in Databases. Enter a database name or website UUID and comma-separated
+first collection names. Confirm once. MongoDB creates the database with the first
+collection. Inside the database press **N** to add collections. The account needs
+createCollection access. Partial creation can survive an error.
+
+**E** edits JSON commands on the highlighted database or opened collection. Try
+{"ping":1} first. **A** opens server, database or collection command templates for
+review. Press Ctrl+S then type RUN to execute. Ctrl+X cancels. Use JSON objects,
+not shell expressions. Only run trusted commands.

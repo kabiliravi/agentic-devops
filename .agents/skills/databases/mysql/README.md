@@ -60,8 +60,8 @@ concatenate untrusted input into a batch. Server audit logs may retain statement
 ## Backups and recovery
 
 Install mysqldump and mysql on the client host. Select an existing private absolute directory
-and an environment such as qa. A successful backup produces a UTC filename like
-`orders-qa-20270101T153045Z.sql`. Use a filesystem supporting hard links.
+and an environment such as qa. A successful backup produces a name using client local time and epoch milliseconds.
+The filename follows db-env-host-yyyyMMddHHmmss-epochMillis.sql. Use a filesystem supporting hard links.
 No existing backup is replaced. Protect backups with encrypted storage.
 The tools receive the password in a temporary, access-restricted option file.
 The file is removed on normal exit. Protect the target's temporary storage.

@@ -166,7 +166,8 @@ class DatabaseTests(unittest.TestCase):
         now = datetime(2027,1,1,12,34,56,tzinfo=timezone.utc)
         for engine,ext in tools.SUFFIX.items():
             path = tools.destination(Path('.'),engine,'demo','qa',now)
-            self.assertEqual(path.name,'demo-qa-20270101T123456Z'+ext)
+            stem = 'demo-qa-localhost-20270101123456-'+str(int(now.timestamp()*1000))
+            self.assertEqual(path,Path(stem+'.sql') if engine=='mysql' else Path(stem)/'demo.archive.gz')
         with self.assertRaises(ValueError):
             tools.destination(Path('.'),'mysql','demo','../oops')
 
@@ -182,7 +183,7 @@ class DatabaseTests(unittest.TestCase):
                     kw['stdout'].write(b'fixture')
                 with patch.object(tools.subprocess,'run',side_effect=dump):
                     tools.transfer(app,c,'dummy-secret','demo',False)
-                path = next(root.glob('*'+tools.SUFFIX[engine]))
+                path = next(root.rglob('*'+tools.SUFFIX[engine]))
                 self.assertEqual(path.read_bytes(),b'fixture')
                 app.ask.side_effect = [str(path),'RESTORE']
                 with patch.object(tools.subprocess,'run') as restore:

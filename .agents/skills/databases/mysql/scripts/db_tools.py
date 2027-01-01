@@ -25,11 +25,20 @@ def path_for(value,folder=False):
     return path
 
 
-def destination(root,engine,name,environment,now=None):
+def destination(root,engine,name,environment,now=None,host='localhost'):
     if not all(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}',v) for v in (name,environment)):
         raise ValueError('Use letters, digits, underscores and hyphens for database and environment.')
-    stamp = (now or datetime.now(timezone.utc)).strftime('%Y%m%dT%H%M%SZ')
-    return root/(name+'-'+environment+'-'+stamp+SUFFIX[engine])
+    host = host.removeprefix('mongodb+srv://').replace(':','_')
+    if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9._-]*',host):
+        raise ValueError('Invalid backup host label.')
+    when = now or datetime.now().astimezone()
+    stamp = when.strftime('%Y%m%d%H%M%S')+'-'+str(int(when.timestamp()*1000))
+    stem = name+'-'+environment+'-'+host+'-'+stamp
+    if len(stem)>235:
+        raise ValueError('Backup name too long. Use shorter database or environment labels.')
+    if engine=='mysql':
+        return root/(stem+'.sql')
+    return root/stem/(name+SUFFIX[engine])
 
 
 def protect(path):
@@ -61,13 +70,13 @@ def transfer(app,c,password,name,restore):
         if not path.name.endswith(SUFFIX[engine]) or path.stat().st_nlink!=1:
             raise ValueError('Check the backup type. Linked files are refused.')
         destination(path.parent,engine,name,'check')
-        if not sql and not path.name.startswith(name+'-'):
+        if not sql and not (path.name.startswith(name+'-') or path.name==name+SUFFIX[engine]):
             raise ValueError('Choose an archive for this database.')
         print('Trusted backups only. Restore can execute SQL, overwrite data or partially apply. Back up first.')
     else:
         root = path_for(app.ask('Absolute backup directory on this target'),True)
-        path = destination(root,engine,name,app.ask('Environment (dev, qa, staging or prod)'))
-        if path.exists():
+        path = destination(root,engine,name,app.ask('Environment (dev, qa, staging or prod)'),host=c['host'])
+        if path.exists() or (not sql and path.parent.exists()):
             raise ValueError('Backup exists. Choose another name or wait one second.')
     print(tool,c['host'],c['port'],name,path)
     print('This uses a temporary, access-restricted password file on this client. Protect backups and temporary storage.')
@@ -105,6 +114,9 @@ def transfer(app,c,password,name,restore):
             with path.open('rb') as source:
                 subprocess.run(args,stdin=source,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
         else:
+            if not sql:
+                path.parent.mkdir(mode=0o700)
+                protect(path.parent)
             with tempfile.TemporaryDirectory(dir=path.parent) as stage:
                 temp = Path(stage)/'dump'
                 protect(Path(stage))

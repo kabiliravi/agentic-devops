@@ -64,8 +64,8 @@ concatenate untrusted input into a batch. Server audit logs may retain statement
 ## Backups and recovery
 
 Install mongodump and mongorestore on the client host. Select an existing private absolute directory
-and an environment such as qa. A successful backup produces a UTC filename like
-`orders-qa-20270101T153045Z.archive.gz`. Use a filesystem supporting hard links.
+and an environment such as qa. A successful backup produces a name using client local time and epoch milliseconds.
+The folder follows db-env-host-yyyyMMddHHmmss-epochMillis and contains db.archive.gz. Use a filesystem supporting hard links.
 No existing backup is replaced. Protect backups with encrypted storage.
 The tools receive the password in a temporary, access-restricted option file.
 The file is removed on normal exit. Protect the target's temporary storage.
@@ -179,3 +179,15 @@ A database may be empty or have no visible collections. Press **B** to return.
 
 Enter or 1 chooses one month for encrypted login reuse. The browser confirms
 the expiration date after the credential store succeeds.
+
+## Create a database or collection
+
+Press **N** in Databases. Enter a database name or website UUID and comma-separated
+first collection names. Confirm once. MongoDB creates the database with the first
+collection. Inside the database press **N** to add collections. The account needs
+createCollection access. Partial creation can survive an error.
+
+**E** edits JSON commands on the highlighted database or opened collection. Try
+{"ping":1} first. **A** opens server, database or collection command templates for
+review. Press Ctrl+S then type RUN to execute. Ctrl+X cancels. Use JSON objects,
+not shell expressions. Only run trusted commands.

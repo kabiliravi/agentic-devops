@@ -39,6 +39,8 @@ def failure(exc):
         if 'certificate' in reason or 'ssl' in reason or 'tls' in reason:
             return 'MongoDB TLS failed. Verify the server certificate, hostname, CA and TLS configuration.'
         return 'MongoDB unreachable. Check DNS, port and listener. For a loopback-only VM use SSH then B and 127.0.0.1.'
+    if isinstance(exc,json.JSONDecodeError):
+        return f'Invalid JSON at line {exc.lineno}, column {exc.colno}. Use double-quoted keys and separate command objects with semicolons.'
     if isinstance(exc,ImportError):
         return 'Choose D to install client drivers on this target, then reconnect.'
     if type(exc) in (ValueError,FileNotFoundError):
@@ -273,7 +275,7 @@ def editor(app,c,password,name,obj=None,initial=None):
     label = f"{c['user']}@{endpoint(c)}/{name or '(server)'}"
     while True:
         buf = text_editor.Buffer(source,100000)
-        action = text_editor.code_view(('Ctrl+S review / save / load | ' if sql else 'Ctrl+S review | ')+label,'query.sql' if sql else 'command.json',
+        action = text_editor.code_view(('Ctrl+S review / save / load | ' if sql else 'JSON | Ctrl+S then RUN | Ctrl+X cancel | ')+label,'query.sql' if sql else 'command.json',
                                        buf,editable=True,new_file=True)
         if action!='SAVE' or not buf.text.strip():
             return
@@ -293,7 +295,7 @@ def editor(app,c,password,name,obj=None,initial=None):
             except (ValueError,OSError) as exc:
                 notice('SQL file stopped',failure(exc))
             continue
-        if choice!='RUN':
+        if choice.upper()!='RUN':
             continue
         try:
             session = core.connect(c,password)
@@ -304,7 +306,7 @@ def editor(app,c,password,name,obj=None,initial=None):
             if isinstance(exc,Jump):
                 raise
             receipt(app,'database-command',False)
-            notice('Batch stopped',failure(exc))
+            notice('Batch stopped',failure(exc)+(' Check I for roles on '+safe(name or 'admin')+'.' if getattr(exc,'code',None)==13 else ''))
         if app.ask('Edit this batch again? [y/N]').lower()!='y':
             return
 
@@ -363,15 +365,48 @@ def administer(app,c,password,name,obj):
                               'Query plan':{'explain':{'find':obj,'filter':{}}},
                               'Drop index':{'dropIndexes':obj,'index':'index_name'},
                               'Drop collection':{'drop':obj}})
-    _,choice = pick(app,'Administration | review in editor',list(templates))
+    _,choice = pick(app,'Admin templates | Enter edits | Ctrl+S then RUN executes',list(templates))
     if choice:
         value = templates[choice]
         if value is None:
             name = app.ask('New database name')
-            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]{0,62}',name):
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,63}',name):
                 raise ValueError('Use a short database name without special characters.')
-            value = {'create':'new_collection'}
+            value = {'create':app.ask('First collection name',default='new_collection')}
         editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2)+';')
+
+
+def create_mongo(app,session,name,existing):
+    database = name or app.ask('New database name or website UUID (blank cancels)').strip()
+    if not database:
+        return name
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,63}',database):
+        raise ValueError('Use letters, digits, hyphens or underscores, up to 63 characters.')
+    if not name and database in existing:
+        raise ValueError('Database already listed. Open it and press N to add a collection.')
+    raw = app.ask('Collection names separated by commas (blank cancels)').strip()
+    if not raw:
+        return name
+    names = [x.strip() for x in raw.split(',')]
+    if len(set(names))!=len(names) or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',n) for n in names):
+        raise ValueError('Use distinct collection names with letters, digits, underscores or hyphens.')
+    print('Create in',database,':',', '.join(names),'. MongoDB creates the database with its first collection.')
+    if app.ask('Create these collections? [y/N]').lower()!='y':
+        return name
+    done = []
+    for collection in names:
+        try:
+            session.db[database].command({'create':collection})
+        except Exception as exc:
+            receipt(app,'create-collection',False)
+            reason = ('Missing createCollection privilege. Ask a database administrator for the required access on '+database
+                      if getattr(exc,'code',None)==13 else failure(exc))
+            notice('Could not create '+collection,reason+' | Already created this run: '+(', '.join(done) or 'none'))
+            return database if done else name
+        done.append(collection)
+    receipt(app,'create-collection',True)
+    notice('Created in '+database,', '.join(done)+' | Enter opens a collection. J in the grid imports JSON.')
+    return database
 
 
 def my_access(session):
@@ -395,7 +430,8 @@ def browse(app,c,password,session):
         actions = {'U':'Users and roles','E':'Editor','A':'Admin','R':'Refresh'}
         mongo = c['engine']=='mongodb'
         if mongo:
-            actions = {'I':'My access',**actions}
+            actions = {'N':'New collection' if name else 'New database','I':'My access',**actions}
+            actions.update(E='JSON commands',A='Admin templates')
         else:
             actions['O']='Open SQL file'
         if name:
@@ -418,6 +454,9 @@ def browse(app,c,password,session):
             name = None
             continue
         try:
+            if hit=='N' and mongo:
+                name = create_mongo(app,session,name,items)
+                continue
             if hit=='I' and mongo:
                 my_access(session)
                 continue
@@ -429,6 +468,9 @@ def browse(app,c,password,session):
                     transfer(app,c,password,obj,hit=='T')
                 else:
                     notice('Select a database','Create or select the destination database before restore.')
+                continue
+            if mongo and not name and hit=='E':
+                editor(app,c,password,obj)
                 continue
             if not name:
                 obj = None

@@ -122,3 +122,27 @@ class AccessTests(unittest.TestCase):
             access.test_anonymous(answers())
             notice.assert_called_once()
             browse.assert_called_once()
+
+    def test_collection_denial_keeps_browser_open(self):
+        class Denied(Exception):
+            code = 13
+        session = Mock()
+        session.databases.return_value = ['admin']
+        session.objects.side_effect = Denied()
+        session.db.admin.command.return_value = {'authInfo':{'authenticatedUsers':[{'user':'admin','db':'admin'}],
+            'authenticatedUserRoles':[{'role':'userAdminAnyDatabase','db':'admin'}]}}
+        config = access.core.profile('mongodb','localhost',27017,'admin','admin',False)
+        with (patch.object(db_client,'pick',side_effect=[('ENTER','admin'),('I',None),(None,None),(None,None)]) as pick,
+              patch.object(db_client,'notice') as notice,patch.object(db_client,'receipt') as log):
+            db_client.browse(Mock(),config,'dummy',session)
+            self.assertIn('Listing denied',pick.call_args_list[1].kwargs['empty'])
+            self.assertIn('userAdminAnyDatabase on admin',notice.call_args.args[1])
+            self.assertNotIn('dummy',str(log.call_args_list))
+            self.assertEqual(session.databases.call_count,2)
+
+    def test_authorized_names_only(self):
+        from unittest.mock import MagicMock
+        db = MagicMock()
+        db['demo'].list_collection_names.return_value = ['z','a']
+        self.assertEqual(access.core.Mongo(db).objects('demo'),['a','z'])
+        db['demo'].list_collection_names.assert_called_once_with(authorizedCollections=True,nameOnly=True)

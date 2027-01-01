@@ -218,7 +218,7 @@ class Mongo:
         return sorted(self.db.list_database_names())
 
     def objects(self,name):
-        return sorted(self.db[name].list_collection_names())
+        return sorted(self.db[name].list_collection_names(authorizedCollections=True, nameOnly=True))
 
     def metadata(self,name,obj):
         return list(self.db[name][obj].list_indexes())

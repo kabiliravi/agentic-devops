@@ -167,3 +167,15 @@ the printed ca.pem and enable TLS. Never share server.pem. The signing key
 is discarded. Arrange replacement before expiry. Use a separate certificate
 for other hostnames. If restart fails, inspect the service journal and the
 printed backup before recovery.
+
+## Permission troubleshooting
+
+Press **I** in a database or collection list to see the authenticated account
+and server-reported roles. Code 13 means an operation was denied. An account
+with userAdminAnyDatabase may manage users without being able to read their
+application data. Request read on the intended application database for a
+reader account. The browser requests only authorized collection names.
+A database may be empty or have no visible collections. Press **B** to return.
+
+Enter or 1 chooses one month for encrypted login reuse. The browser confirms
+the expiration date after the credential store succeeds.

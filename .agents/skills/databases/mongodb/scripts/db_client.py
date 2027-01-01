@@ -78,7 +78,7 @@ def key_frame(title,lines,status,hints,pos,count):
 
 
 @ui.screen()
-def pick(app,title,items,actions=None):
+def pick(app,title,items,actions=None,empty='No matches'):
     actions = actions or {}
     query = ''
     pos = 0
@@ -87,7 +87,7 @@ def pick(app,title,items,actions=None):
         height = max(1,ui.size()[1])
         start = pos//height*height
         lines = [('> ' if pos==i else '  ')+safe(n) for i,n in enumerate(names[start:start+height],start)]
-        hit = key_frame(title,lines or ['No matches'],f'{len(names)} items | ? All shortcuts | Filter {query}',
+        hit = key_frame(title,lines or ['No matches' if query else empty],f'{len(names)} items | ? All shortcuts | Filter {query}',
                         ['Enter Open','/ Find','B Back']+[k+' '+v for k,v in actions.items()],pos,len(names))
         if hit in ('B','BACK','ESC','Q','X'):
             return None,None
@@ -374,25 +374,53 @@ def administer(app,c,password,name,obj):
         editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2)+';')
 
 
+def my_access(session):
+    info = session.db.admin.command('connectionStatus')['authInfo']
+    users = [safe(x['user'])+' in '+safe(x['db']) for x in info['authenticatedUsers']]
+    roles = [safe(x['role'])+' on '+safe(x['db']) for x in info['authenticatedUserRoles']]
+    notice('My MongoDB access','\n'.join([
+        'Signed in: '+(', '.join(users) or 'No authenticated user'),
+        'Roles reported by MongoDB:',*(roles or ['No assigned roles reported.']),
+        'userAdminAnyDatabase manages accounts. Reading application data needs separate privileges.',
+        'For read-only browsing, request read on the application database from an authorized administrator.',
+        'U > Grant role assigns a role. Use the database that owns the user, then the application database for the role.'
+    ]))
+
+
 def browse(app,c,password,session):
     from db_tools import transfer
     name = None
     label = f"{c['engine']} | {c['user']}@{endpoint(c)}"
     while True:
         actions = {'U':'Users and roles','E':'Editor','A':'Admin','R':'Refresh'}
-        if c['engine']=='mysql':
+        mongo = c['engine']=='mongodb'
+        if mongo:
+            actions = {'I':'My access',**actions}
+        else:
             actions['O']='Open SQL file'
         if name:
-            actions.update({'M':'Metadata','K':'Backup','T':'Restore'})
-        else:
-            actions.update({'K':'Backup','T':'Restore'})
-        hit,obj = pick(app,label+' / '+(name or 'Databases'),session.objects(name) if name else session.databases(),actions)
+            actions['M']='Metadata'
+        actions.update({'K':'Backup','T':'Restore'})
+        empty = 'No visible collections. I checks roles. B returns to databases.' if mongo and name else (
+            'No visible databases. I checks roles.' if mongo else 'No visible objects.')
+        try:
+            items = session.objects(name) if name else session.databases()
+        except Exception as exc:
+            if not mongo or getattr(exc,'code',None)!=13:
+                raise
+            receipt(app,'list-collections-denied' if name else 'list-databases-denied',False)
+            items = []
+            empty = '13 | Listing denied. I checks roles. U manages access. B goes back.'
+        hit,obj = pick(app,label+' / '+(name or 'Databases'),items,actions,empty=empty)
         if not hit:
             if not name:
                 return
             name = None
             continue
         try:
+            if hit=='I' and mongo:
+                my_access(session)
+                continue
             if hit=='ENTER' and not name:
                 name = obj
                 continue
@@ -434,6 +462,12 @@ def browse(app,c,password,session):
             if jump.args!=('BACK',):
                 raise
         except Exception as exc:
+            if mongo and getattr(exc,'code',None)==13:
+                operation = {'ENTER':'read-documents','M':'metadata','U':'manage-access','I':'inspect-access'}.get(hit,'database-action')
+                receipt(app,operation+'-denied',False)
+                notice('13 | Permission denied',operation+' on '+safe(name or 'server')+
+                       (' / '+safe(obj) if obj else '')+'. Your session is still open. Press I to inspect roles. For application data ask for read on the intended database.')
+                continue
             receipt(app,{'K':'backup','T':'restore'}.get(hit,'database-action'),False)
             notice('Database action stopped',failure(exc))
 
@@ -551,6 +585,8 @@ def client(app,engine,manage=False):
         try:
             session = core.connect(c,password)
         except Exception as error:
+            if engine=='mongodb' and not c['user'] and getattr(error,'code',None)==13:
+                raise ValueError('MongoDB rejected anonymous access. Use B with a MongoDB username instead of /local.')
             if engine!='mongodb' or getattr(error,'code',None)!=18:
                 raise
             print(failure(error))
@@ -581,10 +617,12 @@ def client(app,engine,manage=False):
         app.remember('database_profile',c)
         if not automatic and c['user']:
             if allow and app.ask('Encrypt password for automatic login on this target? [y/N]').lower()=='y':
-                until = expiration(app.ask)
+                until = expiration(lambda label: app.ask(label.removesuffix(' > ').replace('Expires [1 month','Expires [Enter or 1 = 1 month')))
                 if until:
                     try:
                         vault.write(c['user'],password,until)
+                        receipt(app,'login-encrypted',True)
+                        notice('Automatic login saved','Local reuse expires '+str(until)+'. Continue to browse databases.')
                     except (ValueError,OSError,subprocess.SubprocessError):
                         notice('No password saved','Encryption unavailable. This connection remains open for this session.')
             elif allow and vault.path.exists() and app.ask('Forget existing automatic login for this connection? [y/N]').lower()=='y':

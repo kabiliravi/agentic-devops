@@ -37,6 +37,22 @@ class TargetTests(unittest.TestCase):
         home.start()
         self.addCleanup(home.stop)
 
+    def test_target_order(self):
+        import skill_ui
+        for mode, label in [('', ''), ('L', 'local'), ('S', 'Linux SSH'), ('K', 'Linux SSH'),
+                            ('W', 'Windows SSH'), ('V', 'Windows SSH'), ('B', 'Bootstrap SSH')]:
+            saved = dict(mode=mode, host='lab.example', port='22') if mode else {}
+            with self.subTest(mode=mode), patch.object(target, 'saved_target', return_value=saved), \
+                    patch.object(sys.stdin, 'isatty', return_value=True), \
+                    patch.object(sys.stdout, 'isatty', return_value=True), \
+                    patch.object(skill_ui, 'menu_key', return_value='X') as menu:
+                target.select_target(JAVA/'scripts/cli.py', lambda: None)
+                rows = menu.call_args.args[1]
+                expected = ['R', 'L', 'S'] if mode else ['L', 'S']
+                self.assertEqual([r[0] for r in rows[:len(expected)]], expected)
+                if mode:
+                    self.assertIn('Resume '+label, rows[0][2])
+
     def test_validated_ssh(self):
         args = target.connection('lab.example', '2222', 'operator')
         self.assertIn('StrictHostKeyChecking=yes', args)

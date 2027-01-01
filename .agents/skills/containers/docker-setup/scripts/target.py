@@ -537,7 +537,6 @@ def select_target(entry, local, dependencies=None, launch=None):
             rows.extend([('W', 'Windows SSH | one connection, python 3.10+'),
                          ('V', 'Windows SSH with a specific login key'),
                          ('B', 'Bootstrap / compatibility | multiple SSH connections')])
-        rows.append(('L', 'This machine ' + platform.node()))
         if folder.name=='linux-server-admin':
             rows.append(('A','Create or verify a deployment service account on Linux'))
             rows.append(('E','Authorize or test an existing SSH key'))
@@ -545,14 +544,23 @@ def select_target(entry, local, dependencies=None, launch=None):
             rows[0] = ('S','Linux SSH | one connection for this repair')
         elif folder.name != 'python':
             rows.append(('U','Linux SSH | one connection with python3 3.10+'))
+        rows.insert(0, ('L', 'This machine ' + platform.node()))
         rows.append(('@', 'AI help / customize'))
         rows += [(key, 'Set up ' + name) for key, name in (dependencies or {}).items()]
         last = saved_target(folder, hint)
         if last:
-            description = 'local ' + platform.node() if last['mode'] == 'L' else (
-                'SSH ' + last['host'] + ':' + last['port'])
-            rows += [('R', 'Resume ' + description + ' (review defaults)'),
-                     ('F', 'Forget saved target and SSH account')]
+            mode = last['mode']
+            if mode == 'L':
+                description = 'local ' + platform.node()
+            else:
+                system = 'Unix' if folder.name == 'python' else 'Linux'
+                if mode in ('W', 'V'):
+                    system = 'Windows'
+                elif mode == 'B':
+                    system = 'Bootstrap'
+                description = system + ' SSH ' + last['host'] + ':' + last['port']
+            rows.insert(0, ('R', 'Resume ' + description + ' (review defaults)'))
+            rows.append(('F', 'Forget saved target and SSH account'))
         if console:
             rows.append(('Z', 'Local logs'))
         rows.append(('X', 'Back'))

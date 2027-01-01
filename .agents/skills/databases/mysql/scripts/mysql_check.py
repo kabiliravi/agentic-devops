@@ -17,16 +17,19 @@ def receive(stream,n):
     return bytes(data)
 
 
-def choose_mode(app):
+def choose_mode(app,server='mysql'):
     print('V VERIFY_IDENTITY | Check CA and hostname (default)')
-    print('C VERIFY_CA       | Check certificate chain only')
+    if server!='mariadb':
+        print('C VERIFY_CA       | Check certificate chain only')
     print('R REQUIRED        | Encrypted, no certificate or hostname verification')
     while True:
-        choice = app.ask('SSL mode [V] | C | R | X cancel').strip().upper()
+        choice = app.ask('SSL mode [V] | R | X cancel' if server=='mariadb' else 'SSL mode [V] | C | R | X cancel').strip().upper()
         if choice in ('','V','VERIFY_IDENTITY'):
             return 'VERIFY_IDENTITY'
         if choice=='X':
             return None
+        if server=='mariadb' and choice in ('C','VERIFY_CA'):
+            continue
         if choice in ('C','VERIFY_CA','R','REQUIRED'):
             print('Without hostname verification an impostor could intercept credentials and data.')
             if app.ask('Accept this risk for this profile? [y/N]').lower()=='y':
@@ -136,7 +139,7 @@ def run(app):
         ca = app.ask('Trusted MySQL CA PEM path (blank uses system trust)')
     db_client.notice('MySQL connection check',check(app,host,port,ca,mode))
 
-def direct(app,host,port,user,ca,mode='VERIFY_IDENTITY'):
+def direct(app,host,port,user,ca,mode='VERIFY_IDENTITY',server='mysql'):
     """Check a direct endpoint before requesting credentials. Never carry a password across hosts."""
     from pathlib import Path
     import db_client
@@ -167,7 +170,7 @@ def direct(app,host,port,user,ca,mode='VERIFY_IDENTITY'):
         print(detail)
         choice = app.ask('M SSL mode | C choose provider CA | H change endpoint | R retry | Enter cancel').upper()
         if choice=='M':
-            mode = choose_mode(app)
+            mode = choose_mode(app,server)
             if not mode:
                 return None
             if mode=='REQUIRED':

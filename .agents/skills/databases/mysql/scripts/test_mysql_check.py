@@ -34,14 +34,15 @@ class Greeting(unittest.TestCase):
 
     def test_lost_connection(self):
         app = Mock(data={})
-        app.ask.side_effect = ['qa.example.com','3306','tester','','','dummy']
+        app.ask.side_effect = ['','qa.example.com','3306','tester','','','dummy']
         error = Exception('reset dummy')
         error.errno = 2055
         with (patch.object(db_client,'Vault'),patch.object(db_client,'receipt'),
               patch.object(db_client.core,'connect',side_effect=error),
               patch.object(mysql_check,'probe',side_effect=[('verified','ok'),('closed','closed')]),
               patch.object(db_client,'notice') as notice):
-            db_client.client(app,'mysql')
+            with patch.object(db_client,'drivers',return_value=True):
+                db_client.client(app,'mysql')
             self.assertIn('2055',notice.call_args.args[1])
             self.assertIn('provider',notice.call_args.args[1])
             self.assertNotIn('dummy',notice.call_args.args[1])
@@ -67,10 +68,11 @@ class Greeting(unittest.TestCase):
 
     def test_remote_failure_before_password(self):
         app = Mock(data={})
-        app.ask.side_effect = ['db.example.com','3306','user','','','']
+        app.ask.side_effect = ['','db.example.com','3306','user','','','']
         with patch.object(db_client,'receipt'),patch.object(db_client.core,'connect') as connect,patch.object(
                 mysql_check,'probe',return_value=('issuer','untrusted')):
-            db_client.client(app,'mysql')
+            with patch.object(db_client,'drivers',return_value=True):
+                db_client.client(app,'mysql')
             connect.assert_not_called()
             self.assertFalse(any(call.kwargs.get('secret') for call in app.ask.call_args_list))
 
@@ -115,3 +117,43 @@ class SSLModes(unittest.TestCase):
         with patch.dict('sys.modules',modules), self.assertRaisesRegex(ValueError,'before authentication'):
             db_core.required_connection()
         login.assert_not_called()
+
+
+class MariaDB(unittest.TestCase):
+    def test_select_and_reopen(self):
+        app = Mock(data={})
+        app.remember.side_effect = app.data.__setitem__
+        app.ask.side_effect = ['a','localhost','3306','alice','n','dummy','n']
+        with (patch.object(db_client,'drivers',return_value=True) as drivers,
+              patch.object(db_client,'Vault') as vault,patch.object(db_client,'receipt'),
+              patch.object(db_client,'browse'),patch.object(db_client.core,'connect') as connect):
+            vault.return_value.path.exists.return_value = False
+            db_client.client(app,'mysql')
+            saved = app.data['database_profile']
+            self.assertEqual(saved['server'],'mariadb')
+            self.assertIn('mariadb://localhost:3306',next(iter(db_client.connection_rows([saved]))))
+            self.assertEqual(vault.call_args.args[1],saved)
+            app.ask.side_effect = ['dummy','n']
+            vault.return_value.path.exists.return_value = False
+            with patch.object(db_client,'key_frame',return_value='ENTER'):
+                db_client.client(app,'mysql')
+            drivers.assert_called_with(app,'mariadb',True,connecting=True)
+            connect.assert_called_with(saved,'dummy')
+
+    def test_driver_and_parameter_binding(self):
+        import db_core
+        config = db_core.profile('mysql','db.example.com',3306,'demo','mysql',True,server='mariadb')
+        driver = Mock()
+        db = driver.connect.return_value
+        cur = db.cursor.return_value
+        cur.description = [('TABLE_NAME',)]
+        cur.fetchall.return_value = [('orders',)]
+        with patch.dict('sys.modules',{'mariadb':driver,'mariadb.constants':Mock()}):
+            session = db_core.connect(config,'dummy')
+            self.assertTrue(driver.connect.call_args.kwargs['ssl_verify_cert'])
+            self.assertEqual(session.objects("a'b"),['orders'])
+            self.assertEqual(cur.execute.call_args.args[1],("a'b",))
+            db.tls_cipher = None
+            with self.assertRaises(ValueError):
+                db_core.connect(config,'dummy')
+            db.close.assert_called_once()

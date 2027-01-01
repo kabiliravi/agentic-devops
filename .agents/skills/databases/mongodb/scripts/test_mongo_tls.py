@@ -28,7 +28,8 @@ class LocalSecurity(unittest.TestCase):
               patch.object(db_client,'browse'),patch.dict('os.environ',SKILL_NO_VAULT='1'),
               patch.object(db_client,'local_tls',return_value={}),
               patch.object(db_client.core,'connect',side_effect=[Rejected(),Mock()]) as connect):
-            db_client.client(app,'mongodb')
+            with patch.object(db_client,'drivers',return_value=True):
+                db_client.client(app,'mongodb')
             self.assertFalse(connect.call_args.args[0]['tls'])
             self.assertEqual(connect.call_args.args[0]['user'],'operator')
             self.assertNotIn('replacement',str(app.remember.call_args_list))
@@ -40,6 +41,7 @@ class LocalSecurity(unittest.TestCase):
               patch.object(db_client,'browse'),patch.dict('os.environ',SKILL_NO_VAULT='1'),
               patch.object(db_client,'local_tls',return_value=dict(tls=True,tlsCAFile=__file__)),
               patch.object(db_client.core,'connect') as connect):
-            db_client.client(app,'mongodb')
+            with patch.object(db_client,'drivers',return_value=True):
+                db_client.client(app,'mongodb')
             self.assertTrue(connect.call_args.args[0]['tls'])
             self.assertEqual(connect.call_args.args[0]['ca'],__file__)

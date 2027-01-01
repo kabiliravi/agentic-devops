@@ -523,7 +523,7 @@ def connection_rows(profiles):
         c = core.profile(**config)
         address = endpoint(c)
         if not address.startswith('mongodb+srv://'):
-            address = c['engine']+'://'+address
+            address = c.get('server',c['engine'])+'://'+address
         tls = core.mysql_mode(c) if c['engine']=='mysql' else ('yes' if c['tls'] else 'no')
         rows[f"{i:3} | {tls:<15} | {c['auth']:<12} | {address}"] = c
     return rows
@@ -567,11 +567,29 @@ def local_tls(engine,host,port):
     return {}
 
 
+def sql_server(app,previous='mysql'):
+    while True:
+        choice = app.ask('Server type | M MySQL | A MariaDB | X cancel',default=previous).strip().lower() or previous
+        if choice in ('m','mysql'):
+            return 'mysql'
+        if choice in ('a','mariadb'):
+            return 'mariadb'
+        if choice=='x':
+            return None
+
+
 def client(app,engine,manage=False):
     old,edit = explorer(app,engine,manage)
     if old is None:
         return
-    if manage and not drivers(app,engine,True,connecting=True):
+    server = old.get('server',engine)
+    if engine=='mysql' and edit:
+        server = sql_server(app,server)
+        if not server:
+            return
+    if server not in (engine,'mariadb') or (engine!='mysql' and server!=engine):
+        raise ValueError('Invalid saved server type.')
+    if not drivers(app,server,True,connecting=True):
         return
     if not edit:
         c = core.profile(**old)
@@ -581,7 +599,7 @@ def client(app,engine,manage=False):
     else:
         old = old or app.data.get('database_endpoint',{})
         if engine=='mysql':
-            print('Direct MySQL | Use the provider database hostname, classic port and database account.')
+            print(server,'| Use the provider database hostname, classic port and database account.')
         else:
             print('Use the database account, separate from SSH. For a server on this client use 127.0.0.1.')
         if engine=='mongodb':
@@ -609,11 +627,11 @@ def client(app,engine,manage=False):
             from mysql_check import direct,choose_mode
             same = old.get('host')==host and str(old.get('port'))==str(port)
             prior = old.get('ca','') if same else ''
-            mode = choose_mode(app)
+            mode = choose_mode(app,server)
             if not mode:
                 return
             ca = '' if mode=='REQUIRED' else app.ask('Trusted provider CA PEM file or folder (blank for system trust)',default=prior)
-            c = direct(app,host,port,user,ca,mode)
+            c = direct(app,host,port,user,ca,mode,server)
             if not c:
                 return
         else:
@@ -623,10 +641,12 @@ def client(app,engine,manage=False):
                 tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
                 ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
             c = core.profile(engine,host,port,user,auth,tls,ca)
+    if server=='mariadb':
+        c = core.profile(**dict(c,server=server))
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
     if engine=='mysql':
-        print('MySQL SSL mode',core.mysql_mode(c))
+        print(server,'SSL mode',core.mysql_mode(c))
     vault = Vault('Database login',c)
     password = None
     allow = bool(c['user']) and os.getenv('SKILL_NO_VAULT')!='1'
@@ -718,7 +738,7 @@ def drivers(app,engine,install=False,*,connecting=False):
         if str(root) not in sys.path:
             sys.path.insert(0,str(root))
     try:
-        driver = importlib.import_module('mysql.connector' if engine=='mysql' else 'pymongo')
+        driver = importlib.import_module({'mysql':'mysql.connector','mariadb':'mariadb','mongodb':'pymongo'}[engine])
         if engine=='mysql' and tuple(int(x) for x in driver.__version__.split('.')[:2])<(9,2):
             raise ValueError('MySQL Connector/Python 9.2+ required for batch editing.')
         if install and not connecting:
@@ -757,18 +777,14 @@ def dispatch(app,engine,action):
     from db_tools import setup
     try:
         if action=='D':
-            drivers(app,engine,True)
+            server = sql_server(app) if engine=='mysql' else engine
+            if server:
+                drivers(app,server,True)
         elif action=='M':
             setup(app,engine)
             if ui.VT:
                 input('Press Enter to return > ')
         else:
-            if action=='B':
-                try:
-                    drivers(app,engine)
-                except ImportError:
-                    if not drivers(app,engine,True,connecting=True):
-                        return
             client(app,engine,action=='K')
     except Jump:
         raise

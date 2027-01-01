@@ -71,7 +71,8 @@ class BrowserFiles(unittest.TestCase):
         app.remember.side_effect = app.data.__setitem__
         app.ask.side_effect = ['db.example.com','27017','','-']
         with patch.object(core,'connect') as connect:
-            client.client(app,'mongodb')
+            with patch.object(client,'drivers',return_value=True):
+                client.client(app,'mongodb')
             connect.assert_not_called()
         self.assertEqual(app.data,{'database_endpoint':{'host':'db.example.com','port':27017}})
 

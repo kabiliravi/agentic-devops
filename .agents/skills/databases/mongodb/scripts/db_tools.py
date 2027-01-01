@@ -12,7 +12,7 @@ import sys
 import tempfile
 from db_core import PORTS, mysql_mode
 
-DRIVERS = {'mysql':'mysql-connector-python>=9.2,<10','mongodb':'pymongo>=4.8,<5'}
+DRIVERS = {'mariadb':'mariadb>=1.1.12,<2','mysql':'mysql-connector-python>=9.2,<10','mongodb':'pymongo>=4.8,<5'}
 IMAGES = {'mysql':'mysql:8.4','mongodb':'mongo:8.0'}
 SUFFIX = {'mysql':'.sql','mongodb':'.archive.gz'}
 
@@ -62,6 +62,9 @@ def transfer(app,c,password,name,restore):
     sql = engine=='mysql'
     action = 'restore' if restore else 'backup'
     tool = ('mysql' if restore else 'mysqldump') if sql else ('mongorestore' if restore else 'mongodump')
+    maria = c.get('server')=='mariadb'
+    if maria:
+        tool = 'mariadb' if restore else 'mariadb-dump'
     exe = shutil.which(tool)
     if not exe:
         raise ValueError('Install '+tool+' on the selected client host and verify PATH.')
@@ -90,12 +93,18 @@ def transfer(app,c,password,name,restore):
         if sql:
             config.write_text('[client]\npassword='+json.dumps(password,ensure_ascii=False)+'\n',encoding='utf8')
             args = [exe,'--defaults-file='+str(config),'--protocol=TCP','--host='+c['host'],
-                    '--port='+str(c['port']),'--user='+c['user'],
-                    '--ssl-mode='+mysql_mode(c)]
+                    '--port='+str(c['port']),'--user='+c['user']]
+            if not maria:
+                args.append('--ssl-mode='+mysql_mode(c))
+            else:
+                args += (['--ssl','--ssl-verify-server-cert' if mysql_mode(c)=='VERIFY_IDENTITY' else '--skip-ssl-verify-server-cert']
+                         if c['tls'] else ['--skip-ssl'])
             if c['ca']:
                 args.append('--ssl-ca='+c['ca'])
             args += (['--binary-mode','--local-infile=0','--one-database'] if restore else
-                     ['--single-transaction','--routines','--events','--triggers','--hex-blob','--no-tablespaces','--set-gtid-purged=OFF'])
+                     ['--single-transaction','--routines','--events','--triggers','--hex-blob','--no-tablespaces'])
+            if not maria and not restore:
+                args.append('--set-gtid-purged=OFF')
             args.append(name)
         else:
             config.write_text(json.dumps({'password':password}),encoding='utf8')

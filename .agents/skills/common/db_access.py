@@ -147,7 +147,11 @@ def manage(app,c,session,name):
                 cur.execute(plan+' IDENTIFIED BY %s',(secret,))
             else:
                 cur.execute(plan)
-            rows = [dict(zip(cur.column_names,row)) for row in cur.fetchall()] if cur.with_rows else []
+            if c.get('server')=='mariadb':
+                keys = [d[0] for d in cur.description or ()]
+                rows = [dict(zip(keys,row)) for row in cur.fetchall()] if keys else []
+            else:
+                rows = [dict(zip(cur.column_names,row)) for row in cur.fetchall()] if cur.with_rows else []
     else:
         if secret:
             plan['pwd'] = secret

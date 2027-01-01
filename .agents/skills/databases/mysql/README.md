@@ -127,6 +127,23 @@ CA PEM. The test stops before login. A failed login uses the same CA setting
 for its diagnostic. For an issuer error obtain the public CA from the server
 administrator. For a name mismatch check the server certificate SAN.
 
+## MySQL or MariaDB
+
+Open **databases / mysql**, then **J** for a direct connection. If the explorer
+appears, press **N** for new or **E** to copy and change a profile. At Server
+type, press **M** for MySQL or **A** for MariaDB. **D** in the skill menu
+offers the same driver choice. Confirm INSTALL if the driver is missing.
+Saved connections remember the server type and use separate login storage.
+Older profiles remain MySQL. The explorer displays mariadb:// for MariaDB.
+
+MariaDB uses MariaDB Connector/Python 1.1.12+ (1.x). Automatic installation
+requires a compatible wheel. Use **V** for verified TLS or **R** for encryption
+without identity checks. CA-only mode is specific to MySQL. Selecting MariaDB
+does not resolve certificate trust errors. For backup and restore install
+mariadb-dump and mariadb on the client PATH. The data grid and SQL editor
+are shared. Server installation and guided account administration target
+MySQL. Use MariaDB SQL in the editor for version-specific administration.
+
 ## Direct MySQL and managed services
 
 Choose **J** on the first menu. Use **N** if the connection explorer appears.

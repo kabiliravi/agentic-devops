@@ -39,9 +39,9 @@ def main():
     while True:
         try:
             title = 'MongoDB' if NAME=='mongodb' else 'MySQL'
-            actions = [('B','>','Connect and browse databases | data, editor and administration'),
+            actions = [('B','>','Connect and browse MySQL or MariaDB | data, editor and administration'),
                        ('K','>','Connection explorer | saved connection strings'),
-                       ('D','+','Check or install client driver'),
+                       ('D','+','Check or install MySQL or MariaDB driver'),
                        ('M','+',title+' setup and authentication wizard | native, Docker, Kubernetes and services'),
                        ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),
                        ('P','>','Review plan')]

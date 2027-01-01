@@ -24,7 +24,7 @@ def mysql_mode(c):
     return c.get('ssl_mode') or ('VERIFY_IDENTITY' if c['tls'] else 'DISABLED')
 
 
-def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None):
+def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None,server=None):
     srv = engine=='mongodb' and host.startswith('mongodb+srv://')
     if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
         raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
@@ -41,6 +41,12 @@ def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None):
         if not Path(ca).is_absolute() or not Path(ca).is_file():
             raise ValueError('Use an absolute path to an existing CA file.')
     result = dict(engine=engine,host=host,port=int(port),user=user,auth=auth,tls=tls,ca=ca)
+    if server is not None:
+        if engine!='mysql' or server!='mariadb':
+            raise ValueError('Unknown database server type.')
+        if ssl_mode=='VERIFY_CA':
+            raise ValueError('For MariaDB choose V to verify the hostname and CA.')
+        result['server'] = server
     if ssl_mode is not None:
         if engine!='mysql' or not tls or ssl_mode not in ('VERIFY_IDENTITY','VERIFY_CA','REQUIRED'):
             raise ValueError('Invalid TLS mode for this connection.')
@@ -75,8 +81,20 @@ def connect(config,password):
         raise ValueError('A nonempty printable password is required.')
     opts = dict(host=c['host'],port=c['port'],password=password)
     if c['engine']=='mysql':
-        import mysql.connector
         mode = mysql_mode(c)
+        if c.get('server')=='mariadb':
+            import mariadb
+            from mariadb.constants import CLIENT
+            if c['ca']:
+                opts['ssl_ca'] = c['ca']
+            db = mariadb.connect(**opts,user=c['user'],autocommit=True,connect_timeout=12,
+                local_infile=False,ssl=c['tls'],ssl_verify_cert=mode=='VERIFY_IDENTITY',
+                client_flag=CLIENT.MULTI_STATEMENTS)
+            if c['tls'] and not db.tls_cipher:
+                db.close()
+                raise ValueError('MariaDB did not establish TLS.')
+            return MySQL(db,maria=True)
+        import mysql.connector
         factory = required_connection if mode=='REQUIRED' else mysql.connector.connect
         db = factory(**opts,user=c['user'],autocommit=True,
             connection_timeout=12,allow_local_infile=False,ssl_disabled=not c['tls'],
@@ -184,13 +202,15 @@ def mongo_batch(text):
 
 
 class MySQL:
-    def __init__(self,db):
+    def __init__(self,db,maria=False):
         self.db = db
+        self.maria = maria
 
     def rows(self,query,params=()):
-        with closing(self.db.cursor(prepared=True)) as cur:
-            cur.execute(query,tuple(params))
-            return [dict(zip(cur.column_names,row)) for row in cur.fetchall()]
+        with closing(self.db.cursor(binary=True) if self.maria else self.db.cursor(prepared=True)) as cur:
+            cur.execute(query,tuple(params) if params else None)
+            keys = [d[0] for d in cur.description] if self.maria else cur.column_names
+            return [dict(zip(keys,row)) for row in cur.fetchall()]
 
     def databases(self):
         return [r['SCHEMA_NAME'] for r in self.rows('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME')]
@@ -223,8 +243,8 @@ class MySQL:
         try:
             cur.execute(text)
             while True:
-                if cur.with_rows:
-                    keys = cur.column_names
+                if cur.description if self.maria else cur.with_rows:
+                    keys = [d[0] for d in cur.description] if self.maria else cur.column_names
                     while True:
                         chunk = cur.fetchmany(100)
                         if not chunk:

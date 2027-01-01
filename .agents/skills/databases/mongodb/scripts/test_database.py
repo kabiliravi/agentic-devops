@@ -106,15 +106,17 @@ class DatabaseTests(unittest.TestCase):
     def test_auto_login_no_password_in_defaults(self):
         app = Mock(data={})
         app.remember.side_effect = app.data.__setitem__
-        app.ask.side_effect = ['localhost','3306','dev','n','test-password','y','']
+        app.ask.side_effect = ['','localhost','3306','dev','n','test-password','y','']
         with patch.object(client,'Vault') as vault,patch.object(core,'connect'),patch.object(client,'receipt'),patch.object(client,'browse'):
-            client.client(app,'mysql')
+            with patch.object(client,'drivers',return_value=True):
+                client.client(app,'mysql')
             self.assertNotIn('test-password',repr(app.data))
             self.assertEqual(vault.return_value.write.call_args.args[:2],('dev','test-password'))
             vault.return_value.read.return_value = ('dev','test-password')
             app.ask.reset_mock()
             with patch.object(client,'key_frame',return_value='ENTER'):
-                client.client(app,'mysql')
+                with patch.object(client,'drivers',return_value=True):
+                    client.client(app,'mysql')
             app.ask.assert_not_called()
 
     def test_tab_confirms_only_install(self):

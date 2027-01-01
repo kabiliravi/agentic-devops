@@ -87,8 +87,25 @@ When using S or U in the interactive browser, review the command below the file 
 PgUp and PgDn scroll through the output. Type APPLY to confirm or Esc to cancel.
 The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
-otherwise the highlighted file or changes under the highlighted folder. Space toggles marks
-on files or whole folders. F10 > File clears marks. F10 > Git opens history, selective
+otherwise the highlighted file or changes under the highlighted folder. Space toggles a file or folder. Use **+ Check all** or **- Uncheck all** in either view,
+also available under F10 > File. Check all replaces existing marks with the current folder
+and its descendants. In a search it selects matching files across pages. In Changes it
+selects all matching changes across the checkout, including collapsed folders. Uncheck
+all clears every mark. Stage and commit skip clean files. Stage selected changes before
+committing. Git ignores untracked paths excluded by ignore rules.
+
+**C Changes** shows an indented tree with an XY status beside each file. Enter folds
+or expands folders outside search. A partially marked folder has a [-] checkbox.
+Search expands matching paths. F10 > Git includes branch tools.
+
+| Key | Branch operation |
+|---|---|
+| F | Fetch origin without merging or pruning. |
+| K | Preview commits incoming from the matching origin branch at the last fetch. |
+| Y | Fast-forward only to that fetched commit. Requires a clean checkout and rejects divergence. |
+| I | List local and remote-tracking branches. |
+
+F10 > Git opens history, selective
 commit, branch operations, remotes and local or remote snapshots. Use F10 > View for search or refresh.
 
 In the working folder, press **M** to commit marked paths or the highlighted file or

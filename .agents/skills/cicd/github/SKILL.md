@@ -155,3 +155,6 @@ D removes one history row and C clears all providers after confirmation. Keep lo
 Use W on the selected checkout to [review and edit working files](README.md#edit-working-files-and-commit-a-selection).
 Keep snapshots immutable. Start in preview, opt into editing with E and save with Ctrl+S.
 Review literal paths and diffs before staging or committing. Push publishes the entire branch.
+Use + and - to check the current scope or clear marks. C groups checkout changes by folder.
+Review paths before bulk writes. F fetches origin, K previews incoming commits, and Y
+fast-forwards the current branch after approval. Marks apply only to file operations.

@@ -338,3 +338,73 @@ class WorkTests(unittest.TestCase):
                 patch.object(tree.console,'key',side_effect=['E','J','O','X']), patch.object(tree.git,'dispatch') as dispatch:
             tree.browse(self.app,str(self.root))
         self.assertEqual([item.args[1] for item in dispatch.call_args_list],['E','J','O'])
+
+    def test_tree_and_bulk_selection(self):
+        import io
+        nested = self.root/'app'/'sub'
+        nested.mkdir(parents=True)
+        for name in ('clean','app/change','app/sub/gone'):
+            (self.root/name).write_text('old')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        (nested/'gone').unlink()
+        (nested/'new').write_text('new')
+        (self.root/'app/change').write_text('modified')
+        (self.root/'added').write_text('staged')
+        self.git('add','added')
+        def browse(keys):
+            marked = set()
+            output = io.StringIO()
+            with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                    patch.object(tree.console,'size',return_value=(140,10)), \
+                    patch.object(tree.console,'key',side_effect=keys+['X']), patch('sys.stdout',output):
+                tree.browse(self.app,str(self.root),marked)
+            return marked,output.getvalue()
+        paths = {'app/change','app/sub/new','app/sub/gone','added'}
+        self.assertEqual(browse(['+'])[0],paths|{'clean'})
+        self.assertEqual(browse(['+','-'])[0],set())
+        self.assertEqual(browse(['ENTER','+'])[0],paths-{'added'})
+        marks,display = browse(['C','+'])
+        self.assertEqual(marks,paths)
+        for label in ('[-] app/','  [-] sub/',' D      gone','??      new',' M    change','A   added'):
+            self.assertIn(label,display)
+        self.assertEqual(browse(['C','ENTER','+','-'])[0],set())
+        self.app.ask.return_value = 'sub'
+        self.assertEqual(browse(['C','/','+'])[0],{'app/sub/gone','app/sub/new'})
+        self.app.ask.return_value = 'APPLY'
+        browse(['+','S','U','S','M'])
+        self.assertEqual(set(self.git('diff','HEAD~','HEAD','--name-only').splitlines()),paths)
+
+    def test_fetch_preview_and_fast_forward(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Path(tmp).resolve()/'receiver.git'
+            self.git('init','--bare','-b','main',str(remote))
+            self.git('remote','set-url','origin',str(remote))
+            self.git('commit','--allow-empty','-m','start')
+            self.git('switch','-c','producer')
+            self.git('commit','--allow-empty','-m','incoming')
+            expected = self.git('rev-parse','HEAD')
+            self.git('push',str(remote),'HEAD:refs/heads/main')
+            self.git('switch','main')
+            real_call = tree.git.call
+            def local_fetch(args,folder=None,**kwargs):
+                if 'fetch' in args:
+                    self.assertEqual(self.git('remote','get-url','origin').strip(),str(remote))
+                    return subprocess.run(args,cwd=folder,capture_output=True,text=True,timeout=20)
+                return real_call(args,folder,**kwargs)
+            with patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
+                    patch.object(tree.git,'call',side_effect=local_fetch), patch.object(tree.console,'show_help') as help_view:
+                def action(key):
+                    tree.operate(self.app,self.root,[],key)
+                action('F')
+                self.assertNotEqual(self.git('rev-parse','HEAD'),expected)
+                action('I')
+                action('K')
+                self.assertIn('incoming',help_view.call_args.args[1])
+                dirty = self.root/'local'
+                dirty.touch()
+                with self.assertRaisesRegex(ValueError,'clean checkout'):
+                    action('Y')
+                dirty.unlink()
+                action('Y')
+                self.assertEqual(self.git('rev-parse','HEAD'),expected)

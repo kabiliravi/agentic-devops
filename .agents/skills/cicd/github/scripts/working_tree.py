@@ -94,13 +94,100 @@ def review_pending(app,root):
     return 'Earlier operation reviewed. No automatic retry of the earlier command.'
 
 
+def file_tree(files,prefix,changes,query):
+    """Keep full paths as keys, independent of indentation, scrolling and folding."""
+    nodes,groups = {},{}
+    matching = set()
+    for path,status in files.items():
+        if changes and status=='  ' or query.casefold() not in path.casefold():
+            continue
+        if not changes and not query and not path.startswith(prefix):
+            continue
+        matching.add(path)
+        name = path if changes or query else path[len(prefix):]
+        if changes or '/' not in name or query:
+            nodes[name] = status
+        if changes:
+            parent = ''
+            for component in path.split('/')[:-1]:
+                parent += component+'/'
+                groups.setdefault(parent,[]).append(path)
+                nodes[parent] = '* '
+        elif not query and '/' in name:
+            directory = name.split('/',1)[0]+'/'
+            groups.setdefault(directory,[]).append(path)
+            if status!='  ':
+                nodes[directory] = '* '
+            else:
+                nodes.setdefault(directory,'  ')
+    return nodes,groups,matching
+
+
+def tree_order(name):
+    parts = name.rstrip('/').split('/')
+    return tuple((i==len(parts)-1 and not name.endswith('/'),part.casefold(),part)
+                 for i,part in enumerate(parts))
+
+
+def tree_label(name,collapsed):
+    parts = name.rstrip('/').split('/')
+    indent = '  '*(len(parts)-1)
+    if name.endswith('/'):
+        return indent+('[+] ' if name in collapsed else '[-] ')+parts[-1]+'/'
+    return indent+parts[-1]
+
+
+def branch_action(app,root,url,key):
+    def run(action,note,*args,write=False,guard=None):
+        return git.execute(app,action,note,[*git.GIT,*args],root,url,write,guard=guard)
+    if key=='I':
+        report = run('preview','Local and remote tracking branches','branch','-avv','--no-color')
+        console.show_help('Branches',editor.clean(report))
+        return
+    if key=='F':
+        if git.endpoint(url).scheme=='git' and app.ask('Unauthenticated git:// transport. Type TRUST')!='TRUST':
+            raise Jump('BACK')
+        run('fetch','Fetch origin without merging or pruning','fetch','--no-tags','--no-recurse-submodules','origin',write=True)
+        return
+    branch = git.read(['git','symbolic-ref','HEAD'],root)
+    if not branch.startswith('refs/heads/') or not branch.isprintable():
+        raise ValueError('Select a local branch first.')
+    ref = 'refs/remotes/origin/'+branch.removeprefix('refs/heads/')
+    target = git.call(['git','rev-parse','--verify',ref+'^{commit}'],root)
+    if target.returncode:
+        raise ValueError('No matching tracking branch. Fetch origin first.')
+    sha = target.stdout.strip()
+    head = git.read(['git','rev-parse','HEAD'],root)
+    report = run('preview','Incoming commits from '+ref,'log','--oneline','--stat',head+'..'+sha)
+    if key=='K':
+        console.show_help('Incoming | '+ref,editor.clean(report) or 'No incoming commits.')
+        return
+    if head==sha or git.call(['git','merge-base','--is-ancestor',sha,head],root).returncode==0:
+        git.run_history.reason(app,'unchanged')
+        return
+    if git.call(['git','merge-base','--is-ancestor',head,sha],root).returncode:
+        raise ValueError('Branches diverged. Fast-forward is unavailable.')
+    def verify():
+        if git.read(['git','status','--porcelain'],root):
+            raise ValueError('Fast-forward requires a clean checkout.')
+        if (git.read(['git','symbolic-ref','HEAD'],root)!=branch
+                or git.read(['git','rev-parse','HEAD'],root)!=head
+                or git.read(['git','rev-parse',ref],root)!=sha):
+            raise ValueError('Branch changed during review. Inspect incoming commits again.')
+    verify()
+    run('merge','Fast-forward to the reviewed commit from '+ref,'merge','--ff-only',sha,write=True,guard=verify)
+    if run('head','Verify fast-forward','rev-parse','HEAD').strip()!=sha:
+        raise ValueError('Unexpected HEAD after fast-forward. Inspect the checkout.')
+
+
 def operate(app,root,names,key):
-    if key in ('D','U','M','P','L','A') and app.data.get('pending'):
+    if key in ('D','U','M','P','L','A','F','Y') and app.data.get('pending'):
         message = review_pending(app,root)
         if app.data.get('pending'):
             raise ValueError(message)
     action = {'D':'stage','U':'unstage','M':'commit','V':'diff','H':'history','P':'push',
-              'L':'pull','A':'commit','T':'status'}[key]
+              'L':'pull','A':'commit','T':'status','F':'fetch','Y':'merge',
+              'K':'incoming','I':'branches'}[key]
     with git.run_history.operation(app,action):
         return checked_operation(app,root,names,key)
 
@@ -109,6 +196,8 @@ def checked_operation(app,root,names,key):
     url,folder = app.data['repos'][0]
     if git.destination(folder)!=root or git.origin(root)!=url:
         raise ValueError('Checkout or origin changed. Reopen the repository.')
+    if key in ('F','Y','K','I'):
+        return branch_action(app,root,url,key)
     if key=='L':
         return git.dispatch(app,'U')
     if key=='A':
@@ -122,6 +211,10 @@ def checked_operation(app,root,names,key):
     status = inventory(root)
     if key!='P' and (not names or any(n not in status for n in names)):
         raise ValueError('Refresh the selection before continuing.')
+    if key in ('D','U','M','V'):
+        names = [n for n in names if status[n]!='  ']
+        if not names:
+            raise ValueError('No changed paths in this selection.')
     def run(action,note,*args,write=False,guard=None):
         return git.execute(app,action,note,[*git.GIT,'--literal-pathspecs',*args],root,url,write,guard=guard)
     if key in ('V','H'):
@@ -204,7 +297,7 @@ def targets(files,current,key):
 
 def quick_action(app,root,current,marked,key):
     try:
-        if key in ('L','P','T','A'):
+        if key in ('L','P','T','A','F','Y','K','I'):
             names = []
         else:
             names = sorted(marked) if marked else targets(inventory(root),current,key)
@@ -225,10 +318,11 @@ def quick_action(app,root,current,marked,key):
 def browser_bar():
     console.BARS['working_tree'] = {
         'File':[('Open','ENTER'),('New file','N'),('Mark file or folder','SPACE'),
-                ('Clear marks','CLEAR_MARKS'),('Up','B'),('Exit','X')],
+                ('Check all in view','+'),('Uncheck all','-'),('Up','B'),('Exit','X')],
         'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
                ('Commit selection','M'),('Commit all staged','A'),('Pull fast-forward','L'),
-               ('Push branch','P'),('Status','T'),('Manage remotes','E'),
+               ('Push branch','P'),('Fetch origin','F'),('Incoming commits','K'),
+               ('Fast-forward merge from origin','Y'),('List branches','I'),('Status','T'),('Manage remotes','E'),
                ('Browse local commits','J'),('Browse remote snapshot','O'),
                ('Review pending','REVIEW'),('More scopes','G')],
         'View':[('Changes only','C'),('Find path','/'),('Refresh','R')],
@@ -465,24 +559,23 @@ def browser_loop(app,folder,marked,selecting,focus,display):
     details = Details(root)
     notice = ''
     changes = selecting
+    collapsed = set()
     cursor = 0
     while True:
         files = inventory(root)
         details.refresh()
         marked.intersection_update(files)
-        nodes = {}
-        for name,status in files.items():
-            if changes and status=='  ' or query.casefold() not in name.casefold():
-                continue
-            if not changes and not query and not name.startswith(prefix):
-                continue
-            part = name if changes or query else name[len(prefix):]
-            if '/' in part and not changes and not query:
-                directory = part.split('/',1)[0]+'/'
-                nodes[directory] = '* ' if status!='  ' else nodes.get(directory,'  ')
-            else:
-                nodes[part] = status
-        items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
+        nodes,groups,matching = file_tree(files,prefix,changes,query)
+        if changes:
+            items = []
+            hidden = ''
+            for name in sorted(nodes,key=tree_order):
+                if hidden and name.startswith(hidden):
+                    continue
+                items.append(name)
+                hidden = name if name in collapsed and not query else ''
+        else:
+            items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
         if focus:
             if focus in items:
                 cursor = items.index(focus)
@@ -505,12 +598,13 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             for i,n in enumerate(visible,start):
                 path = n if changes or query else prefix+n
                 if n.endswith('/') and marked:
-                    children = targets(files,path,'D')
+                    children = groups[n]
                     count = sum(child in marked for child in children)
                     flag = '[x]' if count and count==len(children) else '[-]' if count else '[ ]'
                 else:
                     flag = '[x]' if path in marked else '[ ]'
-                line = row(width,f'{flag} {nodes[n]}  {n}',*page_info.get(path,('-','-','-')))
+                label = tree_label(n,collapsed if not query else ()) if changes else n
+                line = row(width,f'{flag} {nodes[n]}  {label}',*page_info.get(path,('-','-','-')))
                 if console.VT:
                     color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
                     lines.append(console.paint(line,color) if color else line)
@@ -518,9 +612,9 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                     lines.append(('>' if i==cursor else ' ')+line)
             title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
             hints = ['Enter Open','S Stage','U Unstage','M Commit','L Pull','P Push','Space Mark',
-                     'V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
+                     '+ Check all','- Uncheck all','V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
             if selecting:
-                hints = ['Space Mark','Enter Done','/ Find','B Back']
+                hints = ['Space Mark','+ Check all','- Uncheck all','Enter Done','/ Find','B Back']
             if not items:
                 lines.append('No matching files. B goes back.'.ljust(width))
             pending = app.data.get('pending') and not selecting
@@ -541,10 +635,16 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             if bar:
                 k = bar.dispatch(k,console.key)
             k = k.upper()
+            if k in ('+','-','CLEAR_MARKS'):
+                marked.clear()
+                if k=='+':
+                    marked.update(matching)
+                notice = f'{len(marked)} files marked | branch operations ignore marks'
+                continue
             if k in (' ','SPACE') and items:
                 name = items[cursor]
                 path = name if changes or query else prefix+name
-                group = set(targets(files,path,'D'))
+                group = set(groups[name]) if name.endswith('/') else {path}
                 if group.issubset(marked):
                     marked.difference_update(group)
                 else:
@@ -570,12 +670,12 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                     raise
                 notice = 'Pending review cancelled.'
             continue
-        if not selecting and k=='CLEAR_MARKS':
-            marked.clear()
-            continue
+        scope = marked
+        if not marked and changes and query and n.endswith('/'):
+            scope = set(groups[n])
         if not selecting and k in ('S','U'):
             with display.prompts(app):
-                notice = quick_action(app,root,path if n else '',marked,'D' if k=='S' else 'U')
+                notice = quick_action(app,root,path if n else '',scope,'D' if k=='S' else 'U')
             continue
         if not selecting and k in ('E','J','O'):
             display.close()
@@ -589,10 +689,10 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             except (OSError,ValueError) as error:
                 notice = str(error)
             continue
-        if k in ('V','H','M','A','L','P','T','N','/','G') or (k=='ENTER' and n and not n.endswith('/')):
+        if k in ('V','H','M','A','L','P','T','F','Y','K','I','N','/','G') or (k=='ENTER' and n and not n.endswith('/')):
             display.close()
-        if not selecting and k in ('V','H','M','A','L','P','T'):
-            notice = quick_action(app,root,path if n else '',marked,k)
+        if not selecting and k in ('V','H','M','A','L','P','T','F','Y','K','I'):
+            notice = quick_action(app,root,path if n else '',scope,k)
             continue
         if k=='N' and not selecting:
             leaf = app.ask('New filename in '+str(root/prefix)+' (blank cancels)')
@@ -626,7 +726,10 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             actions(app,root,path if n else '',marked)
         elif n and k=='ENTER':
             if n.endswith('/'):
-                prefix,cursor = path,0
+                if changes and not query:
+                    collapsed.symmetric_difference_update([n])
+                else:
+                    prefix,cursor,changes,query = path,0,False,''
             elif 'D' in nodes[n] and not (root/path).exists():
                 actions(app,root,path,marked)
             else:

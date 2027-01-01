@@ -76,7 +76,7 @@ def cache_operator_key():
         print("  [P] Password login only (if enabled on the host)")
         print("  [B] Switch to guided Bitbucket Cloud deploy key setup")
         print("  [I] Use a specific login key file without an SSH agent")
-        print("  [K] Cache an existing operator login key for one hour")
+        print("  [K] Cache an existing operator login key until a chosen date")
         print("  [X] Back to Git access")
         choice = input("SSH login > ").strip().upper()
         if choice in ("", "N"):
@@ -98,7 +98,9 @@ def cache_operator_key():
                 continue
             if choice == "I":
                 return path
-            if not terminal.run_external(["ssh-add", "-t", "3600", str(path)]).returncode:
+            from skill_vault import agent_lifetime
+            ttl = agent_lifetime(input)
+            if ttl and not terminal.run_external(["ssh-add", "-t", ttl, str(path)]).returncode:
                 print("To unload early use ssh-add -d with the same local key path.")
                 return path
         except (OSError, RuntimeError, ValueError):
@@ -138,6 +140,7 @@ def remote_setup(hint=""):
             or not re.fullmatch("[0-9]{1,5}", port) or not 1 <= int(port) <= 65535):
         raise Problem("Invalid SSH host, account or port.")
     session.remember("ssh_port", port)
+    from skill_vault import login_run
     identity = cache_operator_key()
     ssh = ["ssh", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no",
            "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=12", "-p", port]
@@ -157,7 +160,7 @@ def remote_setup(hint=""):
     while True:
         dest = f"{user}@{host}"
         print("Read-only SSH check |", dest, "port", port)
-        status = terminal.run_external(ssh + ["-T", dest, probe]).returncode
+        status = login_run(terminal.run_external,ssh + ["-T", dest, probe],dest,port,enabled=identity in (None,"","P")).returncode
         if status in (0, 42):
             session.remember("ssh_host", host)
             break
@@ -195,7 +198,7 @@ def remote_setup(hint=""):
     from terminal import reset
     reset()
     session.stage("submitted")
-    if terminal.run_external(ssh + ["-tt", dest, command]).returncode:
+    if login_run(terminal.run_external,ssh + ["-tt", dest, command],dest,port,enabled=identity in (None,"","P")).returncode:
         raise Problem("Setup incomplete. Inspect Jenkins credentials before retrying.")
     return True
 

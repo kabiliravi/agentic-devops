@@ -132,15 +132,28 @@ def login(ui, url):
         print('git:// has no authentication. Select HTTPS or SSH instead.')
         return
     if u.scheme == 'ssh':
-        print('Verify the Git server host key separately. The agent holds the key for one hour.')
+        print('Verify the Git server host key separately. Choose when the agent should unload the key.')
         if ui.ask('Load an existing private key into ssh-agent? Type ADD') == 'ADD':
             key = destination(ui.ask('Absolute private key path'))
             if not key.is_file() or key.suffix == '.pub':
                 raise ValueError('Choose an existing private key.')
-            if subprocess.run(['ssh-add','-t','3600',str(key)]).returncode:
+            ttl = git_credentials.agent_lifetime(ui.ask)
+            if not ttl:
+                return
+            if subprocess.run(['ssh-add','-t',ttl,str(key)]).returncode:
                 raise ValueError('Check your SSH agent and key.')
         return
-    print('Store a repository-scoped access token on this machine using', HELPER, 'for', url)
+    scoped = git_credentials.Vault('Git repository',url)
+    if scoped.path.exists():
+        choice = ui.ask('Repository login | F forget | N replace | Enter back').strip().upper()
+        if choice=='F':
+            scoped.check()
+            scoped.path.unlink(missing_ok=True)
+            print('Local repository token removed. Revoke it separately at the provider.')
+            return
+        if choice!='N':
+            return
+    print('Store a repository-scoped access token on this machine using the encrypted vault for',url)
     if ui.ask('Save credentials for future Git operations? Type SAVE') != 'SAVE':
         return
     user = ui.ask('Git username')
@@ -151,11 +164,10 @@ def login(ui, url):
         return
     if not token.isprintable() or token != token.strip():
         raise ValueError('Invalid token.')
-    payload = f'url={url}\nusername={user}\npassword={token}\n\n'
-    result = call([*GIT, 'credential','approve'],data=payload)
-    if result.returncode or result.stderr:
-        raise ValueError('Could not confirm secure storage. Check the OS credential helper.')
-    print('Credential sent to the secure helper. Review and retry the operation.')
+    until = git_credentials.expiration(ui.ask)
+    if until:
+        scoped.write(user,token,until)
+        print('Saved for this repository until',until,'| Retry the reviewed operation.')
 
 
 def failure_code(stderr):

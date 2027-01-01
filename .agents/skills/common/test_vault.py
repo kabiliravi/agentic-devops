@@ -36,7 +36,7 @@ class CredentialTests(unittest.TestCase):
             return Vault("test", "host", Mock(side_effect=answers))
 
         with patch("skill_vault.crypt", backend):
-            v = login("SAVE")
+            v = login("SAVE","")
             self.assertIsNone(v.choose())
             v.verified("user", "dummy-token")
             self.assertNotIn(b"dummy-token", v.path.read_bytes())
@@ -47,7 +47,7 @@ class CredentialTests(unittest.TestCase):
             v.choose()
             v.verified("other", "once")
             self.assertEqual(login("U").choose(), ("user", "dummy-token"))
-            v = login("N")
+            v = login("N","")
             v.choose()
             v.verified("user", "new")
             self.assertEqual(login("U").choose(), ("user", "new"))
@@ -57,7 +57,7 @@ class CredentialTests(unittest.TestCase):
             self.assertFalse(v.path.exists())
 
     def test_unavailable(self):
-        v = Vault("test", "host", Mock(return_value="SAVE"))
+        v = Vault("test", "host", Mock(side_effect=["SAVE",""]))
         v.choose()
         with patch("skill_vault.crypt", side_effect=OSError):
             v.verified("user", "dummy-token")

@@ -312,3 +312,12 @@ their source disappears. Put custom notes in a separate manual page.
 ---
 
 [GPL v3 only](../LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+
+## Login expiry
+
+When offered, **SAVE** keeps a verified API or AI login in the current user's
+encrypted vault. Enter accepts one month, **Y** selects one year maximum,
+**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
+of that date. Rotate or revoke credentials separately at the provider.
+
+See [saved sign-in](../.agents/skills/common/README.md#saved-sign-in-and-expiration) for the calendar and recovery steps.

@@ -85,3 +85,15 @@ fast-forwards the current branch after approval. Marks apply only to file operat
 M uses checked fully staged paths. Tab edits the optional comment. Enter reviews and Y commits.
 Z opens the latest run and Ctrl+G opens history. Use F4 or /ai draft only with explicit approval to
 send the reviewed staged diff excerpt. Never send credentials or unrelated content.
+
+## Login expiry
+
+When offered, **SAVE** keeps a verified API or AI login in the current user's
+encrypted vault. Enter accepts one month, **Y** selects one year maximum,
+**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
+of that date. Rotate or revoke credentials separately at the provider.
+
+For a trusted direct SSH host, opt in with **Y** after confirming the account.
+On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
+**F** at the password menu forgets it across skills. Use normal SSH for first
+contact, aliases or MFA. Verify the host key separately.

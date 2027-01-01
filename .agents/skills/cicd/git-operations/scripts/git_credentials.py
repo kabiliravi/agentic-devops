@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from skill_vault import Vault, crypt
+from skill_vault import Vault, Expired, crypt, expiration, agent_lifetime
 
 SITES = {'github.com', 'gitlab.com', 'bitbucket.org'}
 
@@ -32,7 +32,7 @@ def available(host):
         return False
 
 
-def save(host, account, token):
+def save(host, account, token, until=None):
     item = vault(host)
     item.check()
     root = item.path.parent
@@ -48,15 +48,17 @@ def save(host, account, token):
             raise OSError('Cannot determine Windows user.')
         subprocess.run([str(tools/'icacls.exe'),str(root),'/inheritance:r','/grant:r',
                         '*'+sid+':(OI)(CI)F'],capture_output=True,check=True)
-    item.write(account, token)
+    item.write(account, token, until)
 
 
 def stored(host):
     item = vault(host)
-    if not item.path.exists():
+    if os.getenv('SKILL_NO_VAULT')=='1' or not item.path.exists():
         return None
     try:
         return item.read()
+    except Expired:
+        raise ValueError('Provider login expired or has no date. Open Sign-in and choose N to replace or F to forget.') from None
     except (OSError, ValueError, subprocess.SubprocessError):
         raise ValueError('Cannot unlock provider token. Use K to review storage or replace it.') from None
 
@@ -76,9 +78,17 @@ def windows_manager():
 def git_command(args, url):
     """Pass the helper location to Git. No secret in argv, environment or URL."""
     u = urlsplit(url)
-    if u.scheme!='https' or u.netloc not in SITES or not args or args[0]!='git':
+    if u.scheme!='https' or not args or args[0]!='git':
         return args
-    if not vault(u.netloc).path.exists():
+    if os.getenv('SKILL_NO_VAULT')=='1':
+        return args
+    scope = u.netloc
+    scoped = Vault('Git repository',url)
+    if scoped.path.exists():
+        scope = url
+    elif u.netloc not in SITES:
+        return args
+    elif not vault(u.netloc).path.exists():
         # Respect Git Credential Manager's normal account scope for cloud remotes.
         # Keep the reset so arbitrary inherited helpers never receive credentials.
         if args[1:7]==['-c','credential.helper=','-c','credential.helper=wincred',
@@ -88,7 +98,7 @@ def git_command(args, url):
                 return [*args[:4],'credential.helper='+manager,*args[7:]]
         return args
     helper = '!'+shlex.join([Path(sys.executable).as_posix(),'-I','-B',
-                             Path(__file__).resolve().as_posix(),u.netloc])
+                             Path(__file__).resolve().as_posix(),scope])
     # Reset all previous helpers so approval cannot copy the token to another store.
     prefix = args[1:]
     if len(prefix)>=4 and prefix[:3] == ['-c','credential.helper=','-c'] and prefix[3].startswith('credential.helper='):
@@ -97,7 +107,9 @@ def git_command(args, url):
 
 
 def respond(host, operation, stream, output):
-    if operation != 'get' or host not in SITES:
+    url = urlsplit(host)
+    scoped = url.scheme=='https' and bool(url.path)
+    if operation != 'get' or os.getenv('SKILL_NO_VAULT')=='1' or (not scoped and host not in SITES):
         return
     values = {}
     for line in stream:
@@ -105,9 +117,11 @@ def respond(host, operation, stream, output):
             break
         key, _, value = line.rstrip('\r\n').partition('=')
         values[key] = value
-    if values.get('protocol') != 'https' or values.get('host') != host:
+    if values.get('protocol') != 'https' or values.get('host') != (url.netloc if scoped else host):
         return
-    account = stored(host)
+    if scoped and values.get('path') != url.path.lstrip('/'):
+        return
+    account = Vault('Git repository',host).read() if scoped else stored(host)
     if account:
         username, token = account
         if host == 'bitbucket.org':

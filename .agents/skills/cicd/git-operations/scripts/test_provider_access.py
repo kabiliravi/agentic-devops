@@ -27,12 +27,12 @@ class AccessTests(unittest.TestCase):
             api = cls()
             api.get = Mock(return_value=({'username':'operator'},None))
             ui = Mock(data={})
-            ui.ask.side_effect = (['email@example.org'] if cls.name=='Bitbucket' else []) + ['test-secret','SAVE']
+            ui.ask.side_effect = (['email@example.org'] if cls.name=='Bitbucket' else []) + ['test-secret','SAVE','']
             with patch.object(access,'page'), patch.object(cred,'save') as save, redirect_stdout(io.StringIO()) as out:
                 access.token_setup(ui,api)
             api.get.assert_called_once_with('/user')
-            save.assert_called_once_with(api.site,'email@example.org' if api.name=='Bitbucket' else 'operator','test-secret')
-            self.assertTrue(ui.ask.call_args_list[-2].kwargs['secret'])
+            save.assert_called_once_with(api.site,'email@example.org' if api.name=='Bitbucket' else 'operator','test-secret',unittest.mock.ANY)
+            self.assertTrue(ui.ask.call_args_list[-3].kwargs['secret'])
             self.assertNotIn('test-secret',out.getvalue()+str(ui.data))
 
     def test_failed_verification_or_decline(self):
@@ -65,6 +65,16 @@ class AccessTests(unittest.TestCase):
             cred.respond('bitbucket.org','get',io.StringIO('protocol=https\nhost=bitbucket.org\n\n'),out)
             self.assertIn('username=x-bitbucket-api-token-auth',out.getvalue())
             self.assertIn('password=test-secret',out.getvalue())
+
+    def test_repository_helper_requires_exact_host_and_path(self):
+        url = 'https://git.example.org/team/app.git'
+        with patch.object(cred.Vault,'read',return_value=('demo','placeholder')) as read:
+            for host,path in [('other.example.org','team/app.git'),('git.example.org','other/app.git'),
+                              ('git.example.org','team/app.git')]:
+                out = io.StringIO()
+                cred.respond(url,'get',io.StringIO(f'protocol=https\nhost={host}\npath={path}\n\n'),out)
+                self.assertEqual(bool(out.getvalue()),host=='git.example.org' and path=='team/app.git')
+            read.assert_called_once()
 
     def test_manager_without_saved_token(self):
         url = 'https://bitbucket.org/team/repo.git'

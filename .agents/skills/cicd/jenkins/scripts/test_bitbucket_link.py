@@ -21,6 +21,7 @@ from controller import Controller, Problem
 
 class Link(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ,SKILL_NO_VAULT="1"))
         self.out = self.enterContext(redirect_stdout(io.StringIO()))
         self.api = bridge.provider()
         self.ui = Mock(data={})

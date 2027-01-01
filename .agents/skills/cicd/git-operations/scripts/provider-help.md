@@ -37,8 +37,7 @@ on the executing host. **Save As** creates another copy.
 Use **S** (or **U**) for Linux with python3 and **W** for Windows with python.
 Both require Python 3.10+ and an interactive SSH terminal. **K** (Linux) and
 **V** (Windows) select an explicit private key. Each uses one SSH process for
-hostname verification, transfer and execution. The launcher never saves SSH
-passwords. Use **B** for bootstrap or compatibility when Python is unavailable.
+hostname verification, transfer and execution. SSH password saving is optional on previously verified direct hosts. Use **B** for bootstrap or compatibility when Python is unavailable.
 That option may open multiple connections. An SSH agent can avoid repeated prompts.
 The native Python installer has its own connection flow.
 
@@ -357,3 +356,51 @@ In line mode enter **?** for the menu or **?B** for option B.
 ---
 
 [GPL v3 only](../../../LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
+
+## Saved sign-in and expiration
+
+Resume restores connection details. You still confirm the destination and approve changes.
+Use the vault only with a trusted local OS account. Programs running as you can use
+your saved credentials. Anyone with access to the same OS account can do so too.
+
+### SSH on Linux and Windows targets
+
+1. Choose the target and review the host, port and account. For a new host choose
+   normal SSH first and compare the fingerprint with trusted inventory. Use normal SSH
+   for aliases, proxies, MFA and keyboard-interactive prompts, or K/V for a login key.
+2. For a known direct host, answer **Y** to save a password. Enter keeps normal SSH.
+   The encrypted route uses Git for Windows OpenSSH in Program Files or /usr/bin/ssh,
+   skips SSH configuration aliases and requires an existing trusted host key.
+   Enter the password only at the hidden prompt. A temporary encrypted handoff to
+   OpenSSH is removed when the session closes. A successful login is required to
+   keep the new password. No password goes in a URL, command, log or target history.
+3. Next time, Enter uses the saved login for that exact host, port and user across
+   both skill collections. **O** uses normal SSH, **N** replaces, **F** removes
+   that shared password and **X** cancels. **F** in target selection clears only
+   the target preference. A sudo or provider MFA challenge can still appear.
+
+### Choosing a date
+
+**Enter** accepts one calendar month. **Y** chooses one calendar year, the maximum.
+Type a future date as `YYYY-MM-DD` or choose **C** for the calendar. **P** and **N**
+move by month. Enter a day number to select it. **B** goes back and **X** cancels
+at the date prompt. Short months use the last valid day for presets.
+
+Reuse stops at local midnight at the start of the selected date. Existing sessions
+are unaffected. An expired entry or an older entry without a date requires a new
+login. Replace or forget that entry. Local expiry does not revoke a password,
+token or public key on its server. Set provider expiry separately and revoke lost
+credentials there. An earlier provider deadline or revocation takes precedence.
+
+### HTTPS, API and AI logins
+
+After verification, type **SAVE** when offered to keep a token. Skip to use it
+once. At the vault prompt, **U** reuses, **N** replaces after verification, **O**
+uses one-time input and **F** forgets. The vault lives on the machine running the
+login under `~/.local/state/skill-cli-vault`. It requires Windows user DPAPI or
+Linux systemd-creds with user encryption. If unavailable, use normal SSH or
+one-time sign-in. Never paste a password or token into AI, shell history or logs.
+
+Cloud CLI sessions, Git Credential Manager accounts, SSH agent keys loaded elsewhere,
+service provisioning passwords and server-side CI credentials keep their own lifetimes.
+A successful connection check does not grant deployment or write permission.

@@ -72,13 +72,13 @@ class ShutdownUnconfirmed(ValueError):
     """A shutdown request might have reached the guest."""
 
 
-def terminal_ssh(args):
+def terminal_ssh(args,**options):
     # SSH reads the controlling terminal. Relay remote sudo prompts without
     # waiting for a newline. Keep only the last output line for verification.
     require(sys.stdin.isatty() and sys.stdout.isatty(), "Interactive SSH requires a terminal")
     tail = b""
     deadline = time.monotonic() + 180
-    with subprocess.Popen(args, stdout=subprocess.PIPE) as child:
+    with subprocess.Popen(args, stdout=subprocess.PIPE, **options) as child:
         try:
             while True:
                 remaining = deadline - time.monotonic()
@@ -114,7 +114,8 @@ def guest(endpoint, action, uid, wait=False):
                               action, expected, host_name])
         if wait:
             input("Wait for guest SSH to be ready, then press Enter to verify CPUs: ")
-        result = terminal_ssh(args + ["-tt", "-oBatchMode=no", "--", target, command])
+        from skill_vault import login_run
+        result = login_run(terminal_ssh,args + ["-tt", "-oBatchMode=no", "--", target, command],target)
     else:
         args += ["-T", "-oBatchMode=yes", "--", target, "sudo", "-n", "/usr/bin/python3",
                  "-I", "-", action, expected, host_name]

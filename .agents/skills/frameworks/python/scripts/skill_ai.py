@@ -272,6 +272,7 @@ def interpreter(provider):
 
 _rejected = set()
 _sessions = {}
+_session_expiry = {}
 
 
 def active_profile():
@@ -1458,7 +1459,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
     if target in _rejected:
         print("Login rejected. Choose N to replace a stored token, or change the login method.")
     vault = Vault("AI provider " + name, [provider,resource] if resource else provider,
-                  (lambda _: "U") if auto else input)
+                  (lambda label: "U" if label.startswith("Credential [U]") else input(label)) if auto else input)
     login = profile.get("login","token") if auto else "token"
     if not auto and provider=="L":
         local_auth = input("Local server requires a token? [y/N] (X cancels) > ").strip().lower()
@@ -1473,6 +1474,10 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         login = "cli" if choice=="C" else "token"
     cli_login = login=="cli"
     anonymous = login!="token"
+    from datetime import date
+    if target in _session_expiry and date.today() >= _session_expiry[target]:
+        _sessions.pop(target,None)
+        _session_expiry.pop(target,None)
     cached = _sessions.get(target) if auto and not anonymous else None
     saved = None if anonymous else (cached or vault.choose())
     if cli_login:
@@ -1520,6 +1525,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         print("Unverified login. Saving requires a successful reply.")
     if not anonymous and not saved and verified and sys.stdin.isatty() and sys.stdout.isatty():
         _sessions[target] = (name,token)
+        if isinstance(vault.expires,date): _session_expiry[target] = vault.expires
     if configure:
         return
     exe = exe or interpreter(provider)
@@ -1546,6 +1552,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
             vault.verified(name, token)
             if sys.stdin.isatty() and sys.stdout.isatty():
                 _sessions[target] = (name,token)
+                if isinstance(vault.expires,date): _session_expiry[target] = vault.expires
         return reply
     if prepared:
         action, question, history = prepared
@@ -1659,6 +1666,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
             vault.verified(name, token)
             if not saved and sys.stdin.isatty() and sys.stdout.isatty():
                 _sessions[target] = (name,token)
+                if isinstance(vault.expires,date): _session_expiry[target] = vault.expires
         approved = clean(question.replace(token, "[redacted]")) if prompt == original else prompt
         turn = "You | " + approved + "\n\n" + name + " / " + model + "\n" + reply + "\n"
         if prepared and ui.VT:

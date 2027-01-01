@@ -62,7 +62,10 @@ def token_setup(ui, provider):
     print('Saving replaces this provider login. Other programs running as you can use it.')
     if ui.ask('Type SAVE to encrypt locally, Enter to discard')=='SAVE':
         try:
-            credentials.save(host,account or identity,secret)
+            until = credentials.expiration(ui.ask)
+            if not until:
+                return
+            credentials.save(host,account or identity,secret,until)
         except (OSError, subprocess.SubprocessError):
             raise ValueError('Token not saved. Check user profile, directory permissions and DPAPI or systemd-creds --user. No plaintext fallback.') from None
         print('Saved. Retry the reviewed command. Token expiry and revocation still apply.')

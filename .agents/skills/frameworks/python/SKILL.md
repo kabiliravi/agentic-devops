@@ -46,7 +46,7 @@ The Python-free bootstrap uses the numeric choices below and has no saved defaul
 3. If missing, inspect the selected package and dependencies. On APT review the simulated transaction. On other platforms review the plan and any package manager prompts. Stop if the version is unavailable, upgrades exceed scope or the OS is unsupported. Do not replace system Python or change symlinks.
 4. On [Unix](scripts/unix.sh), choose **1 sudo** or **2 doas** for the package command only. An existing root session skips elevation. Choose **3 Change SSH account** to reconnect and repeat discovery as an authorized user. For local account changes sign in separately and rerun. Homebrew uses its regular owner.
 5. On [Windows](scripts/windows.ps1), choose **1 Current user** or **2 All users**. Machine scope requires an elevated session. Choose **3** over SSH to supply another username or follow the reconnect prompt. Locally use Run as administrator and enter the authorized account in Windows security if requested, then relaunch. If SSH lacks an elevated token or WinGet, use an authorized console. Do not disable UAC.
-6. Explain the exact target, command, cost, shared dependency risk and recovery limits. Type `INSTALL hostname` exactly as displayed only with explicit approval. SSH, sudo, doas and Windows handle credentials themselves whenever required. The launcher never caches passwords. System authentication policies may reuse an existing session.
+6. Explain the exact target, command, cost, shared dependency risk and recovery limits. Type `INSTALL hostname` exactly as displayed only with explicit approval. SSH, sudo, doas and Windows handle credentials themselves whenever required. The launcher offers encrypted reuse on trusted direct SSH hosts. System authentication policies may reuse an existing session.
 7. After verification choose **0** to exit. If Jenkins opened setup, it checks the local runtime again. Reopen your terminal if PATH has changed.
 
 ### Platform choices
@@ -90,3 +90,15 @@ After interruption inspect package history, executable paths and the original ap
 ---
 
 [GPL v3 only](../../../../LICENSE)
+
+## Login expiry
+
+When offered, **SAVE** keeps a verified API or AI login in the current user's
+encrypted vault. Enter accepts one month, **Y** selects one year maximum,
+**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
+of that date. Rotate or revoke credentials separately at the provider.
+
+For a trusted direct SSH host, opt in with **Y** after confirming the account.
+On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
+**F** at the password menu forgets it across skills. Use normal SSH for first
+contact, aliases or MFA. Verify the host key separately.

@@ -966,8 +966,9 @@ def path_header(bar, path, width, offset):
     return offset
 
 
-def frame(title, body, status, labels, position, count, bar=None):
+def frame_rows(title, body, status, labels, position, count, bar=None, *, reserve=0):
     width, height = size()
+    height = max(1,height-reserve)
     if getattr(bar,"path_header",None):
         height = max(1,height-1)
     thumb = round((height-1)*position/max(1, count-1))
@@ -980,6 +981,11 @@ def frame(title, body, status, labels, position, count, bar=None):
         rows.append('|' + (body[i] if i < len(body) else ' '*width)
                     + ('#' if i == thumb else ':') + '|')
     rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(bar.hints(labels) if bar else labels, width+3)]
+    return rows
+
+
+def frame(title, body, status, labels, position, count, bar=None):
+    rows = frame_rows(title, body, status, labels, position, count, bar)
     rendered = ('\033[H\033[2J' if VT else '') + '\n'.join(rows)
     if bar:
         bar.background = rendered

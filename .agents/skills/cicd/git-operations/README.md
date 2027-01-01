@@ -304,7 +304,7 @@ Revoke a leaked or retired token at the provider as well.
 ### SSH recovery
 
 - `Generate and register an SSH key` - G offers a dedicated Ed25519 key, prints its public part and opens registration instructions. Choose a passphrase. Register the public key yourself.
-- `Load an existing key into ssh-agent` - A offers a one-hour load. Supply the absolute private key path locally, never key contents. Check the agent with `ssh-add -l`. On Windows check `Get-Service ssh-agent` and ask an authorized administrator to start it if needed.
+- `Load an existing key into ssh-agent` - A asks when to unload the key. Enter defaults to one month. Set a shorter date if appropriate. Supply the absolute private key path locally, never key contents. Check the agent with `ssh-add -l`. On Windows check `Get-Service ssh-agent` and ask an authorized administrator to start it if needed.
 - `Test SSH identity and verify host fingerprint` - T opens the provider fingerprint reference. Compare the fingerprint before accepting. Stop on a mismatch. GitHub can return status 1 after a successful greeting.
 - `Test current remote read access` - R runs ls-remote. Public reads can succeed without authentication. Read success does not establish push rights.
 - `Test SSH repository access` - S tests the SSH equivalent of the selected URL. To retry a failed clone, choose C with the displayed SSH URL and a clean destination.
@@ -361,3 +361,31 @@ including repository history in `~/.local/state/skill-cli/git-operations/default
 Credentials remain in their respective stores. **X** returns to the caller.
 
 See the [skill instructions](SKILL.md) and [recovery checklist](references/plan.md).
+
+## Login expiry
+
+When offered, **SAVE** keeps a verified API or AI login in the current user's
+encrypted vault. Enter accepts one month, **Y** selects one year maximum,
+**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
+of that date. Rotate or revoke credentials separately at the provider.
+
+For a trusted direct SSH host, opt in with **Y** after confirming the account.
+On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
+**F** at the password menu forgets it across skills. Use normal SSH for first
+contact, aliases or MFA. Verify the host key separately.
+
+### Working folder shortcuts
+
+Select **..** inside a subfolder to move up. In the working folder or Changes view,
+**Del** reviews the marked files or the highlighted file. Confirm only if you can
+lose local edits. Use **S** to stage deletions. Marks and staging are independent.
+**S** and **U** accept Y or default to No. Tab fills indicated confirmation words.
+**M** commits marked fully staged files. Review whitespace locations before choosing
+whether to keep them. **F4** drafts from the reviewed staged patch. **S** sends
+the preview, then review the editable message and confirm the commit separately.
+
+**D** opens sign-in from the file browser. **K** opens it from the repository menu.
+**R** tests reading. **N** creates or replaces a provider token. Review SSH options
+if HTTPS fails. Provider tokens use the encrypted vault. Without a saved provider
+token, Windows can use the configured Git Credential Manager for supported cloud
+remotes. **P** pushes the branch including outgoing commits. Verify the remote SHA.

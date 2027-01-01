@@ -43,11 +43,17 @@ class UnresolvedHost(Exception):
     pass
 
 
+def run_login(args, **kwargs):
+    from skill_vault import login_run
+    user = args[args.index("-l")+1]
+    return login_run(terminal.run_external,args,user+"@"+args[-2],args[args.index("-p")+1],**kwargs)
+
+
 def identify(host, port, login):
     command = ("test -x /usr/bin/python3 && test -x /usr/bin/ssh-keygen && "
                "id jenkins >/dev/null && systemctl is-active --quiet jenkins.service && "
                "hostname && id -un")
-    result = terminal.run_external(connection(host, port, login, True) + ["-T", host, command],
+    result = run_login(connection(host, port, login, True) + ["-T", host, command],
                             stdout=subprocess.PIPE, timeout=90)
     if result.returncode == 255:
         # Give OpenSSH aliases and proxy configurations the first attempt.
@@ -124,7 +130,7 @@ def select_login(ui, host, port):
         print("Direct login exposes controller data and job privileges. Confirm backup and recovery access first.")
         choice = ui.ask("Enter for sudo, E for password setup, X cancels").upper()
         if choice == "E":
-            result = terminal.run_external(connection(host, port, login) +
+            result = run_login(connection(host, port, login) +
                                     ["-tt", host, "sh -c " + shlex.quote(ENABLE) + " setup " + shlex.quote(name)])
             if result.returncode or identify(host, port, "jenkins") != name:
                 raise Problem("Direct SSH not verified. Inspect account state. Retry using sudo without another reset.")
@@ -152,7 +158,8 @@ def receive(command):
     # Stream the remote terminal, including sudo/getpass prompts. No transcript or secret logging.
     public = None
     buf = bytearray()
-    with subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0) as child:
+    from skill_vault import password_command,ssh_options
+    with subprocess.Popen(password_command(command), stdout=subprocess.PIPE, bufsize=0, **ssh_options()) as child:
         try:
             while True:
                 chunk = child.stdout.read(4096)
@@ -196,7 +203,7 @@ def verify_repo(ui, host, port, login, name, repo, label, site="bitbucket.org"):
               "unset GIT_SSH_COMMAND GIT_SSH; GIT_TERMINAL_PROMPT=0 git -c core.sshCommand=" + shlex.quote(ssh) +
               " ls-remote git@" + site + ":" + repo + ".git HEAD >/dev/null")
     command = ("sudo -H -u jenkins -- " if login != "jenkins" else "") + "sh -c " + shlex.quote(script)
-    result = terminal.run_external(connection(host, port, login) + ["-tt", host, command])
+    result = run_login(connection(host, port, login) + ["-tt", host, command])
     if result.returncode:
         print("Repository read unverified. Check the bitbucket.org host key separately from "
               "ssh.bitbucket.org, the access key fingerprint, repository and Git installation.")
@@ -252,7 +259,10 @@ def setup(c, api, ui, repo="", folder=None, credential_id=None):
     print("Only enter your Jenkins web login at the verified remote prompt. The Linux and API passwords differ.")
     command = remote_command([repo, label, domain, int(local_port), name, context], login != "jenkins")
     ui.remember("pending", "jenkins")
-    public = receive(connection(host, port, login) + ["-tt", host, command])
+    from skill_vault import ssh_login, ssh_verified
+    with ssh_login(host,port,login):
+        public = receive(connection(host, port, login) + ["-tt", host, command])
+        ssh_verified()
     mark = api.fingerprint(public)
     print("Public key fingerprint", mark)
     print("Repository settings > Access keys > Add key | Label", label)

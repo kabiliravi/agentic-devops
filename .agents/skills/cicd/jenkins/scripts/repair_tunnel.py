@@ -51,6 +51,12 @@ def open_tunnel(original, pipeline=""):
     if ask("Open temporary tunnel and verify current Jenkins login through it? [y/N] > ").lower() != "y":
         yield None
         return
+    from skill_vault import ssh_login,ssh_verified,ssh_options,password_command
+    with ssh_login(host,port,user):
+        yield from _tunnel(original,host,port,user,remote,ssh_verified,ssh_options,password_command)
+
+
+def _tunnel(original,host,port,user,remote,ssh_verified,ssh_options,password_command):
     try:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0))
@@ -60,12 +66,13 @@ def open_tunnel(original, pipeline=""):
                 "-o","ServerAliveInterval=15","-o","ServerAliveCountMax=2",
                 "-o","PermitLocalCommand=yes","-o","LocalCommand=echo FORWARD_READY",
                 "-L",f"127.0.0.1:{local}:127.0.0.1:{remote}",user+"@"+host]
-        proc = subprocess.Popen(args,stdout=subprocess.PIPE)
+        proc = subprocess.Popen(password_command(args),stdout=subprocess.PIPE,**ssh_options())
     except OSError as exc:
         raise Problem("Unable to start OpenSSH. Check ssh availability and local sockets.") from exc
     with external_console():
         try:
             wait_ready(proc)
+            ssh_verified()
             refresh()
             client = Controller(f"http://127.0.0.1:{local}"+original.parts.path)
             client.tunnel_process = proc

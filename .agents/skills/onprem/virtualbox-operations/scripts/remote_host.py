@@ -29,7 +29,8 @@ def path_arg(value):
 
 def ssh(target, command, interactive=False, payload=None):
     args = ["ssh", "-tt" if interactive else "-T", *OPTIONS, "--", ssh_target(target), command]
-    result = subprocess.run(args, input=payload, stdout=None if interactive else subprocess.PIPE, text=True,
+    from skill_vault import login_run
+    result = login_run(subprocess.run,args,target,input=payload, stdout=None if interactive else subprocess.PIPE, text=True,
                             timeout=None if interactive else 90)
     if result.returncode and " --json" in command:
         raise ValueError("Remote health failed. Check hostname, login, Linux Python 3 and SSH trust. "
@@ -43,7 +44,9 @@ def copy(source, dest, tree=False):
     if not shutil.which("scp"):
         raise ValueError("Install the OpenSSH scp client first.")
     args = ["scp", *OPTIONS, *(["-r"] if tree else []), "--", source, dest]
-    if subprocess.run(args).returncode:
+    from skill_vault import login_run
+    remote = next((v.split(":",1)[0] for v in (source,dest) if re.match(r"^[\w.-]+@[\w.-]+:",v)),"")
+    if login_run(subprocess.run,args,remote).returncode:
         raise ValueError("SCP incomplete. Review any partial files before retrying.")
 
 

@@ -114,9 +114,10 @@ class GitAccessTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_agent_ttl(self):
-        with patch("builtins.input", side_effect=["K", __file__]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+        with patch("builtins.input", side_effect=["K", __file__, ""]), patch("subprocess.run", return_value=Mock(returncode=0)) as run:
             git_access.cache_operator_key()
-        self.assertEqual(run.call_args.args[0][:3], ["ssh-add", "-t", "3600"])
+        self.assertEqual(run.call_args.args[0][:2], ["ssh-add", "-t"])
+        self.assertGreater(int(run.call_args.args[0][2]),27*86400)
 
     def test_deploy_key(self):
         def fake_keygen(args, **kwargs):

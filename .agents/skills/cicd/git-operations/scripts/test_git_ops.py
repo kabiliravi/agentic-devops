@@ -110,10 +110,11 @@ class Tests(unittest.TestCase):
     def test_key_is_never_saved_in_preferences(self):
         key = self.root/'fixture'
         key.touch()
-        self.ui.ask.side_effect = ['ADD', str(key)]
+        self.ui.ask.side_effect = ['ADD', str(key), '']
         with patch.object(subprocess, 'run', return_value=Mock(returncode=0)) as run:
             ops.login(self.ui, 'git@github.com:owner/project.git')
-        run.assert_called_once_with(['ssh-add','-t','3600',str(key.resolve())])
+        self.assertEqual(run.call_args.args[0][:2],['ssh-add','-t'])
+        self.assertGreater(int(run.call_args.args[0][2]),27*86400)
         self.assertEqual(self.ui.data, {})
 
     def test_changed_origin_stops_before_push(self):

@@ -22,7 +22,7 @@ class LoginTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp).resolve()), patch(
                 "skill_vault.crypt", backend), patch.dict(os.environ, SKILL_NO_VAULT="0"), patch(
                 "controller.sys.stdin.isatty", return_value=True), patch("controller.sys.stdout.isatty", return_value=True), patch(
-                "controller.input", side_effect=["user", "SAVE", "U"]), patch(
+                "controller.input", side_effect=["user", "SAVE", "", "U"]), patch(
                 "controller.hidden", return_value="dummy-token") as hidden:
             for _ in range(2):
                 c = controller.Controller("http://example.org:8080")

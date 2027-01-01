@@ -64,7 +64,9 @@ def connect(target, command, path=None, *, port="22", login_key=None, run_extern
         if login_key:
             opts += ["-o","IdentitiesOnly=yes","-i",str(login_key)]
         opts += ["-t","-o","StrictHostKeyChecking=ask"]
-    if run_external(opts+[target,command], timeout=120).returncode:
+    from skill_vault import login_run
+    if login_run(run_external,opts+[target,command],target,port,
+                 enabled=not (path or login_key),timeout=120).returncode:
         raise AccessError("SSH failed. Verify host trust, account, port and key permissions.")
 
 

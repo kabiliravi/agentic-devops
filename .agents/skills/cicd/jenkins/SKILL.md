@@ -301,7 +301,7 @@ For checkout use the [Git plugin](https://plugins.jenkins.io/git/) with HTTPS us
 
 ### Generate a Git key on a Unix Jenkins host
 
-1. Use a trusted operator account with SSH and authorized sudo access. The Jenkins service user needs no incoming SSH access, login password or interactive shell. Preserve its account name, password lock and shell in the system account database. If an existing administrator needs an interactive login, use the organization's account provisioning process. No password is stored by this CLI.
+1. Use a trusted operator account with SSH and authorized sudo access. The Jenkins service user needs no incoming SSH access, login password or interactive shell. Preserve its account name, password lock and shell in the system account database. If an existing administrator needs an interactive login, use the organization's account provisioning process. Server password changes are separate from optional local encrypted SSH sign-in.
 2. Have the host administrator place a reviewed copy of this skill, including scripts, at `/opt/jenkins-skill` or another administrator-managed path outside workspaces. Verify ownership and restrict writes to trusted administrators. Require Python 3.11+ at /usr/bin/python3, OpenSSH, the Unix jenkins service identity, Jenkins Credentials and SSH Credentials plugins. Avoid broad sudo rights to Python or a shell. Use an approved fixed command for the reviewed helper.
 3. Choose **G then U**. Enter the trusted SSH alias or host, authorized operator and port. Verify known_hosts before connecting. The optional local SSH agent cache uses `ssh-add -t 3600` with an existing enrolled operator key. Default is no. Agent access allows others to sign as the operator. Use only a trusted agent supporting lifetimes. To remove early run `ssh-add -d "$HOME/.ssh/operator-key"` with your actual path. Declining leaves normal SSH authentication in place. Password prompts are handled by SSH or sudo, subject to system policy.
 4. Confirm the read-only host and identity results. Review the displayed command. Approve **RUN** only for the intended host. Alternatively an authorized administrator already on that Unix host can invoke the [helper](scripts/deploy_key.py) directly with `sudo -H -u jenkins -- /usr/bin/python3 -I -B /opt/jenkins-skill/scripts/deploy_key.py`. This changes the execution user only for this operation.
@@ -378,7 +378,7 @@ Remote Jenkins API login requires explicit HTTP approval each session before vau
 access. SAVE remembers the login for that exact URL. Local encryption leaves the
 network connection exposed. Prefer HTTPS or a verified SSH tunnel.
 The OS manages key protection. No application key pair or token belongs in Git.
-Native SSH, sudo, provisioning passwords and external CLI logins remain separate.
+Sudo, provisioning passwords and external CLI logins remain separate.
 
 ## Verify Bitbucket SSH access
 
@@ -423,3 +423,15 @@ To undo, check consumers before removing a newly created ID and revoke unused pr
 ---
 
 [GPL v3 only](../../../../LICENSE)
+
+## Login expiry
+
+When offered, **SAVE** keeps a verified API or AI login in the current user's
+encrypted vault. Enter accepts one month, **Y** selects one year maximum,
+**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
+of that date. Rotate or revoke credentials separately at the provider.
+
+For a trusted direct SSH host, opt in with **Y** after confirming the account.
+On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
+**F** at the password menu forgets it across skills. Use normal SSH for first
+contact, aliases or MFA. Verify the host key separately.

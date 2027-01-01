@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from skill_vault import ssh_login, ssh_options, ssh_verified
 
 HOST = re.compile(r'[a-zA-Z0-9_:][a-zA-Z0-9_.:-]{0,252}')
 USER = re.compile(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}')
@@ -57,7 +58,7 @@ def console_modes():
 def run_ssh(*args, **kwargs):
     modes = console_modes()
     try:
-        return subprocess.run(*args, **kwargs)
+        return subprocess.run(*args, **kwargs, **ssh_options())
     finally:
         for restore, handle, mode in modes:
             restore(handle, mode)
@@ -78,7 +79,7 @@ def probe(ssh, command, data=None):
 def identify(ssh):
     # Only the first read-only probe may ask the operator to enroll a new key.
     initial = ssh.copy()
-    if 'StrictHostKeyChecking=yes' in initial and sys.stdin.isatty() and sys.stderr.isatty():
+    if not ssh_options() and 'StrictHostKeyChecking=yes' in initial and sys.stdin.isatty() and sys.stderr.isatty():
         print('First connection? Compare the SHA256 fingerprint with the VM console before accepting.')
         print('Linux: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub')
         print(r'Windows: ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub')
@@ -116,6 +117,7 @@ def bootstrap(ssh, system, folder):
             raise ValueError('Unexpected quoting in Python helper.')
         command = "sh -c '" + source + "'"
     interactive(ssh, command)
+    ssh_verified()
 
 
 def interpreter(ssh, system):
@@ -383,7 +385,7 @@ def relay(proc):
 
 
 def ssh_session(ssh, folder, *, windows=False):
-    """One OpenSSH process for identity, upload and interaction. Never cache passwords."""
+    """One OpenSSH process for identity, upload and interaction. Optional user-bound encrypted login."""
     system, exe = ("Windows", "python") if windows else ("Linux", "python3")
     raw = bundle(folder)
     body = base64.b64encode(raw)
@@ -392,14 +394,14 @@ def ssh_session(ssh, folder, *, windows=False):
     code = (f"expected={system!r}; marker={marker!r}; length={len(body)}; digest={hashlib.sha256(raw).hexdigest()!r}; "
             f"slug={folder.name!r}; rows={rows}; cols={cols}\n"+SESSION_RECEIVER)
     args = ssh.copy()
-    if sys.stdin.isatty() and sys.stderr.isatty():
+    if not ssh_options() and sys.stdin.isatty() and sys.stderr.isatty():
         print("New host? Compare its SSH fingerprint with trusted inventory before accepting.")
         args[args.index("StrictHostKeyChecking=yes")] = "StrictHostKeyChecking=ask"
     print(f"One {system} SSH connection. Privilege elevation may require separate approval.",flush=True)
     modes = console_modes()
     try:
         with subprocess.Popen([*args[:-1],"-tt",args[-1],python_command(exe,code)],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, **ssh_options()) as proc:
             import threading
             startup = threading.Timer(150, proc.kill)
             startup.daemon = True
@@ -418,6 +420,7 @@ def ssh_session(ssh, folder, *, windows=False):
                         if prompt_value("Verify hostname against inventory (Enter cancels)", name, confirm=True) != name:
                             print("Cancelled. No setup sent.")
                             return
+                        ssh_verified()
                         proc.stdin.write(body)
                         proc.stdin.flush()
                         relay(proc)
@@ -468,6 +471,14 @@ def remote(folder, hint, with_key=False, *, mode=None):
             return
     ssh = connection(host, port, user, identity)
     checkpoint(folder, hint, mode, host, port, user)
+    with ssh_login(host, port, user, enabled=not with_key):
+        if ssh_options():
+            ssh[1:1] = ['-F','none','-o','PreferredAuthentications=password',
+                        '-o','NumberOfPasswordPrompts=1']
+        return connected(ssh,folder,mode,host,port,user)
+
+
+def connected(ssh,folder,mode,host,port,user):
     if folder.name == 'python' and (folder/'scripts/unix.sh').is_file():
         # Native helpers verify hostname and privileges inside this session.
         return bootstrap(ssh, 'Windows' if mode in ('W', 'V') else 'Linux', folder)
@@ -489,6 +500,7 @@ def remote(folder, hint, with_key=False, *, mode=None):
     if prompt_value('Verify detected hostname (Enter cancels)', name, confirm=True) != name:
         print('Cancelled. No setup sent.')
         return
+    ssh_verified()
     exe = interpreter(ssh, system)
     if not exe:
         root = setup_root(folder, 'python')

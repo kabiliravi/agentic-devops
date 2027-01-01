@@ -189,8 +189,8 @@ the expiration date after the credential store succeeds.
 
 ## Create a database or collection
 
-Press **N** in Databases. Enter a database name or website UUID and comma-separated
-first collection names. Confirm once. MongoDB creates the database with the first
+Press **N** in Databases. Enter a database name, then one or more
+collection names separated by commas. MongoDB creates the database with the first
 collection. Inside the database press **N** to add collections. The account needs
 createCollection access. Partial creation can survive an error.
 

@@ -445,7 +445,7 @@ def administer(app,c,password,name,obj):
 
 
 def create_mongo(app,session,name,existing,c=None):
-    database = name or app.ask('New database name or website UUID (blank cancels)').strip()
+    database = name or app.ask('New database name (blank cancels)').strip()
     if not database:
         return name
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,63}',database):

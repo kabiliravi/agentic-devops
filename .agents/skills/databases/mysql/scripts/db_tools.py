@@ -71,7 +71,7 @@ def transfer(app,c,password,name,restore):
             raise ValueError('Backup exists. Choose another name or wait one second.')
     print(tool,c['host'],c['port'],name,path)
     print('This uses a temporary, access-restricted password file on this client. Protect backups and temporary storage.')
-    if app.ask('Type '+action.upper()+' to proceed')!=action.upper():
+    if app.ask('Type '+action.upper()+' to proceed',suggest=action.upper())!=action.upper():
         return
     # The native clients require an option file. Restrict its directory before writing.
     with tempfile.TemporaryDirectory(prefix='db-client-') as tmp:
@@ -121,11 +121,55 @@ def reviewed(app,args,verb='INSTALL',data=None):
     print(platform.node(),subprocess.list2cmdline(args))
     if data:
         print(data)
-    if app.ask('Type '+verb+' to proceed')!=verb:
+    if app.ask('Type '+verb+' to proceed',suggest=verb)!=verb:
         return False
     subprocess.run(args,check=True,input=data,text=True)
     receipt(app,'database-'+verb.lower(),True)
     return True
+
+
+def module_ready(executable,module):
+    result = subprocess.run([str(executable),'-m',module,'--version'],
+                            capture_output=True,timeout=30)
+    return result.returncode==0
+
+
+def installer(app,work):
+    """Return a pip-capable interpreter with the same ABI as this client."""
+    python = sys.executable
+    if module_ready(python,'pip'):
+        return python
+    print('No working pip for',python,'on',platform.node())
+    if module_ready(python,'ensurepip'):
+        # Avoid changing a managed interpreter or installing into the system site.
+        env = work/'installer'
+        if not reviewed(app,[python,'-m','venv',str(env)]):
+            return None
+        python = str(env/('Scripts/python.exe' if os.name=='nt' else 'bin/python'))
+    elif sys.platform.startswith('linux') and sys.prefix==sys.base_prefix:
+        if shutil.which('apt-get'):
+            args = ['apt-get','install','--no-remove','python3-pip']
+        elif shutil.which('dnf'):
+            args = ['dnf','install','python3-pip']
+        elif shutil.which('zypper'):
+            args = ['zypper','install','python3-pip']
+        else:
+            raise ValueError('Install the pip package matching '+python+' on this target and retry.')
+        if os.geteuid()!=0:
+            if not shutil.which('sudo'):
+                raise ValueError('Ask the target administrator to install python3-pip for '+python+'.')
+            args.insert(0,'sudo')
+        print('This installs the system pip package and dependencies. Only the driver goes into your private folder.')
+        try:
+            if not reviewed(app,args):
+                return None
+        except subprocess.CalledProcessError as exc:
+            raise ValueError('python3-pip installation failed. Check sudo rights, package sources and network on this host.') from exc
+    else:
+        raise ValueError('No pip or ensurepip for '+python+'. Repair this Python installation with pip enabled.')
+    if not module_ready(python,'pip'):
+        raise ValueError('pip still unavailable for '+python+'. Check that pip matches this Python version.')
+    return python
 
 
 def native(engine):

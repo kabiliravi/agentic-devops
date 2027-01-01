@@ -116,6 +116,51 @@ class DatabaseTests(unittest.TestCase):
             client.client(app,'mysql')
             app.ask.assert_not_called()
 
+    def test_tab_confirms_only_install(self):
+        app = object.__new__(client.ui.UI)
+        app.data = {}
+        with (patch.object(client.ui,'TTY',True),
+              patch.object(client.ui,'key',side_effect=['I','TAB','ENTER']),
+              patch.object(tools.shutil,'which',return_value='/bin/tool'),
+              patch.object(tools.subprocess,'run') as run,patch.object(client,'receipt'),
+              redirect_stdout(io.StringIO())):
+            self.assertTrue(tools.reviewed(app,['tool','install']))
+            run.assert_called_once()
+
+    def test_debian_without_pip(self):
+        with (patch.object(tools.sys,'platform','linux'),
+              patch.object(tools.sys,'prefix',sys.base_prefix),
+              patch.object(tools.os,'geteuid',return_value=1000,create=True),
+              patch.object(tools.shutil,'which',return_value='/bin/tool'),
+              patch.object(tools,'module_ready',side_effect=[False,False,True]) as check,
+              patch.object(tools,'reviewed',return_value=True) as review):
+            self.assertEqual(tools.installer(Mock(),Path('.')),sys.executable)
+            self.assertEqual(review.call_args.args[1],['sudo','apt-get','install','--no-remove','python3-pip'])
+            self.assertEqual(check.call_args.args,(sys.executable,'pip'))
+
+    def test_missing_pip_cancel(self):
+        with (patch.object(tools,'module_ready',side_effect=[False,True]),
+              patch.object(tools,'reviewed',return_value=False)):
+            self.assertIsNone(tools.installer(Mock(),Path('.')))
+
+    def test_connect_downloads_then_resumes(self):
+        import importlib
+        for engine in ('mysql','mongodb'):
+            with (tempfile.TemporaryDirectory() as tmp,
+                  patch.object(Path,'home',return_value=Path(tmp).resolve()),
+                  patch.object(tools,'installer',return_value=sys.executable),
+                  patch.object(tools,'protect'),patch.object(client.ui,'private',return_value=True),
+                  patch.object(client,'client') as login,patch.object(sys,'path',list(sys.path))):
+                def install(app,args):
+                    self.assertIn(tools.DRIVERS[engine],args)
+                    Path(args[args.index('--target')+1]).mkdir()
+                    return True
+                with (patch.object(tools,'reviewed',side_effect=install),
+                      patch.object(importlib,'import_module',side_effect=[ImportError,ImportError,Mock(__version__='9.2.0')])):
+                    app = Mock()
+                    client.dispatch(app,engine,'B')
+                    login.assert_called_once_with(app,engine,False)
+
     def test_filenames(self):
         now = datetime(2027,1,1,12,34,56,tzinfo=timezone.utc)
         for engine,ext in tools.SUFFIX.items():

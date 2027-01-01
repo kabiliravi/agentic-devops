@@ -7,7 +7,7 @@ selected machine. Its loopback address points to that machine.
 
 ## Walk through the task
 
-1. Choose **D** to check MySQL Connector/Python 9.2+. Review the pip command before INSTALL. It uses a private per-user directory and requires Python 3.10+, pip, a trusted package index and compatible wheels.
+1. Choose **D** to check MySQL Connector/Python 9.2+. B also offers installation when the driver is missing. Tab fills INSTALL and Enter confirms each reviewed step. If pip is missing, the launcher offers a temporary installer environment when ensurepip is available, or a system python3-pip install on supported Linux targets. Review any sudo or package-manager prompt. The driver downloads into a private user directory. B continues to sign-in after verification. Use Python 3.10+, a trusted package index and compatible wheels.
 2. Choose **B** and enter the database host, port (default 3306), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
 3. After successful authentication choose Y to allow encrypted auto-login. The last connection settings including username are saved in the user profile. Password reuse requires the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** edits the current connection or forgets it. An expired password needs re-entry.
 4. Select a database, then one of its tables and views. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.

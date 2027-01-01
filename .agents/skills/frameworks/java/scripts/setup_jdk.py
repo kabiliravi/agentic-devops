@@ -85,7 +85,7 @@ def install(ui, verify):
     print("Downloads packages, uses disk and may change system Java defaults or require admin.")
     print("Record current JAVA_HOME and PATH. Restore defaults before removing a new package.")
     print("Check package availability and network costs. Use only on a development host.")
-    if not sys.stdin.isatty() or ui.ask("Type INSTALL to proceed") != "INSTALL":
+    if not sys.stdin.isatty() or ui.ask("Type INSTALL to proceed",suggest="INSTALL") != "INSTALL":
         print("Cancelled. No package command issued.")
         return
     ui.remember("pending", major)

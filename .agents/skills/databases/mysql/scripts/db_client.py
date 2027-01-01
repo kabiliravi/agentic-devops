@@ -353,8 +353,8 @@ def client(app,engine,manage=False):
                 vault.path.unlink(missing_ok=True)
                 app.remember('database_profile',{})
             return
-    if manage:
-        drivers(app,engine)
+    if manage and not drivers(app,engine,True,connecting=True):
+        return
     if old and not manage:
         c = core.profile(**old)
     else:
@@ -402,7 +402,7 @@ def client(app,engine,manage=False):
 
 
 
-def drivers(app,engine,install=False):
+def drivers(app,engine,install=False,*,connecting=False):
     from pathlib import Path
     import importlib
     import tempfile
@@ -418,7 +418,7 @@ def drivers(app,engine,install=False):
         driver = importlib.import_module('mysql.connector' if engine=='mysql' else 'pymongo')
         if engine=='mysql' and tuple(int(x) for x in driver.__version__.split('.')[:2])<(9,2):
             raise ValueError('MySQL Connector/Python 9.2+ required for batch editing.')
-        if install:
+        if install and not connecting:
             notice('Driver ready',driver.__name__+' '+driver.__version__)
         return True
     except ImportError:
@@ -431,16 +431,23 @@ def drivers(app,engine,install=False):
         raise ValueError('Linked driver folders are unsupported.')
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         stage = Path(tmp)/'packages'
+        python = db_tools.installer(app,Path(tmp))
+        if not python:
+            return False
         print('Install the client driver under',root,'using the configured Python package index.')
-        if db_tools.reviewed(app,[sys.executable,'-m','pip','install','--only-binary=:all:',
-                                  '--target',str(stage),db_tools.DRIVERS[engine]]):
-            db_tools.protect(stage)
-            os.rename(stage,root)
-            importlib.invalidate_caches()
-            drivers(app,engine)
+        args = [python,'-m','pip','install','--only-binary=:all:','--target',str(stage),db_tools.DRIVERS[engine]]
+        try:
+            if not db_tools.reviewed(app,args):
+                return False
+        except subprocess.CalledProcessError as exc:
+            raise ValueError('Driver download failed. Check package index access, TLS and compatible wheels for '+sys.executable+'.') from exc
+        db_tools.protect(stage)
+        os.rename(stage,root)
+        importlib.invalidate_caches()
+        drivers(app,engine)
+        if not connecting:
             notice('Driver installed','Choose B to connect and browse.')
-            return True
-    return False
+        return True
 
 
 def dispatch(app,engine,action):
@@ -457,7 +464,7 @@ def dispatch(app,engine,action):
                 try:
                     drivers(app,engine)
                 except ImportError:
-                    if not drivers(app,engine,True):
+                    if not drivers(app,engine,True,connecting=True):
                         return
             client(app,engine,action=='K')
     except Jump:

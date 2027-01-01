@@ -81,3 +81,22 @@ MongoDB uses /etc/mongod.conf. Enable authentication on loopback first.
 to browse on success. **T** and **A** offer to start a stopped loopback service
 before connecting. **L** offers the authorization wizard before network binding.
 After enabling authorization, return to **L** to review any listener change.
+
+## Server status and storage
+
+On the selected Linux server press **S** at the MongoDB menu for the systemd
+state, PID, TCP listener, loopback ping and configured data and log locations.
+**M then S** controls the service. **M then T** tests local anonymous access.
+
+For a native standalone WiredTiger deployment, verify an independent backup,
+block clients and stop the service cleanly. Use **M then P** to change either
+path in /etc/mongod.conf. Choose a new data directory and a new log filename
+under trusted root-owned parent mounts, for example /mnt/db/mongo-data and
+/mnt/logs/mongo-log/mongod.log. Enter keeps a current value. Verify persistent
+mounts, disk capacity and OS access policies first. The wizard copies data
+offline, compares file contents, keeps the originals and starts a fresh log on
+next startup. An interrupted copy may leave a partial destination for review.
+The service remains stopped. Start it with **M then S**, check **S**, and verify
+records before allowing writes. For startup failure, inspect the journal and
+restore the printed configuration backup while stopped. After new writes,
+reconcile data before considering any rollback to the original directory.

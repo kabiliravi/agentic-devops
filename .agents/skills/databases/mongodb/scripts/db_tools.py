@@ -226,7 +226,8 @@ def manifest(engine,name,namespace,secret):
 
 def setup(app,engine):
     from db_client import notice
-    extra = [('T','?','Test and browse local MongoDB without credentials')] if engine=='mongodb' else []
+    extra = [('T','?','Test and browse local MongoDB without credentials'),
+             ('P','>','Storage | MongoDB data directory and log file')] if engine=='mongodb' else []
     action = app.menu(engine+' / Server setup',[
         ('L','>','Listener | inspect or change bind addresses and TCP port'),*extra,
         ('A','+','Authentication wizard | existing native server'),
@@ -235,6 +236,9 @@ def setup(app,engine):
     if action=='B':
         return
     from db_access import secure
+    if action=='P' and engine=='mongodb':
+        from mongo_storage import relocate
+        return relocate(app)
     if action=='T' and engine=='mongodb':
         from db_access import test_anonymous
         return test_anonymous(app)

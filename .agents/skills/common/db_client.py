@@ -533,7 +533,14 @@ def client(app,engine,manage=False):
         password = app.ask('Database password (hidden)',secret=True)
         if not password:
             return
-    session = core.connect(c,password)
+    try:
+        session = core.connect(c,password)
+    except Exception as exc:
+        if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
+                and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):
+            from db_listener import diagnostic
+            raise ValueError(diagnostic(engine,c['host'],c['port'])+' Press S for status or M then T to test local access.') from exc
+        raise
     with closing(session.db):
         receipt(app,'database-login',True)
         previous = app.data.get('database_profile')

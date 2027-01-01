@@ -45,13 +45,18 @@ def main():
                        ('M','+',title+' setup and authentication wizard | native, Docker, Kubernetes and services'),
                        ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),
                        ('P','>','Review plan')]
+            actions.insert(1,('S','?','MongoDB status | service, PID, listener, ping and paths'))
             actions.extend(run_history.ACTIONS)
             actions.extend((key, '>', name + ' setup via SSH or locally') for key, name in SETUP.items())
-            action = ui.workflow(NAME, actions, transient=('B','K','D','M'))
+            action = ui.workflow(NAME, actions, transient=('B','K','D','M','S'))
             if run_history.handle(ui, action, 'Review host prerequisites and installed tools', check):
                 continue
             if action in SETUP:
                 open_setup(SETUP[action])
+                continue
+            if action == 'S':
+                from mongo_storage import report
+                terminal.show_help('MongoDB server status','\n'.join(report()))
                 continue
             if action == 'C':
                 versions()

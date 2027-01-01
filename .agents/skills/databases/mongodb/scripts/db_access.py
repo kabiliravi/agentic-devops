@@ -27,6 +27,50 @@ def field(app,label,default=''):
     return value
 
 
+def mongo_data_access(app,c,session):
+    """Offer an additive grant only to the authenticated local user administrator."""
+    from db_client import notice,receipt,safe
+    if c['engine']!='mongodb' or not core.loopback(c['host']):
+        raise ValueError('Run P on the MongoDB server with a loopback connection. I shows current roles.')
+    admin = session.db.admin
+    info = admin.command('connectionStatus')['authInfo']
+    users = info['authenticatedUsers']
+    roles = {(r['role'],r['db']) for r in info['authenticatedUserRoles']}
+    if len(users)!=1 or users[0]['db']!='admin' or users[0]['user']!=c['user']:
+        raise ValueError('Sign in as the intended user administrator with authentication database admin.')
+    if roles & {('root','admin'),('readWriteAnyDatabase','admin')}:
+        notice('Broad data access already assigned','Verify the Compass server, account and authentication database. Reconnect Compass and check I for roles.')
+        return
+    if ('userAdminAnyDatabase','admin') not in roles:
+        raise ValueError('Ask an authorized user administrator to grant readWrite on the intended database using U.')
+    print('Signed in as',safe(c['user']),'in admin on',c['host'],c['port'])
+    print('User administration alone does not grant application data access.')
+    choice = app.ask('D one database (recommended) | A read and write all application databases | Enter cancel').upper()
+    if choice=='D':
+        db = app.ask('Database to grant readWrite on (can be new)').strip()
+        if not re.fullmatch('[a-zA-Z0-9_-]{1,63}',db) or db in ('admin','config','local'):
+            raise ValueError('Choose an application database name.')
+        role = 'readWrite'
+    elif choice=='A':
+        role,db = 'readWriteAnyDatabase','admin'
+        print('This allows reading, changing and deleting data across existing and future application databases.')
+    else:
+        return
+    if (role,db) in roles:
+        notice('Already assigned','Reconnect Compass with this same account and authentication database admin.')
+        return
+    grant = dict(role=role,db=db)
+    print('Add',role,'on',db,'to',safe(c['user']),'in admin. Existing roles stay assigned.')
+    if app.ask('Grant this data access? [y/N]').lower()!='y':
+        return
+    admin.command({'grantRolesToUser':c['user'],'roles':[grant]})
+    receipt(app,'mongodb-data-grant',True)
+    updated = admin.command({'usersInfo':c['user']})['users']
+    if not any(r['role']==role and r['db']==db for account in updated for r in account['roles']):
+        raise ValueError('Grant returned successfully but could not be verified. Inspect U before retrying.')
+    notice('Data role verified',role+' on '+db+'. Reconnect Compass with authentication database admin. Create your first collection or refresh the database list.')
+
+
 def mongo_plan(app,action,db):
     if action=='List accounts':
         return {'usersInfo':1}
@@ -214,7 +258,7 @@ def secure(app,engine):
                         raise
                     notice('First user creation denied','An administrator may already exist. Ask an authorized administrator to use U > Set password.')
                     return
-                notice('Administrator created','Use B with the new username and authentication database admin.')
+                notice('Administrator created','User management only. Use B on loopback with authentication database admin, then P for application data access.')
             else:
                 notice('Existing accounts','Use B with the MongoDB username and the database where it was created. An authorized administrator can use U > Set password.')
             return
@@ -249,7 +293,7 @@ def secure(app,engine):
                 return
             secret = password(app)
             client.admin.command('createUser',user,pwd=secret,roles=[{'role':'userAdminAnyDatabase','db':'admin'}])
-            print('Account created. Authorization still needs to be enabled.')
+            print('Account created for user management only. After enabling authorization, reconnect locally with B then P to grant data access.')
     def verify():
         with local(username=user,password=secret,authSource='admin') as client:
             info = client.admin.command('connectionStatus')['authInfo']

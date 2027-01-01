@@ -458,7 +458,7 @@ def create_mongo(app,session,name,existing):
             session.db[database].command({'create':collection})
         except Exception as exc:
             receipt(app,'create-collection',False)
-            reason = ('Missing createCollection privilege. Ask a database administrator for the required access on '+database
+            reason = ('Missing createCollection privilege. On the server use P to grant readWrite on '+database
                       if getattr(exc,'code',None)==13 else failure(exc))
             notice('Could not create '+collection,reason+' | Already created this run: '+(', '.join(done) or 'none'))
             return database if done else name
@@ -477,6 +477,7 @@ def my_access(session):
         'Roles reported by MongoDB:',*(roles or ['No assigned roles reported.']),
         'userAdminAnyDatabase manages accounts. Reading application data needs separate privileges.',
         'For read-only browsing, request read on the application database from an authorized administrator.',
+        'On the server use P on loopback to add data access to a user administrator.',
         'U > Grant role assigns a role. Use the database that owns the user, then the application database for the role.'
     ]))
 
@@ -489,7 +490,7 @@ def browse(app,c,password,session):
         actions = {'U':'Users and roles','E':'Editor','A':'Admin','R':'Refresh'}
         mongo = c['engine']=='mongodb'
         if mongo:
-            actions = {'N':'New collection' if name else 'New database','I':'My access',**actions}
+            actions = {'N':'New collection' if name else 'New database','I':'My access','P':'Grant data access',**actions}
             actions.update(E='JSON commands',A='Admin templates',W='Create user from file')
         else:
             actions['O']='Open SQL file'
@@ -523,6 +524,10 @@ def browse(app,c,password,session):
                 continue
             if hit=='N' and mongo:
                 name = create_mongo(app,session,name,items)
+                continue
+            if hit=='P' and mongo:
+                from db_access import mongo_data_access
+                mongo_data_access(app,c,session)
                 continue
             if hit=='I' and mongo:
                 my_access(session)

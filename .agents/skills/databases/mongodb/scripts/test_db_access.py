@@ -146,3 +146,27 @@ class AccessTests(unittest.TestCase):
         db['demo'].list_collection_names.return_value = ['z','a']
         self.assertEqual(access.core.Mongo(db).objects('demo'),['a','z'])
         db['demo'].list_collection_names.assert_called_once_with(authorizedCollections=True,nameOnly=True)
+
+
+class DataAccess(unittest.TestCase):
+    def setUp(self):
+        self.c = dict(engine='mongodb',host='127.0.0.1',port=27017,user='admin')
+        self.session = Mock()
+        self.command = self.session.db.admin.command
+        self.info = {'authInfo':dict(authenticatedUsers=[dict(user='admin',db='admin')],
+            authenticatedUserRoles=[dict(role='userAdminAnyDatabase',db='admin')])}
+
+    def test_scoped_and_global(self):
+        for keys,role,db in [(('d','test','y'),'readWrite','test'),(('a','y'),'readWriteAnyDatabase','admin')]:
+            grant = dict(role=role,db=db)
+            self.command.side_effect = [self.info,{'ok':1},{'users':[{'roles':[grant]}]}]
+            with patch.object(db_client,'receipt'),patch.object(db_client,'notice'):
+                access.mongo_data_access(answers(*keys),self.c,self.session)
+            self.assertEqual(self.command.call_args_list[-2].args[0],{'grantRolesToUser':'admin','roles':[grant]})
+
+    def test_cancel_and_remote(self):
+        self.command.return_value = self.info
+        access.mongo_data_access(answers('d','test','n'),self.c,self.session)
+        with self.assertRaises(ValueError):
+            access.mongo_data_access(answers(),dict(self.c,host='external.example'),self.session)
+        self.command.assert_called_once_with('connectionStatus')

@@ -288,3 +288,15 @@ these profiles **NO TLS**. Use **E** to create a copy with a different mode.
 Use only over a trusted private network or protected VPN. Traffic may be
 read or modified en route. Encrypting credentials on disk does not protect
 the network connection. Enter keeps verified TLS. SRV profiles require TLS.
+
+## Grant application data access
+
+The first administrator created by the setup wizard manages users. Connect on
+the Linux server using B, 127.0.0.1 and authentication database admin. Press
+**I** in Databases to inspect current roles. **P** checks the signed-in user
+administrator and offers an additional data role. **D** grants readWrite on
+one named application database, including a new database. **A** grants
+readWriteAnyDatabase across application databases. Review the scope before
+confirming. Existing roles remain assigned. Reconnect Compass and refresh.
+The database appears after you create its first collection. Use **U** then
+Revoke role to remove the grant from the account in admin.

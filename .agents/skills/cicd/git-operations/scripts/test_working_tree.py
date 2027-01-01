@@ -517,3 +517,27 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(ai.call_count,2)
         self.assertIn('AI unavailable or cancelled',out)
         self.assertEqual(self.git('log','-1','--format=%B').strip(),'Describe note\n\nNew note')
+
+    def test_guided_commit_preview_sends_only_on_s(self):
+        import io
+        import skill_ai
+        profile = dict(provider='O',model='example',resource='',login='token')
+        (self.root/'test.txt').write_bytes(b'This is a test file')
+        self.git('add','test.txt')
+        with patch.object(skill_ai,'active_profile',return_value=profile), \
+                patch.object(skill_ai,'remember'),patch.object(skill_ai,'interpreter',return_value='stub'), \
+                patch.object(skill_ai,'_sessions',{('O',''):('OpenAI','fake-key')}), \
+                patch.object(skill_ai,'request',return_value='Add test fixture') as send, \
+                patch.object(tree.console,'VT',True),patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'size',return_value=(150,22)), \
+                patch.object(tree.console,'key',side_effect=[' ','M','F4','Q','F4','E','F4','BACK','F4','S','ENTER','N','X']), \
+                patch.object(tree.console,'menu_key',side_effect=AssertionError('Unexpected second approval menu')), \
+                patch('sys.stdout',new_callable=io.StringIO) as output:
+            tree.browse(self.app,str(self.root))
+        send.assert_called_once()
+        self.assertIn('This is a test file',send.call_args.args[4])
+        self.assertNotIn('Press S to send',send.call_args.args[4])
+        self.assertIn('S Send for draft',output.getvalue())
+        self.assertIn('Generating your commit message',output.getvalue())
+        self.assertIn('Add test fixture',output.getvalue())
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'test.txt')

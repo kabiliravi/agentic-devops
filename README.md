@@ -110,7 +110,10 @@ N or Esc to cancel. Blank messages stay open.
 Press **F4** or type **/ai draft** and press Enter in either field for an editable
 subject and summary. The assistant uses a filtered excerpt of the selected staged
 changes (up to 12,000 characters), with separate space for file counts and patches.
-Review the proposed input for sensitive data before authorizing transmission.
+Check the preview for sensitive data. Press **S** on that screen to send the reviewed
+request to the displayed provider and generate a draft. E, Q or Esc returns without
+sending. Tab switches fields in the returned draft. Enter reviews the commit and
+Y approves it.
 Cancelling AI keeps manual text. Review and edit the draft before committing.
 Other Git writes use APPLY. Cancelling a commit leaves the staged files intact.
 The browser keeps your marks and updates the status columns in place.

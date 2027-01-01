@@ -650,6 +650,13 @@ Open a guide to see its workflow, operator decisions and practice question. The 
 
 ## Saved sign-in and expiration
 
+The shared credential prompt displays the verified expiry date as
+**Encrypted to YYYY-MM-DD**. Local reuse stops at the start of that day.
+The default is one calendar month, with a maximum of one year. Choose **C**
+for the calendar or enter YYYY-MM-DD. Expired or undated entries require
+a fresh sign-in. **Unavailable** means the OS vault could not be opened.
+Use the same OS account on the same machine where you saved the login.
+
 Resume restores connection details. You still confirm the destination and approve changes.
 Use the vault only with a trusted local OS account. Programs running as you can use
 your saved credentials. Anyone with access to the same OS account can do so too.

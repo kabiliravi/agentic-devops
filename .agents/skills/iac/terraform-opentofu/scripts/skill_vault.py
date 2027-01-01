@@ -126,7 +126,23 @@ class Vault:
                  (os.name != "nt" and (root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077))))):
             raise OSError("Unsafe credential folder.")
 
+    def status(self):
+        """Show verified expiry only. Never use a displayed status to authorize a login."""
+        if os.getenv("SKILL_NO_VAULT") == "1":
+            return "Disabled"
+        try:
+            self.check()
+            if not self.path.exists():
+                return "Sign in"
+            self.read()
+            return "Encrypted to " + str(self.expires)
+        except Expired:
+            return "Expired"
+        except (OSError, ValueError, subprocess.SubprocessError, RecursionError):
+            return "Unavailable"
+
     def read(self):
+        self.expires = None
         self.check()
         if not self.path.is_file() or self.path.stat().st_size > 131072:
             raise OSError
@@ -135,14 +151,15 @@ class Vault:
             raise Expired("No expiry recorded. Replace this legacy credential.")
         if not all(isinstance(item.get(k),str) for k in ("created","until")):
             raise ValueError("Invalid credential dates.")
-        self.expires = date.fromisoformat(item["until"])
+        until = date.fromisoformat(item["until"])
         created = date.fromisoformat(item["created"])
-        if not created <= date.today() < self.expires <= month_after(created,12):
+        if not created <= date.today() < until <= month_after(created,12):
             raise Expired("Credential expired. Authenticate again.")
         item = item.get("login")
         if not (isinstance(item, list) and len(item) == 2 and all(
                 isinstance(value, str) and value and value.isprintable() for value in item)):
             raise ValueError
+        self.expires = until
         return tuple(item)
 
     def write(self, account, secret, until=None):
@@ -177,10 +194,11 @@ class Vault:
             if not self.path.exists():
                 self.mode = "offer"
                 return
-            print(self.purpose, "| U use saved, N replace after verification, O enter once, F forget")
+            print(self.purpose, "|", self.status(), "| U use saved, N replace after verification, O enter once, F forget")
             key = self.ask("Credential [U] > ").strip().upper() or "U"
             if key == "U":
                 return self.read()
+            self.expires = None
             if key == "N":
                 self.mode = "replace"
             elif key == "F":

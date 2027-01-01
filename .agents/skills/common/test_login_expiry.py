@@ -40,14 +40,20 @@ class LoginTests(unittest.TestCase):
 
     def test_expired_and_legacy(self):
         item = v.Vault('test','demo')
+        self.assertEqual(item.status(),'Sign in')
         item.write('a','dummy')
+        self.assertEqual(item.status(),'Encrypted to '+str(item.expires))
         self.assertEqual(item.read(),('a','dummy'))
+        expiry = item.expires
         class Later(date):
             @classmethod
             def today(cls):
-                return item.expires
+                return expiry
         with patch.object(v,'date',Later),self.assertRaises(v.Expired):
             item.read()
+        with patch.object(v,'date',Later):
+            self.assertEqual(item.status(),'Expired')
+            self.assertIsNone(item.expires)
         item.path.write_bytes(v.crypt(b'["a","legacy"]',item.scope))
         with self.assertRaises(v.Expired):
             item.read()

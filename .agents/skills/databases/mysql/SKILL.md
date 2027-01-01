@@ -177,3 +177,23 @@ defaults. Use the SQL editor for expressions.
   switches back to the previous draft when available. **Ctrl+X** exits.
   Inspect every statement before **Ctrl+S** then **RUN**. Editor commands
   run with your database privileges and may change multiple records.
+
+## Reuse a database login
+
+Choose **J** to connect from this machine. A remembered hostname alone means
+the endpoint is known. It does not confirm a successful login. After a
+successful sign-in choose **Y** to save both credentials, then Enter for one
+month, **Y** for one year, **C** for the calendar or type YYYY-MM-DD.
+
+Open **C** at target selection or **K** in the database menu. **Encrypted to**
+shows the first day the login cannot be reused. Press Enter to reconnect.
+**R** signs in again to replace or renew the login. **N** always creates a new
+profile. **D** forgets the profile and its vault entry. A saved SSH login
+is separate from a database login. A browser running over SSH uses the vault
+on that host, independently of the local browser.
+
+New profiles store connection settings and an opaque login reference.
+Older username profiles migrate after successful reconnect. **Sign in** means
+there is no encrypted login. **Disabled** indicates SKILL_NO_VAULT=1.
+If encryption fails, review the error and check the OS user profile and vault
+permissions. Neither credential is written to new plaintext profiles.

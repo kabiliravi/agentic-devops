@@ -22,7 +22,7 @@ available for reuse or choose a different folder. Files are plaintext and never 
 
 1. Choose **D** to check PyMongo 4.8+. B also offers installation when the driver is missing. Tab fills INSTALL and Enter confirms each reviewed step. If pip is missing, the launcher offers a temporary installer environment when ensurepip is available, or a system python3-pip install on supported Linux targets. Review any sudo or package-manager prompt. The driver downloads into a private user directory. B continues to sign-in after verification. Use Python 3.10+, a trusted package index and compatible wheels.
 2. Choose **B** and enter the database host, port (default 27017), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
-3. After successful authentication choose Y to allow encrypted auto-login. The last valid host and port are remembered even if login fails. Enter a database username, separate from SSH. Only for MongoDB already configured without authentication on loopback, type /local at the username prompt. This checks database listing access without credentials. J or B opens the connection explorer after a successful login. Enter reconnects, N adds a server, E edits a copy, D forgets a profile and / searches. The grid hides usernames and passwords. Usernames are stored in the local profile. Password reuse requires the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** opens the same explorer. An expired password needs re-entry.
+3. After successful authentication choose Y to allow encrypted auto-login. The last valid host and port are remembered even if login fails. Enter a database username, separate from SSH. Only for MongoDB already configured without authentication on loopback, type /local at the username prompt. This checks database listing access without credentials. J or B opens the connection explorer after a successful login. Enter reconnects, N adds a server, E edits a copy, D forgets a profile and / searches. The grid hides usernames and passwords. Encrypted login stores the username and password together in the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** opens the same explorer. Expired logins require both fields again.
 4. Select a database, then one of its collections. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.
 5. Use **A** for administration templates or **E** for an editable command batch. Check your account and destination. Use a read-only account for exploration.
 6. Use **K** in the browser to back up. Verify a restore with **T** on an isolated test server before making destructive changes. Check **I** for history or **L** for the latest receipt.
@@ -251,3 +251,23 @@ inspect existing accounts and adjust roles. Test the new login separately.
   switches back to the previous draft when available. **Ctrl+X** exits.
   Inspect every statement before **Ctrl+S** then **RUN**. Editor commands
   run with your database privileges and may change multiple records.
+
+## Reuse a database login
+
+Choose **J** to connect from this machine. A remembered hostname alone means
+the endpoint is known. It does not confirm a successful login. After a
+successful sign-in choose **Y** to save both credentials, then Enter for one
+month, **Y** for one year, **C** for the calendar or type YYYY-MM-DD.
+
+Open **C** at target selection or **K** in the database menu. **Encrypted to**
+shows the first day the login cannot be reused. Press Enter to reconnect.
+**R** signs in again to replace or renew the login. **N** always creates a new
+profile. **D** forgets the profile and its vault entry. A saved SSH login
+is separate from a database login. A browser running over SSH uses the vault
+on that host, independently of the local browser.
+
+New profiles store connection settings and an opaque login reference.
+Older username profiles migrate after successful reconnect. **Sign in** means
+there is no encrypted login. **Disabled** indicates SKILL_NO_VAULT=1.
+If encryption fails, review the error and check the OS user profile and vault
+permissions. Neither credential is written to new plaintext profiles.

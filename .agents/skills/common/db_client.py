@@ -7,6 +7,7 @@ import re
 import os
 import sys
 import subprocess
+import uuid
 
 from runtime import ui, Jump
 from skill_vault import Vault, expiration
@@ -588,15 +589,35 @@ def browse(app,c,password,session):
             notice('Database action stopped',failure(exc))
 
 
+def public_profile(config,login_id=None):
+    profile = dict(config)
+    if profile.get('user'):
+        del profile['user']
+        profile['login_id'] = login_id or uuid.uuid4().hex
+    return profile
+
+
+def unpack_profile(stored):
+    # Older profiles kept the account in defaults. Move it after verified sign-in.
+    data = dict(stored)
+    login_id = data.pop('login_id',None)
+    if login_id is None:
+        return core.profile(**data)
+    if not re.fullmatch('[0-9a-f]{32}',login_id) or 'user' in data:
+        raise ValueError('Invalid login reference.')
+    return public_profile(core.profile(**data,user='pending'),login_id)
+
+
 def connection_rows(profiles):
     rows = {}
     for i, config in enumerate(profiles,1):
-        c = core.profile(**config)
+        c = unpack_profile(config)
         address = endpoint(c)
         if not address.startswith('mongodb+srv://'):
             address = c.get('server',c['engine'])+'://'+address
         tls = core.mysql_mode(c) if c['engine']=='mysql' else ('yes' if c['tls'] else 'no')
-        rows[f"{i:3} | {tls:<15} | {c['auth']:<12} | {address}"] = c
+        status = 'Anonymous' if c.get('user')=='' else Vault('Database login',c).status()
+        rows[f"{i:3} | {str(status):<23} | {tls:<15} | {c['auth']:<12} | {address}"] = c
     return rows
 
 
@@ -607,8 +628,8 @@ def explorer(app,engine,show_empty=False):
         rows = connection_rows(profiles)
         if any(c['engine']!=engine for c in rows.values()):
             raise ValueError('Unexpected engine in saved connections.')
-        key,row = pick(app,'Connections | # | TLS mode        | Auth DB      | Connection string',list(rows),
-                       {'N':'New','E':'Edit as new','D':'Forget'})
+        key,row = pick(app,'Connections | # | Automatic login         | TLS mode        | Auth DB      | Connection string',list(rows),
+                       {'N':'New','R':'Sign in again','E':'Edit as new','D':'Forget'})
         if not key:
             return None,False
         if key=='N':
@@ -616,6 +637,8 @@ def explorer(app,engine,show_empty=False):
         if not row:
             continue
         selected = rows[row]
+        if key=='R' and selected.get('user')!='':
+            return dict(selected,_renew=True),False
         if key!='D':
             return selected,key=='E'
         if app.ask('Forget this connection and saved password? [y/N]').lower()=='y':
@@ -662,8 +685,9 @@ def client(app,engine,manage=False):
         raise ValueError('Invalid saved server type.')
     if not drivers(app,server,True,connecting=True):
         return
+    renew = old.pop('_renew',False)
     if not edit:
-        c = core.profile(**old)
+        c = unpack_profile(old)
         settings = local_tls(engine,c['host'],c['port'])
         if settings:
             c.update(tls=True,ca=settings['tlsCAFile'])
@@ -682,6 +706,8 @@ def client(app,engine,manage=False):
         loopback = engine=='mongodb' and core.loopback(host)
         if loopback:
             print('For a local MongoDB configured without authentication, enter /local instead of a username.')
+        if os.getenv('SKILL_NO_VAULT')!='1':
+            print('Sign in once, then choose Y to encrypt your username and password for automatic login.')
         while True:
             user = app.ask('Database username (required, - cancels)',default=old.get('user','')).strip()
             if loopback and user=='/local':
@@ -712,25 +738,38 @@ def client(app,engine,manage=False):
                 tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
                 ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
             c = core.profile(engine,host,port,user,auth,tls,ca)
-    if server=='mariadb':
+    if edit and server=='mariadb':
         c = core.profile(**dict(c,server=server))
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
     if engine=='mysql':
         print(server,'SSL mode',core.mysql_mode(c))
-    vault = Vault('Database login',c)
+    allow = c.get('user')!='' and os.getenv('SKILL_NO_VAULT')!='1'
+    stored = public_profile(c) if edit else c
+    vault = Vault('Database login',stored)
     password = None
-    allow = bool(c['user']) and os.getenv('SKILL_NO_VAULT')!='1'
-    if allow and not edit and vault.path.exists():
+    account = c.get('user')
+    if allow and not edit and not renew:
         try:
-            account,password = vault.read()
-            if account!=c['user']:
-                password = None
+            if vault.path.exists():
+                saved_user,saved_password = vault.read()
+                if account is None or account==saved_user:
+                    account,password = saved_user,saved_password
+                    print('Using encrypted database login until',vault.expires)
         except (ValueError,OSError,subprocess.SubprocessError):
-            print('Saved login expired or unavailable. Enter the password again.')
+            print('Login expired or unavailable. Sign in again to renew.')
+    if account is None or renew:
+        account = app.ask('Database username (required, - cancels)').strip()
+        if not account or account=='-':
+            return
+    c = core.profile(**dict((k,v) for k,v in c.items() if k not in ('login_id','user')),user=account)
     automatic = bool(password)
     if not automatic and c['user']:
-        print('Sign in to',endpoint(c),'as',c['user'])
+        print('Sign in to',endpoint(c))
+        if allow:
+            print('After successful login choose Y to encrypt both username and password with an expiration date.')
+        else:
+            print('Automatic login disabled by SKILL_NO_VAULT.')
         password = app.ask('Database password (hidden)',secret=True)
         if not password:
             return
@@ -754,7 +793,8 @@ def client(app,engine,manage=False):
             if not password:
                 return
             automatic = False
-            vault = Vault('Database login',c)
+            stored = public_profile(c)
+            vault = Vault('Database login',stored)
             session = core.connect(c,password)
     except Exception as exc:
         if engine=='mysql' and getattr(exc,'errno',None) in (2003,2013,2026,2055):
@@ -777,21 +817,37 @@ def client(app,engine,manage=False):
         receipt(app,'database-login',True)
         previous = app.data.get('database_profile')
         profiles = app.data.get('database_connections',[previous] if previous else [])
-        app.remember('database_connections',[c]+[x for x in profiles if x!=c])
-        app.remember('database_profile',c)
-        if not automatic and c['user']:
-            if allow and app.ask('Encrypt password for automatic login on this target? [y/N]').lower()=='y':
+        # Re-key legacy entries only after authentication. Preserve the original expiration.
+        legacy = bool(stored.get('user'))
+        until = vault.expires if legacy and automatic else None
+        if legacy:
+            prior_vault = vault
+            stored = public_profile(c)
+            vault = Vault('Database login',stored)
+        if not automatic and allow:
+            if app.ask('Save encrypted username and password for automatic login? [y/N]').lower()=='y':
                 until = expiration(lambda label: app.ask(label.removesuffix(' > ').replace('Expires [1 month','Expires [Enter or 1 = 1 month')))
-                if until:
-                    try:
-                        vault.write(c['user'],password,until)
-                        receipt(app,'login-encrypted',True)
-                        notice('Automatic login saved','Local reuse expires '+str(until)+'. Continue to browse databases.')
-                    except (ValueError,OSError,subprocess.SubprocessError):
-                        notice('No password saved','Encryption unavailable. This connection remains open for this session.')
-            elif allow and vault.path.exists() and app.ask('Forget existing automatic login for this connection? [y/N]').lower()=='y':
-                vault.check()
-                vault.path.unlink(missing_ok=True)
+        if until:
+            try:
+                vault.write(c['user'],password,until)
+                receipt(app,'login-encrypted',True)
+                notice('Automatic login saved','Encrypted username and password until '+str(until)+'. Choose this connection and press Enter to reuse.')
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                error = getattr(exc,'winerror',None)
+                reason = 'Windows error '+str(error)+'. Check the Windows user profile and DPAPI.' if error else (
+                    'Check vault folder permissions and Windows DPAPI or Linux systemd-creds --user.')
+                notice('Login not saved',reason+' No plaintext fallback. Use R in Connections to retry.')
+                if legacy and automatic:
+                    stored = old
+        elif not automatic and allow and vault.path.exists() and app.ask('Forget existing automatic login for this connection? [y/N]').lower()=='y':
+            vault.check()
+            vault.path.unlink(missing_ok=True)
+        profiles = [stored]+[x for x in profiles if x!=stored and (edit or x!=old)]
+        app.data['database_profile'] = stored
+        app.remember('database_connections',profiles)
+        if legacy and automatic and stored!=old:
+            prior_vault.check()
+            prior_vault.path.unlink(missing_ok=True)
         browse(app,c,password,session)
 
 

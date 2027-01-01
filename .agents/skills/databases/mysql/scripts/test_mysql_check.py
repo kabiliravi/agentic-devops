@@ -133,12 +133,13 @@ class MariaDB(unittest.TestCase):
             self.assertEqual(saved['server'],'mariadb')
             self.assertIn('mariadb://localhost:3306',next(iter(db_client.connection_rows([saved]))))
             self.assertEqual(vault.call_args.args[1],saved)
-            app.ask.side_effect = ['dummy','n']
+            app.ask.side_effect = ['alice','dummy','n']
             vault.return_value.path.exists.return_value = False
             with patch.object(db_client,'key_frame',return_value='ENTER'):
                 db_client.client(app,'mysql')
             drivers.assert_called_with(app,'mariadb',True,connecting=True)
-            connect.assert_called_with(saved,'dummy')
+            self.assertNotIn('user',saved)
+            connect.assert_called_with(dict({k:v for k,v in saved.items() if k!='login_id'},user='alice'),'dummy')
 
     def test_driver_and_parameter_binding(self):
         import db_core

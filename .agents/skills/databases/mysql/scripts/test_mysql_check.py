@@ -45,3 +45,22 @@ class Greeting(unittest.TestCase):
             self.assertIn('2055',notice.call_args.args[1])
             self.assertIn('127.0.0.1',notice.call_args.args[1])
             self.assertNotIn('dummy',notice.call_args.args[1])
+
+    def test_verified_handshake(self):
+        stream = Mock()
+        with patch.object(mysql_check.ssl,'create_default_context') as context:
+            result = mysql_check.handshake(stream,'db.example.com','trusted.pem')
+            context.assert_called_once_with(cafile='trusted.pem')
+            context.return_value.wrap_socket.assert_called_once_with(stream,server_hostname='db.example.com')
+            packet = stream.sendall.call_args.args[0]
+            self.assertEqual(len(packet),36)
+            self.assertEqual(packet[:4],bytes([32,0,0,1]))
+            self.assertEqual(result[0],'verified')
+
+    def test_certificate_errors(self):
+        for n,expected in ((62,'hostname'),(19,'issuer'),(10,'validity'),(50,'certificate')):
+            error = mysql_check.ssl.SSLCertVerificationError()
+            error.verify_code = n
+            with patch.object(mysql_check.ssl,'create_default_context') as context:
+                context.return_value.wrap_socket.side_effect = error
+                self.assertEqual(mysql_check.handshake(Mock(),'example.com','')[0],expected)

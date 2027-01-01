@@ -66,8 +66,22 @@ MySQL uses the mysqld section of a standard native configuration. This changes c
 From the MySQL menu choose **T** to read the classic MySQL greeting without
 sending credentials. Error 2055 means the connection was lost. The browser
 rechecks the endpoint once and reports TCP, greeting and TLS advertisement
-separately from authentication. A TLS advertisement cannot verify certificates.
+separately from authentication. For remote connections T requests TLS
+and verifies the certificate chain and hostname using system trust or a trusted
+CA PEM. The test stops before login. A failed login uses the same CA setting
+for its diagnostic. For an issuer error obtain the public CA from the server
+administrator. For a name mismatch check the server certificate SAN.
 
 For a VM-local service, choose **S** at target selection. On the server use
 **T** with 127.0.0.1 and port 3306, then **B** with an authorized MySQL
 account. For direct remote connections verify the server name and trusted CA.
+
+To use a Windows browser with an SSH-only database, keep a local forward open
+in a separate PowerShell window. Replace the SSH account and server below.
+
+    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13306:127.0.0.1:3306 account@server
+
+Use J with 127.0.0.1 and port 13306. Match the database TLS setting used on
+the server loopback connection. Use the database account, not the SSH account.
+Stop the tunnel with Ctrl+C when finished. Only use a saved forwarded connection
+when the intended tunnel is active.

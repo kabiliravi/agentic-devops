@@ -658,7 +658,7 @@ def client(app,engine,manage=False):
             elif 'reset' in reason or '10054' in reason:
                 hint = ' TCP connection reset by the peer or an intermediary.'
             receipt(app,'mysql-connect-'+str(exc.errno),False)
-            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port']))
+            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None))
             return
         if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
                 and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):

@@ -340,6 +340,16 @@ with tempfile.TemporaryDirectory(prefix="skill-run-") as tmp:
 def relay(proc):
     """Forward interactive terminal input after staging, keeping SSH authentication native."""
     import threading
+    # SSH may reset Windows output flags during authentication, after UI startup.
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+        kernel = ctypes.windll.kernel32
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        mode = ctypes.c_ulong()
+        if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+            kernel.SetConsoleMode(handle, mode.value | 0x0005)
+
     def output():
         while True:
             chunk = proc.stdout.read1(16384)
@@ -520,7 +530,7 @@ def connected(ssh,folder,mode,host,port,user):
     transfer(ssh, exe, name, folder)
 
 
-def select_target(entry, local, dependencies=None, launch=None):
+def select_target(entry, local, dependencies=None, launch=None, *, browser=None):
     folder = Path(entry).resolve().parents[1]
     if sys.argv[1:] == ['--on-target']:
         if dependencies:
@@ -575,6 +585,8 @@ def select_target(entry, local, dependencies=None, launch=None):
             rows.append(('F', 'Forget saved target and SSH account'))
         if console:
             rows.append(('Z', 'Local logs'))
+        if browser:
+            rows.insert(0, ('J', 'Browse databases from this machine | cloud, container or server'))
         rows.append(('X', 'Back'))
         if terminal and console and hasattr(console, 'menu_key'):
             choice = console.menu_key(folder.name + ' / Select target',
@@ -596,6 +608,9 @@ def select_target(entry, local, dependencies=None, launch=None):
         if choice == 'E' and folder.name=='linux-server-admin' and console:
             import ssh_access
             ssh_access.linux(console)
+            continue
+        if browser and choice == 'J':
+            browser()
             continue
         if choice == '@':
             from skill_ai import help_session

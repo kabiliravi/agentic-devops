@@ -12,6 +12,7 @@ from runtime import ui, Jump
 from skill_vault import Vault, expiration
 import text_editor
 import db_core as core
+import db_files as files
 import run_history
 
 
@@ -117,7 +118,7 @@ def refine(app,view):
 
 
 @ui.screen()
-def grid(app,title,load,view=None,edit=None,metadata=None):
+def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None):
     offset = pos = left = 0
     while True:
         width,height = ui.size()
@@ -142,6 +143,8 @@ def grid(app,title,load,view=None,edit=None,metadata=None):
             if view:
                 status += f' | {len(view.conditions)} {view.mode} | Search {view.search} | Sort {view.sort}'
                 hints.extend(['/ Search','F Filter','S Sort','C Clear','E Editor','M Metadata','R Reload'])
+            if exchange:
+                hints.insert(1,'J JSON files')
             hit = key_frame(title,body if rows else ['No matching rows'],status,hints,pos,len(rows))
             if hit in ('B','ESC','BACK','Q','X'):
                 return False
@@ -159,6 +162,16 @@ def grid(app,title,load,view=None,edit=None,metadata=None):
                 break
             elif hit in ('UP','DOWN','HOME','END') and rows:
                 pos = ui.move(hit,pos,size,len(rows))
+            elif exchange and hit=='J':
+                try:
+                    view = exchange(view)
+                except Jump:
+                    raise
+                except Exception as exc:
+                    notice('JSON operation stopped',failure(exc))
+                    continue
+                offset = pos = left = 0
+                break
             elif view and hit in ('S','C','F','/','R','M','E'):
                 try:
                     if hit=='S':
@@ -191,21 +204,74 @@ def results(app,title,rows):
     return grid(app,title+' | PgDn advances, B closes result',lambda _,offset,size:rows[offset:offset+size+1])
 
 
+def exchange_json(app,session,name,obj,view):
+    options = ['Save filter','Load filter','Export all matching documents','Import documents by _id']
+    _,choice = pick(app,'MongoDB JSON | '+name+'/'+obj,options)
+    if not choice:
+        return view
+    path = files.choose(app,pick,'.json',choice in (options[0],options[2]))
+    if not path:
+        return view
+    if choice==options[0]:
+        files.save(path,[files.preset(view)])
+    elif choice==options[1]:
+        return files.restore(files.read(path),view.fields)
+    elif choice==options[2]:
+        with closing(session.cursor(name,obj,view)) as cursor:
+            files.save(path,files.documents(cursor))
+    else:
+        from bson import json_util
+        docs = files.validate(json_util.loads(files.read(path)))
+        print(safe(path), '->',safe(name),safe(obj),len(docs),'documents, ignoring grid filters.')
+        print('Update supplied fields by _id or insert. Earlier writes can survive an error.')
+        if app.ask('Import documents? [y/N]').lower()!='y':
+            return view
+        try:
+            summary = files.apply_documents(session.db[name][obj],docs)
+        except Exception:
+            receipt(app,'document-import',False)
+            notice('Import stopped','Check for partial writes before retrying.')
+            raise
+        receipt(app,'document-import',True)
+        notice('Import complete',summary)
+        return replace(view,fields=tuple(dict.fromkeys((*view.fields,*session.fields(name,obj)))))
+    notice('Saved',safe(path))
+    return view
+
+
+def endpoint(c):
+    return c['host'] if c['host'].startswith('mongodb+srv://') else f"{c['host']}:{c['port']}"
+
+
 def editor(app,c,password,name,obj=None,initial=None):
     sql = c['engine']=='mysql'
     source = initial if initial is not None else (
         ('SELECT * FROM '+core.ident(obj)+' LIMIT 100;' if obj else 'SHOW DATABASES;') if sql else
         json.dumps({'find':obj,'filter':{},'limit':100} if obj else {'ping':1},indent=2)+';')
-    label = f"{c['user']}@{c['host']}:{c['port']}/{name or '(server)'}"
+    label = f"{c['user']}@{endpoint(c)}/{name or '(server)'}"
     while True:
         buf = text_editor.Buffer(source,100000)
-        action = text_editor.code_view('Ctrl+S review | '+label,'query.sql' if sql else 'command.json',
+        action = text_editor.code_view(('Ctrl+S review / save / load | ' if sql else 'Ctrl+S review | ')+label,'query.sql' if sql else 'command.json',
                                        buf,editable=True,new_file=True)
         if action!='SAVE' or not buf.text.strip():
             return
         source = buf.text
         print(label,'| Trusted commands only. Writes can commit immediately. Earlier commands may survive failure.')
-        if app.ask('Type RUN to execute this batch, Enter returns to editing')!='RUN':
+        choice = app.ask('RUN execute | S save .sql | L load .sql replacing buffer | Enter edit' if sql else
+                         'Type RUN to execute this batch, Enter returns to editing',suggest='RUN')
+        if sql and choice.upper() in ('S','L'):
+            try:
+                saving = choice.upper()=='S'
+                path = files.choose(app,pick,'.sql',saving)
+                if path and saving:
+                    files.save(path,[source])
+                    notice('Saved',safe(path))
+                elif path:
+                    source = files.read(path,100000)
+            except (ValueError,OSError) as exc:
+                notice('SQL file stopped',failure(exc))
+            continue
+        if choice!='RUN':
             continue
         try:
             session = core.connect(c,password)
@@ -289,9 +355,11 @@ def administer(app,c,password,name,obj):
 def browse(app,c,password,session):
     from db_tools import transfer
     name = None
-    label = f"{c['engine']} | {c['user']}@{c['host']}:{c['port']}"
+    label = f"{c['engine']} | {c['user']}@{endpoint(c)}"
     while True:
         actions = {'E':'Editor','A':'Admin','R':'Refresh'}
+        if c['engine']=='mysql':
+            actions['O']='Open SQL file'
         if name:
             actions.update({'M':'Metadata','K':'Backup','T':'Restore'})
         else:
@@ -323,7 +391,12 @@ def browse(app,c,password,session):
                 fields = session.fields(name,obj)
                 grid(app,label+' / '+name+'/'+obj,
                      lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
-                     lambda:editor(app,c,password,name,obj),meta)
+                     lambda:editor(app,c,password,name,obj),meta,
+                     (lambda v:exchange_json(app,session,name,obj,v)) if c['engine']=='mongodb' else None)
+            elif hit=='O':
+                path = files.choose(app,pick,'.sql')
+                if path:
+                    editor(app,c,password,name,obj,files.read(path,100000))
             elif hit=='M' and obj:
                 meta()
             elif hit=='E':
@@ -358,8 +431,10 @@ def client(app,engine,manage=False):
     if old and not manage:
         c = core.profile(**old)
     else:
+        if engine=='mongodb':
+            print('For DNS discovery enter mongodb+srv://cluster.example.com without credentials.')
         host = app.ask('Database hostname',default=old.get('host','127.0.0.1'))
-        port = app.ask('Port',default=str(old.get('port',core.PORTS[engine])))
+        port = 27017 if host.startswith('mongodb+srv://') else app.ask('Port',default=str(old.get('port',core.PORTS[engine])))
         user = app.ask('Database username',default=old.get('user',''))
         auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' else 'mysql'
         tls = host not in core.LOCAL or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
@@ -379,7 +454,7 @@ def client(app,engine,manage=False):
             print('Saved login expired or unavailable. Enter the password again.')
     automatic = bool(password)
     if not automatic:
-        print('Sign in to',c['host'],c['port'],'as',c['user'])
+        print('Sign in to',endpoint(c),'as',c['user'])
         password = app.ask('Database password (hidden)',secret=True)
         if not password:
             return

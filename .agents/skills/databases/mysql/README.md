@@ -1,9 +1,18 @@
 # MySQL client and server setup
 
 Open **databases / mysql** from the skills catalog or launch this directory with
-`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Select L locally or use
+`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Choose **J** first to browse directly from this machine using a reachable database endpoint or published container port. Select L for local setup and settings or use
 a trusted SSH target. The client, saved profile and backup directory belong to the
 selected machine. Its loopback address points to that machine.
+
+## Client files
+
+Press **O** in the database or table list to open a trusted UTF-8 SQL file up to 100,000 bytes.
+In the editor press **Ctrl+S**, then **S** to save a new file or **L** to replace the buffer
+from disk. Review the batch before typing RUN. Opening or saving alone executes nothing.
+
+Choose an existing absolute private directory on the client. The last 12 directories are
+available for reuse or choose a different folder. Files are plaintext and never overwritten.
 
 ## Walk through the task
 

@@ -1,9 +1,22 @@
 # MongoDB client and server setup
 
 Open **databases / mongodb** from the skills catalog or launch this directory with
-`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Select L locally or use
+`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Choose **J** first to browse directly from this machine using a reachable database endpoint or published container port. Select L for local setup and settings or use
 a trusted SSH target. The client, saved profile and backup directory belong to the
 selected machine. Its loopback address points to that machine.
+
+## Client files
+
+In a collection grid press **J** to save or reload a JSON filter including search and sort,
+export all matching documents across pages in canonical Extended JSON, or import a document
+or array up to 32 MiB. Import ignores grid filters. Matching scalar `_id` values update
+supplied top-level fields, including replacement of nested values. Missing IDs insert new
+documents, so replaying a file can duplicate them. Review the collection and back up first.
+Writes can partially succeed. For managed clusters enter `mongodb+srv://cluster.example.com`
+without a password, port or URI options. DNS supplies the ports.
+
+Choose an existing absolute private directory on the client. The last 12 directories are
+available for reuse or choose a different folder. Files are plaintext and never overwritten.
 
 ## Walk through the task
 

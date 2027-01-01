@@ -9,6 +9,8 @@ description: "Browse MongoDB databases, run reviewed MongoDB JSON batches, inspe
 
 Use for an authorized MongoDB connection or a reviewed development installation.
 
+Choose J for direct local browsing or select SSH for a remote client. Use J in a collection grid for JSON filters, export and reviewed import by _id.
+
 ## Prerequisites
 
 Python 3.10+, a trusted PATH and PyMongo 4.8+ for data access. Check mongodump and mongorestore for backups.

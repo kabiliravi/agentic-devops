@@ -11,7 +11,10 @@ LOCAL = ('127.0.0.1','localhost','::1')
 
 
 def profile(engine,host,port,user,auth,tls,ca=''):
-    if (engine not in PORTS or not re.fullmatch(r'[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,252}',host)
+    srv = engine=='mongodb' and host.startswith('mongodb+srv://')
+    if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
+        raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
+    if (engine not in PORTS or not srv and not re.fullmatch(r'[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,252}',host)
             or not str(port).isdigit() or not 1<=int(port)<=65535
             or not user or not user.isprintable() or not isinstance(tls,bool)
             or not re.fullmatch(r'[A-Za-z0-9_-]+',auth)):
@@ -37,6 +40,8 @@ def connect(config,password):
             ssl_verify_cert=c['tls'],ssl_verify_identity=c['tls'],ssl_ca=c['ca'] or None)
         return MySQL(db)
     from pymongo import MongoClient
+    if c['host'].startswith('mongodb+srv://'):
+        opts.pop('port')
     if c['ca']:
         opts['tlsCAFile'] = c['ca']
     db = MongoClient(**opts,username=c['user'],authSource=c['auth'],tls=c['tls'],
@@ -205,11 +210,14 @@ class Mongo:
         names = dict.fromkeys(k for row in self.db[name][obj].find().limit(50) for k in row)
         return tuple(k for k in names if k and k.isprintable() and not k.startswith('$') and '.' not in k) or ('_id',)
 
-    def page(self,name,obj,view,offset,size):
+    def cursor(self,name,obj,view):
         order = [(key,1 if direction=='ASC' else -1) for key,direction in view.sort]
         if '_id' not in dict(order):
             order.append(('_id',1))
-        return list(self.db[name][obj].find(view.mongo()).sort(order).skip(offset).limit(size+1).max_time_ms(30000))
+        return self.db[name][obj].find(view.mongo()).sort(order)
+
+    def page(self,name,obj,view,offset,size):
+        return list(self.cursor(name,obj,view).skip(offset).limit(size+1).max_time_ms(30000))
 
     def run(self,name,text,show):
         for command in mongo_batch(text):

@@ -9,6 +9,8 @@ description: "Browse MySQL databases, run reviewed SQL batches, inspect metadata
 
 Use for an authorized MySQL connection or a reviewed development installation.
 
+Choose J for direct local browsing or select SSH for a remote client. Use O to open SQL and Ctrl+S for file actions and execution review.
+
 ## Prerequisites
 
 Python 3.10+, a trusted PATH and MySQL Connector/Python 9.2+ for data access. Check mysqldump and mysql for backups.

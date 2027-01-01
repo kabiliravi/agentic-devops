@@ -25,6 +25,14 @@ def check(ui):
     return missing
 
 
+def local_browser():
+    from db_client import dispatch
+    try:
+        dispatch(UI(NAME), NAME, 'B')
+    except Jump:
+        return
+
+
 def main():
     ui = UI(NAME)
     ui.custom_history = True
@@ -78,6 +86,6 @@ if __name__ == '__main__':
         # The remote Python runtime is already executing this menu.
         if sys.argv[1:] == ['--on-target']:
             SETUP.clear()
-        select_target(__file__, main, SETUP, open_setup)
+        select_target(__file__, main, SETUP, open_setup, browser=local_browser)
     except (KeyboardInterrupt, EOFError):
         print('\nStopped.')

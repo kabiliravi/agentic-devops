@@ -66,7 +66,14 @@ separate application user when needed.
 
 ## Listener and port
 
-On the native Linux systemd server select **M** then **L**. Review the configured
+On the native Linux systemd server press **S** for status. **Local TCP**
+shows the listening address and port. 0.0.0.0 means all IPv4 interfaces.
+Press **P** to change only the port (1-65535), **L** to change addresses
+and port, **R** to refresh or **Q** to return. Enter keeps the current port.
+Review the restart prompt. A restart disconnects clients. After verification
+use **K** then **E** to update client profiles. Firewall rules are unchanged.
+
+You can also select **M** then **L**. Review the configured
 IPv4 addresses, TCP port, service state and listening sockets. Use **M** then **S**
 for service controls. A confirmed edit makes a timestamped configuration backup,
 starts or restarts the service and verifies its listening sockets against the service PID.

@@ -60,7 +60,9 @@ def report():
         lines.append(str(exc))
     if shutil.which('ss'):
         sockets = subprocess.run(['ss','-H','-ltn','sport','=',str(port)],capture_output=True,text=True,timeout=5)
-        lines.append('TCP: '+((sockets.stdout.strip() or 'no listener on configured port') if not sockets.returncode else 'unknown'))
+        lines.append(listener.socket_summary(sockets,port))
+    else:
+        lines.append('TCP listener check unavailable. Install iproute2.')
     if state!='active':
         lines.append('M > S for service controls. M > T can start a stopped loopback server and test access.')
         lines.append('If startup fails, review journalctl -u mongod.service -n 30 on this server.')
@@ -80,6 +82,27 @@ def report():
         except Exception as exc:
             lines.append(f'Loopback ping unverified ({type(exc).__name__}). Check binding, port and TLS.')
     return lines
+
+
+def status_screen(app):
+    from db_client import key_frame,ui
+    while True:
+        lines = report()
+        pos = 0
+        with ui.screen():
+            while True:
+                height = max(1,ui.size()[1])
+                start = pos//height*height
+                key = key_frame('MongoDB server status',lines[start:start+height],
+                                'P changes only the local port. L edits addresses and port.',
+                                ['P Change port','L Listener','R Refresh','Q Back'],pos,len(lines))
+                if key in ('Q','B','BACK','ESC','X'):
+                    return
+                if key in ('P','L','R'):
+                    break
+                pos = ui.move(key,pos,height,len(lines))
+        if key!='R':
+            listener.listener(app,'mongodb',port_only=key=='P')
 
 
 def validate_path(path):

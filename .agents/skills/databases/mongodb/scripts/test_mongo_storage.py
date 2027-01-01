@@ -27,6 +27,37 @@ class StorageTests(unittest.TestCase):
             self.assertIn('no listener',report)
             self.assertIn('27017',report)
 
+    def test_status_port_shortcut(self):
+        import db_client
+        app = Mock()
+        with patch.object(storage,'report',return_value=['status']) as report, \
+             patch.object(db_client,'key_frame',side_effect=['P','Q']), \
+             patch.object(storage.listener,'listener') as change:
+            storage.status_screen(app)
+            change.assert_called_once_with(app,'mongodb',port_only=True)
+            self.assertEqual(report.call_count,2)
+
+    def test_port_only(self):
+        listener = storage.listener
+        result = Mock(returncode=0,stdout='LISTEN 0 4096 0.0.0.0:27017 0.0.0.0:*')
+        label = listener.socket_summary(result,27017)
+        self.assertIn('0.0.0.0:27017',label)
+        self.assertNotIn(':*',label)
+        text = TEXT.replace('127.0.0.1','0.0.0.0')+'security:\n  authorization: enabled\n'
+        args = listener.edits('mongodb',text,'0.0.0.0',28018,port_only=True)
+        self.assertEqual(len(args),2)
+        self.assertIn('port: 28018',args[1])
+        app = Mock()
+        app.ask.side_effect = ['65536','-']
+        with patch.object(listener.sys,'platform','linux'),patch.object(listener,'config') as config, \
+             patch.object(listener,'status',return_value='active'),patch.object(listener,'Path'), \
+             patch.object(listener.subprocess,'run',return_value=result) as run:
+            config.return_value.read_text.return_value = text
+            config.return_value.stat.return_value = Mock(st_uid=0,st_mode=0o644)
+            listener.listener(app,'mongodb',port_only=True)
+            run.assert_called_once()
+            self.assertEqual(app.ask.call_count,2)
+
     def test_paths(self):
         with patch.object(storage,'Path',Path),patch.object(Path,'resolve',lambda p:p,create=True):
             args = storage.plan(TEXT,Path('/mnt/data'),Path('/mnt/log/server.log'))

@@ -91,13 +91,15 @@ def endpoint(engine,text):
     return host,port_number(found.get('port',(0,PORTS[engine]))[1])
 
 
-def edits(engine,text,host,port):
+def edits(engine,text,host,port,*,port_only=False):
     found,start,indent = settings(engine,text)
     host,port = addresses(host),port_number(port)
     mongo = engine=='mongodb'
     result = []
     for key,value in [('bind',('bindIp: ' if mongo else 'bind-address = ')+host),
                       ('port',('port: ' if mongo else 'port = ')+str(port))]:
+        if port_only and key=='bind':
+            continue
         number = found[key][0] if key in found else start
         result += ['-e',str(number)+('c' if key in found else 'a')+'\\'+indent+value]
     return result
@@ -146,7 +148,19 @@ def verify(engine,host,port,sudo):
     return bound=={ip+':'+str(port) for ip in host.split(',')}
 
 
-def listener(app,engine):
+def socket_summary(result,port):
+    if result.returncode or not isinstance(result.stdout,str):
+        return 'TCP listener check unavailable'
+    local = []
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if len(fields)>=5 and fields[0]=='LISTEN' and fields[3].endswith(':'+str(port)):
+            address = fields[3]
+            local.append(address+(' (all IPv4 interfaces)' if address.startswith('0.0.0.0:') else ''))
+    return 'Local TCP: '+(', '.join(local) or 'no listener on configured port '+str(port))
+
+
+def listener(app,engine,*,port_only=False):
     from db_client import notice,receipt
     if not sys.platform.startswith('linux'):
         raise ValueError('Listener editing requires a native Linux systemd server. Choose its SSH target.')
@@ -157,23 +171,27 @@ def listener(app,engine):
     state = status(engine)
     print(socket.gethostname(),unit,state,path,'configured bind',old,'port',old_port)
     if Path('/usr/bin/ss').is_file():
-        subprocess.run(['/usr/bin/ss','-ltn','sport','=',str(old_port)])
+        sockets = subprocess.run(['/usr/bin/ss','-H','-ltn','sport','=',str(old_port)],
+                                 capture_output=True,text=True,timeout=5)
+        print(socket_summary(sockets,old_port))
     else:
         raise ValueError('Install iproute2 to verify listening sockets before editing.')
     if state not in ('active','inactive','failed'):
         raise ValueError(diagnostic(engine,old,old_port))
     if path.stat().st_uid or path.stat().st_mode & 0o022:
         raise ValueError('Expected a protected root-owned configuration.')
-    if app.ask('Edit bind addresses and TCP port? [y/N]').lower()!='y':
+    if not port_only and app.ask('Edit bind addresses and TCP port? [y/N]').lower()!='y':
         return
     while True:
-        value = app.ask('Server IPv4 addresses, 0.0.0.0 for ALL interfaces, - cancels',
+        value = old if port_only else app.ask('Server IPv4 addresses, 0.0.0.0 for ALL interfaces, - cancels',
                         default='127.0.0.1' if old in ('localhost','*') else old)
         if value=='-':
             return
         try:
             host = addresses(value)
         except ValueError as exc:
+            if port_only:
+                raise
             print(exc)
             continue
         if host=='0.0.0.0':
@@ -186,9 +204,19 @@ def listener(app,engine):
                 secure(app,engine)
                 print('Return to M then L to review the network listener after authentication.')
                 return
+            if port_only:
+                return
             continue
         break
-    port = port_number(app.ask('TCP port',default=str(old_port)))
+    while True:
+        value = app.ask('Local TCP port 1-65535 | Enter keeps current | - cancels',default=str(old_port))
+        if value=='-':
+            return
+        try:
+            port = port_number(value)
+            break
+        except ValueError as exc:
+            print(exc)
     if (host,port)==(old,old_port):
         print('No change.')
         return
@@ -204,7 +232,7 @@ def listener(app,engine):
                 sock.bind((ip,port if port!=old_port or state!='active' else 0))
             except OSError as exc:
                 raise ValueError(f'Cannot bind {ip}:{port}. Check interface assignment, permissions and port use.') from exc
-    args = edits(engine,original,host,port)
+    args = edits(engine,original,host,port,port_only=port_only)
     sudo = ['/usr/bin/sudo'] if os.geteuid() else []
     suffix = '.before-listener-'+str(time.time_ns())
     backup = str(path)+suffix

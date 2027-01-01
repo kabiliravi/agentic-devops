@@ -64,28 +64,35 @@ def open_skill(folder):
         print('\n'.join(lines))
 
 
-def choose(items, cursor):
+def children(folder, leaves):
+    entries = set()
+    for leaf in leaves:
+        if folder in leaf.parents:
+            entries.add(folder / leaf.relative_to(folder).parts[0])
+    return ([folder.parent] if folder != ROOT else []) + sorted(
+        entries, key=lambda p: (p in leaves, display_name(p).casefold()))
+
+
+def choose(items, cursor, current, leaves):
+    title = 'Skills / ' + '/'.join(current.relative_to(ROOT).parts)
+    title += (' / ' if current != ROOT else '') + str(len(items) - (current != ROOT))
     width, height = ui.size()
     page = min(len(KEYS), height) if ui.VT else len(KEYS)
     start = cursor//page*page
     visible = items[start:start+page]
     rows = []
     for i, folder in enumerate(visible):
-        kind = 'CLI  ' if command(folder) else 'Guide'
-        group = folder.relative_to(ROOT).parts
-        phase = group[0] if len(group) > 1 else ''
-        if phase == '06-deployment-and-infrastructure':
-            phase = '06-deployment'
-        label = f'{kind}  {display_name(folder):<32} {phase}'
+        label = ('..' if folder == current.parent else
+                 display_name(folder) if folder in leaves else folder.name + '/')
         mark = '>' if start+i == cursor else ' '
         rows.append(mark + ui.paint(f'[{KEYS[i]}]', '30;106') + ' ' +
                     ui.paint(label[:width-5].ljust(width-5), '97;44' if mark == '>' else '0'))
     if ui.VT:
-        ui.frame(f'Skills / {len(items)}', rows, '? Help  |  Up/Down  PgUp/PgDn  |  Letter or Enter',
+        ui.frame(title, rows, '? Help  |  Up/Down  PgUp/PgDn  |  Letter or Enter',
                  ['Enter Open','! Guide', '@ AI help', 'Z Logs','X Exit'], cursor, len(items))
         answer = ui.key().upper()
     else:
-        print(f'Skills / {len(items)}', *rows, '[!] Guide  [@] AI help  [Z] Logs  [X] Exit  PGUP/PGDN pages', sep='\n', flush=True)
+        print(title, *rows, '[!] Guide  [@] AI help  [Z] Logs  [X] Exit  PGUP/PGDN pages', sep='\n', flush=True)
         # Leave following input for a launched child process.
         raw = bytearray()
         while True:
@@ -96,22 +103,26 @@ def choose(items, cursor):
                 break
             raw.extend(char)
         answer = raw.decode('ascii', 'ignore').strip().upper()
-    if answer in ('X','BACK'):
+    if answer in ('BACK','ESC') and current != ROOT:
+        return 0, 'open'
+    if answer in ('X','BACK','ESC'):
         return cursor, 'exit'
     if answer == '?':
         selected = items[cursor]
-        if isinstance(selected, Path):
+        if selected in leaves:
             ui.show_help(display_name(selected), ui.help_text(selected/'README.md') or ui.help_text(selected/'SKILL.md'), inside=True)
         else:
-            ui.show_help('Catalog', 'Enter opens the highlighted phase or linked catalog. X returns. Select a skill and press ? to read its guide.', inside=True)
+            ui.show_help('Catalog', 'Enter opens a folder or skill. Select .. or press Esc to go up. X exits.', inside=True)
         return cursor, None
+    if answer in ('!', '@') and items[cursor] not in leaves:
+        return cursor, 'open'
     if answer == '!':
         return cursor, 'guide'
     if answer == '@':
         return cursor, 'ai'
     if answer in ('Z','LOG'):
         return cursor, 'logs'
-    if answer == 'ENTER':
+    if answer in ('ENTER',''):
         return cursor, 'open'
     if answer and answer in KEYS[:len(visible)] and len(answer) == 1:
         return start + KEYS.index(answer), 'open'
@@ -171,25 +182,32 @@ def walkthrough(folder):
 
 def main():
     state = ui.Defaults('devops-catalog')
-    cursor = None
+    current = ROOT
+    positions = {}
     while True:
         leaves = catalog()
-        items = menu_items(leaves)
-        if not items:
+        visible = menu_items(leaves)
+        if not visible:
             print('No skills found.')
             return
-        if cursor is None:
-            saved = state.data.get('skill')
-            cursor = next((i for i,p in enumerate(items) if display_name(p)==saved
-                           or (git_entry(p) and saved in GIT_SKILLS)), 0)
-        cursor = min(cursor, len(items)-1)
+        if not any(current in p.parents for p in visible):
+            current = ROOT
+        items = children(current,visible)
+        saved = state.data.get('skill')
+        default = next((i for i,p in enumerate(items) if p in visible and
+                        (display_name(p)==saved or (git_entry(p) and saved in GIT_SKILLS))),0)
+        cursor = min(positions.get(current,default),len(items)-1)
         try:
             with ui.screen():
                 action = None
                 while not action:
-                    cursor, action = choose(items, cursor)
+                    cursor, action = choose(items, cursor, current, visible)
             if action == 'exit':
                 return
+            positions[current] = cursor
+            if action=='open' and items[cursor] not in visible:
+                current = items[cursor]
+                continue
             if action == 'guide':
                 walkthrough(items[cursor])
             elif action == 'ai':

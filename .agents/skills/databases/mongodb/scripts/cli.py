@@ -3,7 +3,7 @@ from preflight import inspect_host, setup, REQUIRED, discover, versions
 from pathlib import Path
 import subprocess
 import run_history
-from runtime import UI, Jump, open_setup
+from runtime import UI, Jump, open_setup, ui as terminal
 
 NAME = Path(__file__).resolve().parents[1].name
 SETUP = {key: skill for key, skill, tools in (
@@ -41,8 +41,12 @@ def main():
                 continue
             if action == 'M':
                 setup(ui)
+                if terminal.VT:
+                    input('Press Enter to return to MongoDB > ')
                 continue
             missing = check(ui) if action == 'H' else []
+            if action == 'H' and terminal.VT:
+                input('Press Enter to return to MongoDB > ')
             if missing and action == "H":
                 print('Review the plan and host role before installing missing tools.')
                 if 'docker' in missing and NAME != 'docker-setup':
@@ -53,6 +57,8 @@ def main():
                 ui.menu('Read-only review', [('B','↩','Return to actions')])
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(error)
+            if terminal.VT:
+                input('Press Enter to return to MongoDB > ')
         except Jump:
             continue
 

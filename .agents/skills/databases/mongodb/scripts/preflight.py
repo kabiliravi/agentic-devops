@@ -111,6 +111,9 @@ def inspect_host():
         healthy = probe([shell, "--norc", "--quiet", "--host", "127.0.0.1",
                          "--port", "27017", "--eval", "quit(db.adminCommand({ping:1}).ok===1?0:1)"])[0] == 0
     print("127.0.0.1:27017", "ping passed" if healthy else "unverified" if occupied else "closed")
+    if healthy and not running:
+        print('MongoDB responds but the MongoDB service is not running. Check the listener before starting another server.')
+        print('PowerShell: Get-NetTCPConnection -LocalPort 27017 -State Listen | Select-Object LocalAddress,OwningProcess')
     return binary, shell, running, occupied, healthy, code == 0
 
 

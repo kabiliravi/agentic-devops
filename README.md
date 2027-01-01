@@ -30,6 +30,9 @@ In PowerShell, run these commands from the repository root.
 PowerShell reserves `start` for Start-Process. Include the relative path and
 extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
 
+Open folders with Enter. Select **..** or press Esc to go up one level. The root has no parent row.
+Find MongoDB under **databases / mongodb**.
+
 The full catalog groups GitHub, Git Operations and Bitbucket under **git**.
 After selecting a target, press T for additional Git tools and preferences,
 or choose a provider. Bitbucket access keys and REST tools are under **3 then T**.
@@ -285,7 +288,7 @@ multiline input and `/cancel` abandons it when those instructions are displayed.
 
 From the repository root run `bash .agents/skills/start.sh` or `.agents\skills\start.bat`.
 Highlight a skill with the arrow keys and press **!** to follow its README one step at a time.
-Open a phase first if the catalog groups skills. **O** opens the actual tool and returns to the
+Open the folders leading to the skill first. **O** opens the actual tool and returns to the
 same step when you exit. **D** records your review and advances. **P** goes back and **N**
 revisits an unlocked step. **Z** opens logs, **A** asks for help and **X** leaves the walkthrough.
 Review marks live only for this walkthrough. They never execute a command or certify its result.
@@ -441,7 +444,7 @@ copies in sync when updating the shared module for standalone exports.
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Explore Bitbucket Cloud REST APIs with a scoped token and link Jenkins SSH credentials to repository access keys. |
 | [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
-| [mongodb](.agents/skills/local/mongodb/SKILL.md) | local | Install and verify MongoDB Community Server on Debian 13 amd64 or Windows. |
+| [mongodb](.agents/skills/databases/mongodb/SKILL.md) | databases | Install and verify MongoDB Community Server on Debian 13 amd64 or Windows. |
 | [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-operations](.agents/skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](.agents/skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |

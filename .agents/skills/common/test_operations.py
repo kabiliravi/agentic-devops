@@ -49,14 +49,29 @@ class Workflows(unittest.TestCase):
             with self.subTest(route=answers):
                 self.assertIn(expected,self.cli('github',*answers))
 
+    def test_nested_navigation(self):
+        leaf = ROOT/'data'/'nosql'/'mongodb'
+        self.assertEqual(catalog.children(ROOT,[leaf]),[ROOT/'data'])
+        self.assertEqual(catalog.children(leaf.parent,[leaf]),[ROOT/'data',leaf])
+        result = self.invoke(ROOT/'common/catalog.py',['A','A','X'])
+        self.assertEqual(result.count('Skills / cicd /'),1)
+        self.assertEqual(result.count('] ..'),1)
+        self.assertNotIn('CLI  ',result)
+        self.assertIn('] git',result)
+
     def test_every_child_returns(self):
         visible = catalog.menu_items(catalog.catalog())
         for index,leaf in enumerate(visible):
             with self.subTest(name=leaf.name):
-                key = catalog.KEYS[index]
-                result = self.invoke(ROOT/'common/catalog.py',[key,'X'])
+                folder = ROOT
+                keys = []
+                for part in leaf.relative_to(ROOT).parts:
+                    entry = folder/part
+                    keys.append(catalog.KEYS[catalog.children(folder,visible).index(entry)])
+                    folder = entry
+                result = self.invoke(ROOT/'common/catalog.py',keys+['X','X'])
                 self.assertIn('Opening '+catalog.display_name(leaf),result)
-                self.assertGreaterEqual(result.count('Skills / '+str(len(visible))),2)
+                self.assertGreaterEqual(result.count('Skills / '+leaf.parent.relative_to(ROOT).as_posix()),2)
                 self.assertNotIn('Child exited with status',result)
 
     def test_every_new_menu_and_remote_bundle(self):

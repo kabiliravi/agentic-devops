@@ -35,7 +35,7 @@ def guides():
     return pages
 
 
-def render(repo, source, pages):
+def render(repo, source, pages, content=None):
     from urllib.parse import urlsplit, unquote
     import posixpath
     base = "https://github.com/" + repo
@@ -62,7 +62,9 @@ def render(repo, source, pages):
     lines = [MARKER + source + " -->", "",
              f"[Wiki home]({base}/wiki) · [Edit the source README]({original})", ""]
     fence = None
-    for line in (ROOT/source).read_text("utf-8-sig").splitlines():
+    if content is None:
+        content = (ROOT/source).read_text("utf-8-sig")
+    for line in content.splitlines():
         code = re.match(r"^ {0,3}(" + chr(96) + r"{3,}|~{3,})", line)
         if code:
             if not fence:

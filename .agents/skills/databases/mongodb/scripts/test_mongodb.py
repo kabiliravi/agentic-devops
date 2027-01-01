@@ -4,6 +4,20 @@ import preflight as p
 
 
 class MongoTests(unittest.TestCase):
+    def test_remote_menu_needs_no_python_setup(self):
+        import io, runpy, sys
+        from pathlib import Path
+        from contextlib import redirect_stdout
+        script = str(Path(__file__).with_name('cli.py'))
+        output = io.StringIO()
+        with patch.object(sys,'argv',[script,'--on-target']), patch('runtime.UI') as ui, redirect_stdout(output):
+            ui.return_value.workflow.side_effect = EOFError
+            runpy.run_path(script,run_name='__main__')
+        actions = dict((k,label) for k,_,label in ui.return_value.workflow.call_args.args[1])
+        self.assertIn('MongoDB setup',actions['M'])
+        self.assertNotIn('Y',actions)
+        self.assertNotIn('Run prerequisite setup',output.getvalue())
+
     def test_reuse(self):
         self.assertEqual(p.proposal(("server", "shell", False, True, True, True)), [])
 

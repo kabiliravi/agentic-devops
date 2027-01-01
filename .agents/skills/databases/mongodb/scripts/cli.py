@@ -2,6 +2,7 @@
 from preflight import inspect_host, setup, REQUIRED, discover, versions
 from pathlib import Path
 import subprocess
+import sys
 import run_history
 from runtime import UI, Jump, open_setup, ui as terminal
 
@@ -26,7 +27,7 @@ def main():
     ui.custom_history = True
     while True:
         try:
-            actions = [('M','+', 'MongoDB setup'), ('H','🔍','Check host and prerequisites'), ('C','?', 'Check versions on trusted PATH'), ('P','📋','Review plan')]
+            actions = [('M','+', 'MongoDB setup | inspect, then review changes'), ('H','🔍','Check host and prerequisites'), ('C','?', 'Check versions on trusted PATH'), ('P','📋','Review plan')]
             actions.extend(run_history.ACTIONS)
             actions.extend((key, '>', name + ' setup via SSH or locally') for key, name in SETUP.items())
             action = ui.workflow(NAME, actions, transient=('M',))
@@ -66,6 +67,9 @@ def main():
 if __name__ == '__main__':
     try:
         from target import select_target
+        # The remote Python runtime is already executing this menu.
+        if sys.argv[1:] == ['--on-target']:
+            SETUP.clear()
         select_target(__file__, main, SETUP, open_setup)
     except (KeyboardInterrupt, EOFError):
         print('\nStopped.')

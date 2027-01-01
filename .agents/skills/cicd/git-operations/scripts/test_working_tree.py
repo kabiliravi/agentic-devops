@@ -92,6 +92,7 @@ class WorkTests(unittest.TestCase):
         from contextlib import nullcontext
         import sys
         import io
+        self.app.ask.return_value = 'Y'
         keys = iter(['z','e','END','!','\x13','q'])
         f = self.root/'demo.py'
         f.write_bytes(b'# demo\n')
@@ -129,7 +130,7 @@ class WorkTests(unittest.TestCase):
         scripts = self.root/'scripts'
         scripts.mkdir()
         (scripts/'old.py').write_text('old')
-        self.app.ask.return_value = 'new file.py'
+        self.app.ask.side_effect = ['new file.py','y']
         with patch.object(tree.console,'VT',False), patch.object(tree.console,'key',side_effect=['ENTER','N','Q']), \
                 patch('builtins.input',side_effect=['print(42)','.','Q']):
             tree.browse(self.app,str(self.root))
@@ -142,6 +143,7 @@ class WorkTests(unittest.TestCase):
         import sys
         output = io.StringIO()
         output.isatty = lambda: True
+        self.app.ask.return_value = 'yes'
         keys = iter(['x','\x18','y','\r','\x13','q'])
         with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
                 patch.object(ed,'keyboard',side_effect=lambda:nullcontext(lambda:next(keys))), \
@@ -150,7 +152,7 @@ class WorkTests(unittest.TestCase):
             self.assertFalse((self.root/'draft.py').exists())
             tree.open_file(self.app,self.root,'empty.py',set(),new=True)
         self.assertEqual((self.root/'empty.py').read_bytes(),b'')
-        self.assertIn('EDIT | Python | New file',output.getvalue())
+        self.assertIn('EDIT | Python | [New file]',output.getvalue())
 
     def test_new_never_replaces_existing_files(self):
         tree.new_path(self.root,'','demo.py')
@@ -161,3 +163,65 @@ class WorkTests(unittest.TestCase):
         for leaf in ('../test','sub/test','.git','CON','x:stream','file.'):
             with self.assertRaises(ValueError):
                 tree.new_path(self.root,'',leaf)
+
+    def test_save_confirmation_and_focus(self):
+        import io
+        f = self.root/'demo.py'
+        f.write_bytes(b'before')
+        (self.root/'aaa').write_bytes(b'other')
+        self.app.ask.side_effect = ['demo','n','y']
+        def draft(title,name,buf,**kwargs):
+            self.assertEqual(f.read_bytes(),b'before')
+            if buf.text=='before':
+                buf.insert('edited ')
+            else:
+                self.assertEqual(buf.text,'edited before')
+            return 'SAVE'
+        output = io.StringIO()
+        with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'key',side_effect=['/','ENTER','Q']), \
+                patch.object(ed,'code_view',side_effect=draft) as view, patch('sys.stdout',output):
+            tree.browse(self.app,str(self.root))
+        self.assertEqual(view.call_count,2)
+        self.assertEqual(f.read_bytes(),b'edited before')
+        self.assertIn('>[ ] ??  demo.py',output.getvalue())
+
+    def test_folder_shortcuts_and_preview(self):
+        (self.root/'sub').mkdir()
+        for name in ('other','sub/a','sub/b'):
+            (self.root/name).write_bytes(b'old')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        for name in ('other','sub/a','sub/b'):
+            (self.root/name).write_bytes(b'new')
+        with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'key',side_effect=['S','Q']):
+            tree.browse(self.app,str(self.root))
+        self.assertEqual(self.git('diff','--cached','--name-only').splitlines(),['sub/a','sub/b'])
+        with patch.object(tree.console,'VT',False), patch('builtins.input',side_effect=['U','Q']):
+            tree.open_file(self.app,self.root,'sub/b',{'other'})
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'sub/a')
+        tree.quick_action(self.app,self.root,'sub/',set(),'U')
+        self.assertEqual(self.git('diff','--cached','--name-only'),'')
+        self.assertEqual((self.root/'sub/a').read_bytes(),b'new')
+
+    def test_f10_and_editor_keys(self):
+        with patch.object(tree.console,'preferences',return_value={}), patch('builtins.print'):
+            keys = iter(['G','DOWN','ENTER'])
+            self.assertEqual(tree.browser_bar().dispatch('F10',lambda:next(keys)),'U')
+        buf = ed.Buffer()
+        buf.working = False
+        buf.git = buf.readonly = True
+        for key,action in [('s','STAGE'),('u','UNSTAGE'),('v','DIFF')]:
+            self.assertEqual(ed.code_key(buf,key),'leave')
+            self.assertEqual(buf.action,action)
+        buf.readonly = False
+        self.assertEqual(ed.code_key(buf,'s'),'s')
+
+    def test_initial_unstage(self):
+        f = self.root/'initial.txt'
+        f.write_bytes(b'first')
+        self.git('add',f.name)
+        tree.operate(self.app,self.root,[f.name],'U')
+        self.assertEqual(tree.inventory(self.root)[f.name],'??')
+        self.assertEqual(f.read_bytes(),b'first')

@@ -68,22 +68,29 @@ D deleted and ?? untracked. A star marks a folder with changes. Use C for change
 / to find a path and Space to mark files across folders. B goes up and Q exits.
 
 Press **N** to create a file in the current folder. Enter a filename and type directly
-in the editor. Ctrl+S creates the UTF-8 file, even when empty. Ctrl+X cancels before
+in the editor. Ctrl+S asks before creating the UTF-8 file, even when empty. Ctrl+X cancels before
 saving. Existing files are never replaced by New file. Git shows new files as ??
 until staged, unless ignored.
 
-Press **E** on a working file to edit. Use Ctrl+S to save and return to preview, Ctrl+X
-to cancel, Ctrl+W to find, Ctrl+L for a line, Ctrl+Z to undo and Ctrl+R to redo.
+Press **E** on a working file to edit. Press Ctrl+S and confirm with Y then Enter.
+The browser returns to the containing folder and highlights the saved file. Decline
+to keep editing without writing. Use Ctrl+X to cancel, Ctrl+W to find, Ctrl+L for a line, Ctrl+Z to undo and Ctrl+R to redo.
 F10 opens the menus for selection, cut, copy, paste, indentation, duplicate lines and
 replace all. R from preview opens the separate search viewer with regex and case options.
 J browses immutable local commits. W from a local snapshot opens its current working
 copy for a fresh review. Remote snapshots stay read-only.
 
+Use **S Stage**, **U Unstage** and **V Diff** in the browser or read-only working preview.
+Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
+otherwise the highlighted file or changes under the highlighted folder. Space toggles marks
+on files or whole folders. F10 > File clears marks. F10 > Git opens history, selective
+commit, additional scopes and branch push. Use F10 > View for search or refresh.
+
 Press **G** in the browser or preview, or **Ctrl+G** in edit mode.
 Save changes before using Git. Choose F for the current file, S to mark changes,
 M for marked files or A for every change, including new files and deletions.
 Review V diff or H history, then D stage and M commit for the same scope.
-U unstages selected paths in a checkout with a commit. Review every APPLY prompt.
+U unstages selected paths while keeping working files. Review every APPLY prompt.
 P pushes the branch and can publish earlier commits too. Confirm the branch, review
 outgoing commits against the local tracking ref, and verify the remote SHA after pushing.
 

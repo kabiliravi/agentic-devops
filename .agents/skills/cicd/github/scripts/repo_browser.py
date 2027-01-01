@@ -71,8 +71,10 @@ def browse(ui, source, repo, ref):
                 local = isinstance(source,Snapshot) and (Path(source.path)/'.git').exists()
                 action = text_view(title+safe(name),source.blob(repo,ref,handle),working=local)
                 if action=='WORK' and local:
-                    from working_tree import open_file
-                    open_file(ui,Path(source.path).resolve(),path+name,set())
+                    from working_tree import open_file, browse as working_browser
+                    root = Path(source.path).resolve()
+                    if open_file(ui,root,path+name,set()):
+                        working_browser(ui,root,focus=path+name)
             except ValueError as error:
                 print(error)
             except Jump as jump:

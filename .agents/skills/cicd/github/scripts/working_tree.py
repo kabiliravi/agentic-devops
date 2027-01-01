@@ -104,9 +104,15 @@ def operate(app,root,names,key):
         staged = [n for n in names if status[n][0] not in (' ','?')]
         if not staged:
             raise ValueError('No staged changes selected.')
-        git.read(['git','rev-parse','--verify','HEAD'],root)
         run('index','Review paths to unstage','diff','--cached','--stat','--',*staged)
-        run('unstage','Unstage selected paths while retaining working files','restore','--staged','--',*staged,write=True)
+        if git.call(['git','rev-parse','--verify','HEAD'],root).returncode==0:
+            run('unstage','Unstage selected paths while retaining working files','restore','--staged','--',*staged,write=True)
+        else:
+            branch = git.read(['git','symbolic-ref','HEAD'],root)
+            if (not branch.startswith('refs/heads/') or git.call(['git','show-ref','--verify','--quiet',branch],root).returncode!=1
+                    or any(status[n][0]!='A' for n in staged)):
+                raise ValueError('Cannot verify the initial branch. Check HEAD before unstaging.')
+            run('unstage','Unstage initial additions and keep files on disk','rm','--cached','--',*staged,write=True)
         run('status','Verify working files','status','--short','--',*staged)
     elif key=='D':
         targets = [n for n in names if status[n][1]!=' ']
@@ -143,10 +149,50 @@ def operate(app,root,names,key):
         git.dispatch(app,'P')
 
 
+def targets(files,current,key):
+    if current.endswith('/'):
+        return [n for n,status in files.items() if n.startswith(current)
+                and (key=='H' or status!='  ')]
+    return [current] if current else []
+
+
+def quick_action(app,root,current,marked,key):
+    try:
+        files = inventory(root)
+        names = sorted(marked) if marked else targets(files,current,key)
+        if key=='P':
+            names = []
+        if not names and key!='P':
+            return 'No matching changes.'
+        operate(app,root,names,key)
+        if key=='M':
+            marked.intersection_update(n for n,s in inventory(root).items() if s!='  ')
+        return {'D':'Stage','U':'Unstage','V':'Diff','H':'History','M':'Commit','P':'Push'}[key]+' | '+(
+            str(vars(app).get('last_git_result') or 'Done'))
+    except Jump as jump:
+        if jump.args!=('BACK',):
+            raise
+        return 'Cancelled or failed. Check the latest run log.'
+    except (OSError,ValueError) as error:
+        return str(error)
+
+
+def browser_bar():
+    console.BARS['working_tree'] = {
+        'File':[('Open','ENTER'),('New file','N'),('Mark file or folder','SPACE'),
+                ('Clear marks','CLEAR_MARKS'),('Up','B'),('Exit','Q')],
+        'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
+               ('Commit selection','COMMIT'),('More scopes','G'),('Push branch','P')],
+        'View':[('Changes only','C'),('Find path','/'),('Refresh','R')],
+        'Navigate':console.NAV,
+        'Help':[('Keyboard guide','GUIDE')]}
+    return console.MenuBar('working_tree')
+
+
 def actions(app,root,current,marked):
     while True:
         try:
-            rows = [('F','>','Current file | '+current)] if current else []
+            rows = [('F','>',('Current folder | ' if current.endswith('/') else 'Current file | ')+current)] if current else []
             rows.append(('S','>','Select or unmark changed files'))
             if marked:
                 rows.append(('M','>',f'Marked files ({len(marked)})'))
@@ -161,7 +207,7 @@ def actions(app,root,current,marked):
             if scope=='P':
                 operate(app,root,[],'P')
             else:
-                paths = [current] if scope=='F' else sorted(marked) if scope=='M' else [
+                paths = targets(inventory(root),current,'V') if scope=='F' else sorted(marked) if scope=='M' else [
                     n for n,s in inventory(root).items() if s!='  ']
                 if not paths:
                     print('No changes.')
@@ -219,12 +265,20 @@ def open_file(app,root,name,marked,*,new=False):
     buf = editor.Buffer(text,LIMIT)
     buf.pos = 0
     while True:
-        title = ('New file | ' if new else '')+str(root/name)
+        state = 'New file' if new else inventory(root).get(name,'Ignored')
+        title = '['+state+'] '+str(root/name)
         action = editor.code_view(title,name,buf,editable=True,git=True,saved=text,new_file=new)
         if not action:
             return
-        if new or buf.text!=text:
-            if action=='GIT' and app.ask('Unsaved changes. Type SAVE before Git')!='SAVE':
+        changed = new or buf.text!=text
+        if changed:
+            try:
+                answer = app.ask('Save '+str(root/name)+'? Y saves, Enter keeps editing')
+            except Jump as jump:
+                if jump.args!=('BACK',):
+                    raise
+                continue
+            if answer.strip().upper() not in ('Y','YES'):
                 continue
             try:
                 data = encode(buf.text)
@@ -238,20 +292,25 @@ def open_file(app,root,name,marked,*,new=False):
                 print(error)
                 buf.readonly = False
                 continue
-            original,text = data,buf.text
-            buf.message = 'Saved '+name
-            if git.call(['git','check-ignore','-q','--',name],root).returncode==0:
-                buf.message += ' | Ignored by Git, hidden in the browser'
         if action=='GIT':
             actions(app,root,name,marked)
+        elif action!='SAVE':
+            key = {'STAGE':'D','UNSTAGE':'U','DIFF':'V','HISTORY':'H','COMMIT':'M'}[action]
+            buf.message = quick_action(app,root,name,set(),key)
+        if changed or action=='SAVE':
+            return name
 
 
-def browse(app,folder,marked=None,selecting=False):
+def browse(app,folder,marked=None,selecting=False,focus=None):
     root = git.destination(folder)
     if marked is None:
         marked = set()
     prefix = query = ''
-    focus = None
+    if focus:
+        parent,_,focus = focus.rpartition('/')
+        prefix = parent+'/' if parent else ''
+    bar = None if selecting else browser_bar()
+    notice = ''
     changes = selecting
     cursor = 0
     while True:
@@ -270,8 +329,12 @@ def browse(app,folder,marked=None,selecting=False):
             else:
                 nodes[part] = status
         items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
-        if focus in items:
-            cursor = items.index(focus)
+        if focus:
+            if focus in items:
+                cursor = items.index(focus)
+                notice = 'Selected '+focus+' | '+files.get(prefix+focus,'')
+            else:
+                notice = focus+' is outside the Git file list. Check ignore rules.'
         focus = None
         cursor = max(0,min(cursor,len(items)-1))
         with console.screen():
@@ -282,7 +345,12 @@ def browse(app,folder,marked=None,selecting=False):
                 lines = []
                 for i,n in enumerate(items[start:start+height],start):
                     path = n if changes or query else prefix+n
-                    flag = '[x]' if path in marked else '[ ]'
+                    if n.endswith('/') and marked:
+                        children = targets(files,path,'D')
+                        count = sum(child in marked for child in children)
+                        flag = '[x]' if count and count==len(children) else '[-]' if count else '[ ]'
+                    else:
+                        flag = '[x]' if path in marked else '[ ]'
                     line = f'{flag} {nodes[n]}  {n}'[:width].ljust(width)
                     if console.VT:
                         color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
@@ -290,17 +358,22 @@ def browse(app,folder,marked=None,selecting=False):
                     else:
                         lines.append(('>' if i==cursor else ' ')+line)
                 title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-                hints = ['Enter Open','N New file','Space Mark','C Changes','/ Find','G Git','R Refresh','B Up','Q Exit']
+                hints = ['Enter Open','N New file','S Stage','U Unstage','V Diff','Space Mark','C Changes','G Git','B Up','Q Exit']
                 if selecting:
                     hints = ['Space Mark','Enter Done','/ Find','B Back']
                 if not items:
                     lines.append('No matching files. B goes back.'.ljust(width))
                 legend = 'Index / worktree    M modified   A added   ?? new   D deleted   * changed folder'
+                legend = notice or ('Actions target marked files | F10 File to clear marks' if marked else legend)
                 if console.VT:
-                    console.frame(title,lines,legend,hints,cursor,max(1,len(items)))
+                    console.frame(title,lines,legend,hints,cursor,max(1,len(items)),bar=bar)
                 else:
                     print(title,*lines,legend,*hints,sep='\n')
-                k = console.key().upper()
+                notice = ''
+                k = console.key()
+                if bar:
+                    k = bar.dispatch(k,console.key)
+                k = k.upper()
                 if k not in ('UP','DOWN','HOME','END','PGUP','PGDN'):
                     break
                 cursor = console.move(k,cursor,height,len(items))
@@ -310,13 +383,19 @@ def browse(app,folder,marked=None,selecting=False):
             return
         if selecting and k in ('C','G'):
             continue
+        if not selecting and k=='CLEAR_MARKS':
+            marked.clear()
+            continue
+        if not selecting and k in ('S','U','V','H','COMMIT','P'):
+            key = {'S':'D','COMMIT':'M'}.get(k,k)
+            notice = quick_action(app,root,path if n else '',marked,key)
+            continue
         if k=='N' and not selecting:
             leaf = app.ask('New filename in '+str(root/prefix)+' (blank cancels)')
             if leaf:
                 try:
-                    target = new_path(root,prefix,leaf)
-                    open_file(app,root,prefix+leaf,marked,new=True)
-                    if target.is_file():
+                    new_path(root,prefix,leaf)
+                    if open_file(app,root,prefix+leaf,marked,new=True):
                         changes,query,focus = False,'',leaf
                 except (ValueError,OSError) as error:
                     print(error)
@@ -340,9 +419,13 @@ def browse(app,folder,marked=None,selecting=False):
         elif k=='/':
             query,cursor = app.ask('Partial file path across checkout'),0
         elif k=='G':
-            actions(app,root,path if n and not n.endswith('/') else '',marked)
-        elif n and k in (' ','SPACE','M') and not n.endswith('/'):
-            marked.symmetric_difference_update([path])
+            actions(app,root,path if n else '',marked)
+        elif n and k in (' ','SPACE','M'):
+            group = set(targets(files,path,'D'))
+            if group.issubset(marked):
+                marked.difference_update(group)
+            else:
+                marked.update(group)
         elif n and k=='ENTER':
             if n.endswith('/'):
                 prefix,cursor = path,0
@@ -350,7 +433,10 @@ def browse(app,folder,marked=None,selecting=False):
                 actions(app,root,path,marked)
             else:
                 try:
-                    open_file(app,root,path,marked)
+                    if open_file(app,root,path,marked):
+                        parent,_,focus = path.rpartition('/')
+                        prefix = parent+'/' if parent else ''
+                        changes,query = False,''
                 except (ValueError,OSError) as error:
                     print(error)
                     app.ask('Press Enter to return')

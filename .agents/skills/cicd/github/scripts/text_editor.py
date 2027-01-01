@@ -89,13 +89,15 @@ def code_view(title, name, buf, *, editable=False, git=False, working=False, sav
     buf.action = ''
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
         print(title,buf.language,'NEW FILE' if new_file else 'READ ONLY',buf.text,sep='\n')
-        choices = ('E Edit ' if editable else '')+('G Git ' if git else '')+('W Working copy ' if working else '')
+        choices = ('E Edit ' if editable else '')+('S Stage U Unstage V Diff G Git ' if git else '')+('W Working copy ' if working else '')
         choice = 'E' if new_file else input(choices+'Q Back > ').upper() if choices else 'Q'
         if editable and choice=='E':
             value = _edit(title,buf.text,buf.limit,buf)
             if isinstance(value,str):
                 buf.change(0,len(buf.text),value)
                 return 'SAVE'
+        if git and choice in ('S','U','V'):
+            return {'S':'STAGE','U':'UNSTAGE','V':'DIFF'}[choice]
         return 'GIT' if git and choice=='G' else 'WORK' if working and choice=='W' else ''
     while True:
         buf.action = ''
@@ -110,6 +112,12 @@ def code_key(buf,k):
     if buf.working and k in ('w','W','e','E','WORK'):
         buf.action = 'WORK'
         return 'leave'
+    if buf.git and isinstance(k,str):
+        if buf.readonly:
+            k = {'S':'STAGE','U':'UNSTAGE','V':'DIFF'}.get(k.upper(),k)
+        if k in ('STAGE','UNSTAGE','DIFF','HISTORY','COMMIT'):
+            buf.action = k
+            return 'leave'
     if buf.git and (k in ('GIT','\x07') or (buf.readonly and k in ('g','G'))):
         buf.action = 'GIT'
         return 'leave'
@@ -389,7 +397,7 @@ def draw(buf,title,top,left,notice='',bar=None):
     if hasattr(buf,'language'):
         hint = ('E Edit  ' if buf.editable else 'W Working copy  ' if buf.working else '')+'/ Find  Tab Next  R Reader  Q Back' if buf.readonly else '^S Save  ^X Cancel  ^W Find  ^Z Undo  ^R Redo'
         if buf.git:
-            hint = ('G Git  ' if buf.readonly else '^G Git  ')+hint
+            hint = 'E Edit  S Stage  U Unstage  V Diff  G Git  / Find  Q Back' if buf.readonly else '^G Git  '+hint
     hint = 'F8 Copy all  '+hint
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
@@ -509,7 +517,9 @@ def _edit(title,initial,limit,buf,assistant=False):
                 ('Duplicate lines','DUPLICATE'),('Indent lines','INDENT'),('Unindent lines','OUTDENT')]
             bar.groups['Search'] = bar.groups['Search']+[('Replace all','REPLACE_ALL')]
         if buf.git:
-            bar.groups['Git'] = [('Diff, stage, commit or push','GIT')]
+            bar.groups['Git'] = [('Stage file','STAGE'),('Unstage file','UNSTAGE'),
+                                 ('View diff','DIFF'),('File history','HISTORY'),
+                                 ('Commit this staged file','COMMIT'),('More scopes and push','GIT')]
     top = left = 0
     with ui.screen(), keyboard() as read:
         def prompt(label):

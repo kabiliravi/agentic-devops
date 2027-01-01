@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Database adapters. Generated queries accept data, never query fragments."""
 import json
+from skill_progress import busy
 import re
 from contextlib import closing
 from dataclasses import dataclass
@@ -75,6 +76,7 @@ def required_connection(**options):
     return connection
 
 
+@busy('Connecting to database')
 def connect(config,password):
     c = profile(**config)
     if c['user'] and (not password or not password.isprintable()):
@@ -208,26 +210,32 @@ class MySQL:
         self.db = db
         self.maria = maria
 
+    @busy('Reading database')
     def rows(self,query,params=()):
         with closing(self.db.cursor(binary=True) if self.maria else self.db.cursor(prepared=True)) as cur:
             cur.execute(query,tuple(params) if params else None)
             keys = [d[0] for d in cur.description] if self.maria else cur.column_names
             return [dict(zip(keys,row)) for row in cur.fetchall()]
 
+    @busy('Listing databases')
     def databases(self):
         return [r['SCHEMA_NAME'] for r in self.rows('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME')]
 
+    @busy('Loading tables and collections')
     def objects(self,name):
         return [r['TABLE_NAME'] for r in self.rows('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME',[name])]
 
+    @busy('Reading metadata')
     def metadata(self,name,obj):
         return self.rows('SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_KEY,COLUMN_DEFAULT,EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION',[name,obj])
 
+    @busy('Reading fields')
     def fields(self,name,obj):
         meta = self.metadata(name,obj)
         self.primary = tuple(r['COLUMN_NAME'] for r in meta if r['COLUMN_KEY']=='PRI')
         return tuple(r['COLUMN_NAME'] for r in meta)
 
+    @busy('Loading records')
     def page(self,name,obj,view,offset,size):
         suffix,params = view.sql()
         keys = [ident(k) for k in getattr(self,'primary',()) if k in view.fields and k not in dict(view.sort)]
@@ -243,12 +251,14 @@ class MySQL:
         # even when a reader exits with unread pages.
         cur = self.db.cursor()
         try:
-            cur.execute(text)
+            with busy('Executing SQL'):
+                cur.execute(text)
             while True:
                 if cur.description if self.maria else cur.with_rows:
                     keys = [d[0] for d in cur.description] if self.maria else cur.column_names
                     while True:
-                        chunk = cur.fetchmany(100)
+                        with busy('Fetching results'):
+                            chunk = cur.fetchmany(100)
                         if not chunk:
                             break
                         # Leaving this result skips its remaining pages, not later statements.
@@ -268,15 +278,19 @@ class Mongo:
     def __init__(self,db):
         self.db = db
 
+    @busy('Listing databases')
     def databases(self):
         return sorted(self.db.list_database_names())
 
+    @busy('Loading tables and collections')
     def objects(self,name):
         return sorted(self.db[name].list_collection_names(authorizedCollections=True, nameOnly=True))
 
+    @busy('Reading metadata')
     def metadata(self,name,obj):
         return list(self.db[name][obj].list_indexes())
 
+    @busy('Reading fields')
     def fields(self,name,obj):
         names = dict.fromkeys(k for row in self.db[name][obj].find().limit(50) for k in row)
         return tuple(k for k in names if k and k.isprintable() and not k.startswith('$') and '.' not in k) or ('_id',)
@@ -287,12 +301,14 @@ class Mongo:
             order.append(('_id',1))
         return self.db[name][obj].find(view.mongo()).sort(order)
 
+    @busy('Loading records')
     def page(self,name,obj,view,offset,size):
         return list(self.cursor(name,obj,view).skip(offset).limit(size+1).max_time_ms(30000))
 
     def run(self,name,text,show):
         for command in mongo_batch(text):
-            result = self.db[name or 'admin'].command(command)
+            with busy('Executing MongoDB command'):
+                result = self.db[name or 'admin'].command(command)
             cursor = result.get('cursor')
             if not cursor:
                 show([result])
@@ -302,5 +318,6 @@ class Mongo:
                 if not show(batch) or not cursor.get('id'):
                     break
                 collection = cursor['ns'].split('.',1)[1]
-                cursor = self.db[name or 'admin'].command({'getMore':cursor['id'],'collection':collection,'batchSize':100})['cursor']
+                with busy('Fetching results'):
+                    cursor = self.db[name or 'admin'].command({'getMore':cursor['id'],'collection':collection,'batchSize':100})['cursor']
                 batch = cursor.get('nextBatch',[])

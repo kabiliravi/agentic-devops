@@ -230,3 +230,29 @@ Older username profiles migrate after successful reconnect. **Sign in** means
 there is no encrypted login. **Disabled** indicates SKILL_NO_VAULT=1.
 If encryption fails, review the error and check the OS user profile and vault
 permissions. Neither credential is written to new plaintext profiles.
+
+## Connection progress
+
+Slow connections, page loads, queries, schema reads and native backup or
+restore waits show a spinner in the terminal. Set SKILL_NO_SPINNER=1 to
+disable it. Redirected output does not include animation.
+
+### Troubleshoot a direct connection
+
+Press **T** at target selection to test from this computer. Enter the database
+hostname, TCP port and optional trusted public CA PEM. The test needs no
+username or password. For SRV it identifies one seed before the cluster ping.
+
+- DNS failures point to the hostname, DNS resolver or VPN.
+- TCP refused or timed out means check the service, port, firewall and routing.
+- Certificate errors distinguish name mismatch, issuer trust and validity.
+  A certificate issued only for localhost cannot verify a remote DNS name.
+- If TLS negotiation fails, the manual test can offer one unencrypted ping
+  to that port. Enter declines. It sends no account credentials, but sends
+  driver metadata. Login never downgrades to plaintext. Compare with **S**
+  on the Linux server and review the TLS setting and server log.
+- A successful ping does not verify login, database permissions or all replica
+  set hosts. Check your authentication database and member DNS separately.
+
+Remote connection failures also trigger a separate check without credentials.
+No saved connection, firewall rule or server setting changes during testing.

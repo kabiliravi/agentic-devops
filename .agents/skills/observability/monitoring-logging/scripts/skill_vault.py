@@ -365,9 +365,15 @@ def password_command(args):
 
 
 def login_run(run, args, target, port="22", *, enabled=True, **kwargs):
+    def execute(command,options):
+        if kwargs.get("stdout")==subprocess.PIPE or kwargs.get("capture_output"):
+            from skill_progress import busy
+            with busy("Waiting for SSH response",prompt=not bool(options)):
+                return run(command,**options,**kwargs)
+        return run(command,**options,**kwargs)
     user, _, host = target.partition("@")
     if not host or not enabled:
-        return run(args,**kwargs)
+        return execute(args,{})
     with ssh_login(host,port,user):
         options = ssh_options()
         command = password_command(args)
@@ -375,7 +381,7 @@ def login_run(run, args, target, port="22", *, enabled=True, **kwargs):
             ssh = Path(options["executable"])
             options["executable"] = str(ssh.with_name("scp"+ssh.suffix))
             command[1:1] = ["-S",str(ssh)]
-        result = run(command,**options,**kwargs)
+        result = execute(command,options)
         if result.returncode==0:
             ssh_verified()
         return result

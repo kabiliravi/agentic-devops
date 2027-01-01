@@ -10,6 +10,7 @@ import sys
 import time
 
 import db_listener as listener
+from skill_progress import busy
 
 UNIT = 'mongod.service'
 CONF = Path('/etc/mongod.conf')
@@ -37,6 +38,7 @@ def locations(text):
     return result
 
 
+@busy('Checking MongoDB status')
 def report():
     if not sys.platform.startswith('linux'):
         raise ValueError('Choose the Linux server target. H checks other platforms.')
@@ -50,6 +52,8 @@ def report():
         text = CONF.read_text('utf8')
         host,port = listener.endpoint('mongodb',text)
         lines.append(f'Configured: {host} port {port}')
+        tls = re.search(r'(?m)^ +(?:tls|ssl):[ \t]*\n(?: +[^\n]+\n)*? +mode:[ \t]*(requireTLS|preferTLS|allowTLS|disabled|requireSSL|preferSSL|allowSSL)\b',text)
+        lines.append('TLS mode in config: '+(tls[1] if tls else 'not detected. Use T on the client to verify remote TLS.'))
     except (OSError,ValueError):
         lines.append('Configuration unavailable. Check /etc/mongod.conf and service installation.')
         return lines

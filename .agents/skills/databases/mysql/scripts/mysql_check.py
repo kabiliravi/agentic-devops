@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Read the classic MySQL greeting without transmitting credentials."""
 import socket
+from skill_progress import busy
 import ssl
 import struct
 import sys
@@ -72,6 +73,7 @@ def handshake(stream,host,ca,mode='VERIFY_IDENTITY'):
         return 'interrupted','TCP opened but TLS negotiation was interrupted. Check server and proxy logs.'
 
 
+@busy('Testing database connection')
 def probe(host,port,ca=None,mode='VERIFY_IDENTITY'):
     connected = False
     try:

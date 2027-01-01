@@ -808,6 +808,12 @@ def client(app,engine,manage=False):
             receipt(app,'mysql-connect-'+str(exc.errno),False)
             notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None,core.mysql_mode(c)))
             return
+        if (engine=='mongodb' and not core.loopback(c['host']) and
+                type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout','AutoReconnect','SSLError','SSLCertVerificationError')):
+            import mongo_check
+            receipt(app,'mongodb-login',False)
+            mongo_check.check(app,c['host'],c['port'],c['tls'],c['ca'])
+            return
         if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
                 and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):
             from db_listener import diagnostic
@@ -903,7 +909,10 @@ def drivers(app,engine,install=False,*,connecting=False):
 def dispatch(app,engine,action):
     from db_tools import setup
     try:
-        if action=='D':
+        if engine=='mongodb' and action=='T':
+            import mongo_check
+            mongo_check.run(app)
+        elif action=='D':
             server = sql_server(app) if engine=='mysql' else engine
             if server:
                 drivers(app,server,True)

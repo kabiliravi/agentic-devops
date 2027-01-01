@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from skill_progress import busy
 from skill_vault import ssh_login, ssh_options, ssh_verified
 
 HOST = re.compile(r'[a-zA-Z0-9_:][a-zA-Z0-9_.:-]{0,252}')
@@ -66,9 +67,10 @@ def run_ssh(*args, **kwargs):
 
 def probe(ssh, command, data=None):
     prompt = 'StrictHostKeyChecking=ask' in ssh
-    result = run_ssh([*ssh[:-1], '-T', ssh[-1], command], input=data,
-                     stdin=None if prompt or data is not None else subprocess.DEVNULL,
-                     stdout=subprocess.PIPE, timeout=90)
+    with busy('Checking SSH target',prompt=not bool(ssh_options())):
+        result = run_ssh([*ssh[:-1], '-T', ssh[-1], command], input=data,
+                         stdin=None if prompt or data is not None else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, timeout=90)
     if result.returncode == 255:
         raise ConnectionError('SSH failed. Check host key, account, port and SSH service.')
     if result.returncode:
@@ -177,7 +179,8 @@ def python_command(exe, code):
 
 
 def transfer(ssh, exe, name, folder):
-    raw = bundle(folder)
+    with busy('Preparing remote skill'):
+        raw = bundle(folder)
     digest = hashlib.sha256(raw).hexdigest()
     filename = '.skill-' + secrets.token_hex(12) + '.zip'
     init = f"""import base64, hashlib, os, pathlib, socket, sys
@@ -353,8 +356,14 @@ def relay(proc):
 
     def output():
         pending = b""
+        first = True
         while True:
-            chunk = proc.stdout.read1(16384)
+            if first:
+                with busy('Starting remote menu'):
+                    chunk = proc.stdout.read1(16384)
+                first = False
+            else:
+                chunk = proc.stdout.read1(16384)
             if not chunk:
                 return
             # Recheck after blocking reads. SSH can reset flags during upload.
@@ -405,7 +414,8 @@ def relay(proc):
 def ssh_session(ssh, folder, *, windows=False):
     """One OpenSSH process for identity, upload and interaction. Optional user-bound encrypted login."""
     system, exe = ("Windows", "python") if windows else ("Linux", "python3")
-    raw = bundle(folder)
+    with busy('Preparing remote skill'):
+        raw = bundle(folder)
     body = base64.b64encode(raw)
     marker = "SKILL-"+secrets.token_hex(12)+" "
     cols, rows = shutil.get_terminal_size()
@@ -425,24 +435,29 @@ def ssh_session(ssh, folder, *, windows=False):
             startup.daemon = True
             startup.start()
             try:
-                for _ in range(64):
-                    line = proc.stdout.readline(2048)
-                    if not line:
-                        break
-                    if line.startswith(marker.encode()):
-                        startup.cancel()
-                        name = line[len(marker):].strip().decode("ascii","replace")
-                        if not HOST.fullmatch(name):
-                            raise ValueError("Invalid daemon hostname.")
-                        print(f"{folder.name} on {name} ({system}) via {ssh[-2]}@{ssh[-1]}")
-                        ssh_verified()
-                        proc.stdin.write(body)
-                        proc.stdin.flush()
-                        relay(proc)
-                        if proc.wait(timeout=5):
-                            raise ConnectionError("Remote session stopped. Verify target state before retrying.")
-                        return
-                raise ConnectionError(f"Check {system} SSH access, terminal support and {exe} 3.10+. Use B for bootstrap.")
+                with busy('Connecting to SSH server',prompt=not bool(ssh_options())):
+                    name = None
+                    for _ in range(64):
+                        line = proc.stdout.readline(2048)
+                        if not line:
+                            break
+                        if line.startswith(marker.encode()):
+                            startup.cancel()
+                            name = line[len(marker):].strip().decode("ascii","replace")
+                            if not HOST.fullmatch(name):
+                                raise ValueError("Invalid daemon hostname.")
+                            break
+                if not name:
+                    raise ConnectionError(f"Check {system} SSH access, terminal support and {exe} 3.10+. Use B for bootstrap.")
+                print(f"{folder.name} on {name} ({system}) via {ssh[-2]}@{ssh[-1]}")
+                ssh_verified()
+                with busy('Uploading remote skill'):
+                    proc.stdin.write(body)
+                    proc.stdin.flush()
+                relay(proc)
+                if proc.wait(timeout=5):
+                    raise ConnectionError("Remote session stopped. Verify target state before retrying.")
+                return
             finally:
                 startup.cancel()
                 if proc.poll() is None:
@@ -587,6 +602,8 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
         if console:
             rows.append(('Z', 'Local logs'))
         if browser:
+            if folder.name=='mongodb':
+                rows.insert(0, ('T', 'Troubleshoot MongoDB from this machine | DNS, TCP, TLS and ping'))
             rows.insert(0, ('C', 'Connection explorer | saved database connection strings'))
             rows.insert(0, ('J', 'Browse databases from this machine | cloud, container or server'))
         rows.append(('X', 'Back'))
@@ -610,6 +627,9 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
         if choice == 'E' and folder.name=='linux-server-admin' and console:
             import ssh_access
             ssh_access.linux(console)
+            continue
+        if browser and folder.name=='mongodb' and choice=='T':
+            browser('T')
             continue
         if browser and choice == 'C':
             browser('K')

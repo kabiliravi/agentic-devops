@@ -648,6 +648,13 @@ Open a guide to see its workflow, operator decisions and practice question. The 
 
 [GPL v3 only](LICENSE) · [**Donate Now**](https://www.paypal.com/donate/?business=kabiliravi%40gmail.com)
 
+## Connection progress
+
+Interactive SSH launchers show progress while preparing the bundle, connecting,
+uploading and waiting for the remote menu. Password and host-key prompts remain
+under OpenSSH control. Slow operations show an animated indicator. Redirected
+output stays quiet. Set SKILL_NO_SPINNER=1 to disable the indicator.
+
 ## Saved sign-in and expiration
 
 The shared credential prompt displays the verified expiry date as

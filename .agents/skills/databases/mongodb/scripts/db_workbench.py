@@ -10,6 +10,7 @@ import db_core as core
 import db_files as files
 import db_inline
 from db_core import ident
+from skill_progress import busy
 
 
 def sql_plan(action,name,obj,meta,row,changes):
@@ -65,21 +66,22 @@ def mutate(app,c,session,name,obj,action,row,*,context=None):
         notice('Review DELETE | Q returns to confirmation',json.dumps(preview,default=str,indent=2,ensure_ascii=False))
         if app.ask('DELETE one record in '+safe(name+'.'+obj)+' now? [y/N]').lower()!='y':
             return False
-    if sql:
-        with closing(session.db.cursor(binary=True) if session.maria else session.db.cursor(prepared=True)) as cur:
-            cur.execute(query,params)
-            count = cur.rowcount
-    else:
-        coll = session.db[name][obj]
-        if action=='INSERT':
-            coll.insert_one(changes)
-            count = 1
+    with busy('Saving record'):
+        if sql:
+            with closing(session.db.cursor(binary=True) if session.maria else session.db.cursor(prepared=True)) as cur:
+                cur.execute(query,params)
+                count = cur.rowcount
         else:
-            match = {'_id':{'$eq':row['_id']},'$expr':{'$eq':['$$ROOT',{'$literal':row}]}}
-            if action=='DELETE':
-                count = coll.delete_one(match).deleted_count
+            coll = session.db[name][obj]
+            if action=='INSERT':
+                coll.insert_one(changes)
+                count = 1
             else:
-                count = coll.update_one(match,{'$set':changes}).modified_count
+                match = {'_id':{'$eq':row['_id']},'$expr':{'$eq':['$$ROOT',{'$literal':row}]}}
+                if action=='DELETE':
+                    count = coll.delete_one(match).deleted_count
+                else:
+                    count = coll.update_one(match,{'$set':changes}).modified_count
     receipt(app,'grid-'+action.lower(),bool(count))
     notice(action,'One record changed.' if count else 'No change. The record may have changed or the values were identical. Refresh and review.')
     return True
@@ -247,7 +249,8 @@ def draft(app,c,session,name,obj,view,action):
         return
     dialect = c.get('server',c['engine'])
     print('Reading visible schema for',name,'...',flush=True)
-    schema = sql_schema(session,name) if sql else mongo_schema(session,name)
+    with busy('Reading database schema'):
+        schema = sql_schema(session,name) if sql else mongo_schema(session,name)
     schema.update(database=name,highlighted=obj)
     print(len(schema['objects']),'objects. Review metadata before sending. No row values included.')
     instructions = ('Write one executable '+dialect+' '+

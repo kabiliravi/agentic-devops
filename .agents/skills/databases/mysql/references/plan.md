@@ -183,3 +183,9 @@ Older username profiles migrate after successful reconnect. **Sign in** means
 there is no encrypted login. **Disabled** indicates SKILL_NO_VAULT=1.
 If encryption fails, review the error and check the OS user profile and vault
 permissions. Neither credential is written to new plaintext profiles.
+
+## Connection progress
+
+Slow connections, page loads, queries, schema reads and native backup or
+restore waits show a spinner in the terminal. Set SKILL_NO_SPINNER=1 to
+disable it. Redirected output does not include animation.

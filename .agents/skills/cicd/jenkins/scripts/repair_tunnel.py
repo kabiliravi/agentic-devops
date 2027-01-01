@@ -71,7 +71,9 @@ def _tunnel(original,host,port,user,remote,ssh_verified,ssh_options,password_com
         raise Problem("Unable to start OpenSSH. Check ssh availability and local sockets.") from exc
     with external_console():
         try:
-            wait_ready(proc)
+            from skill_progress import busy
+            with busy('Opening SSH tunnel',prompt=not bool(ssh_options())):
+                wait_ready(proc)
             ssh_verified()
             refresh()
             client = Controller(f"http://127.0.0.1:{local}"+original.parts.path)

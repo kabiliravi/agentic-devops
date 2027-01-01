@@ -45,10 +45,11 @@ def main():
                        ('M','+',title+' setup and authentication wizard | native, Docker, Kubernetes and services'),
                        ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),
                        ('P','>','Review plan')]
+            actions.insert(1,('T','?','Troubleshoot MongoDB | DNS, TCP, TLS and ping without a password'))
             actions.insert(1,('S','?','MongoDB status | change port, listener, ping and paths'))
             actions.extend(run_history.ACTIONS)
             actions.extend((key, '>', name + ' setup via SSH or locally') for key, name in SETUP.items())
-            action = ui.workflow(NAME, actions, transient=('B','K','D','M','S'))
+            action = ui.workflow(NAME, actions, transient=('B','K','D','M','S','T'))
             if run_history.handle(ui, action, 'Review host prerequisites and installed tools', check):
                 continue
             if action in SETUP:
@@ -64,7 +65,7 @@ def main():
                 if terminal.VT:
                     input('Press Enter to return > ')
                 continue
-            if action in ('B','K','D','M'):
+            if action in ('B','K','D','M','T'):
                 import db_client
                 db_client.dispatch(ui,NAME,action)
                 continue

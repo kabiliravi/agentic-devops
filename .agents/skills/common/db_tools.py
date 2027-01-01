@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from skill_progress import busy
 from db_core import PORTS, mysql_mode
 
 DRIVERS = {'mariadb':'mariadb>=1.1.12,<2','mysql':'mysql-connector-python>=9.2,<10','mongodb':'pymongo>=4.8,<5'}
@@ -121,7 +122,8 @@ def transfer(app,c,password,name,restore):
             args += ['--stopOnError','--nsInclude='+name+'.*'] if restore else ['--db='+name]
         if restore:
             with path.open('rb') as source:
-                subprocess.run(args,stdin=source,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
+                with busy('Restoring database' if restore else 'Backing up database'):
+                    subprocess.run(args,stdin=source,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
         else:
             if not sql:
                 path.parent.mkdir(mode=0o700)
@@ -130,7 +132,8 @@ def transfer(app,c,password,name,restore):
                 temp = Path(stage)/'dump'
                 protect(Path(stage))
                 with temp.open('xb') as out:
-                    subprocess.run(args,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.DEVNULL,check=True)
+                    with busy('Restoring database' if restore else 'Backing up database'):
+                        subprocess.run(args,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.DEVNULL,check=True)
                 if not temp.stat().st_size:
                     raise ValueError('Tool produced no backup.')
                 protect(temp)

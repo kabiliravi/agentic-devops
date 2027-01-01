@@ -451,6 +451,19 @@ class WorkTests(unittest.TestCase):
         self.assertIn('Selection changed',result)
         self.assertTrue(path.exists())
 
+    def test_parent_row_only_in_subfolders(self):
+        folder = self.root/'scripts'/'nested'
+        folder.mkdir(parents=True)
+        (folder/'file').write_text('keep')
+        self.assertNotIn('(Parent folder)',self.inline_session(['X']))
+        with patch.object(tree,'delete_files') as delete:
+            text = self.inline_session(['ENTER','DOWN','ENTER','SPACE','DEL','ENTER','ENTER','X'])
+        delete.assert_not_called()
+        self.assertIn('..  (Parent folder)',text)
+        self.assertIn('scripts/nested/',text)
+        self.assertNotIn('1 marked',text)
+        self.assertGreater(text.rfind(' /  | 0 marked'),text.rfind('scripts/ | 0 marked'))
+
     def test_browser_sign_in_without_changes(self):
         url = 'https://bitbucket.org/team/demo.git'
         self.git('remote','set-url','origin',url)

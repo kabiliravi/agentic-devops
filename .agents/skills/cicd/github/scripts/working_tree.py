@@ -714,6 +714,9 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 hidden = name if name in collapsed and not query else ''
         else:
             items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
+            if prefix and not query:
+                items.insert(0,'..')
+                nodes['..'] = '  '
         if focus:
             if focus in items:
                 cursor = items.index(focus)
@@ -731,7 +734,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             lines = [header]
             visible = items[start:start+height]
             if width>=64:
-                paths = [n if changes or query else prefix+n for n in visible]
+                paths = [n if changes or query else prefix+n for n in visible if n!=".."]
                 page_info.update(details.rows([name for name in paths if name not in page_info]))
             for i,n in enumerate(visible,start):
                 path = n if changes or query else prefix+n
@@ -743,6 +746,8 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                     flag = '[x]' if path in marked else '[ ]'
                 label = tree_label(n,collapsed if not query else ()) if changes else n
                 line = row(width,f'{flag} {staging_label(nodes[n]):8} {nodes[n]}  {label}',*page_info.get(path,('-','-','-')))
+                if n=='..':
+                    line = '                 ..  (Parent folder)'[:width].ljust(width)
                 if console.VT:
                     color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
                     lines.append(console.paint(line,color) if color else line)
@@ -781,6 +786,9 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 continue
             if k in (' ','SPACE') and items:
                 name = items[cursor]
+                if name=='..':
+                    notice = 'Enter opens the parent folder.'
+                    continue
                 path = name if changes or query else prefix+name
                 group = set(groups[name]) if name.endswith('/') else {path}
                 if group.issubset(marked):
@@ -794,6 +802,13 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 break
             cursor = console.move(k,cursor,height,len(items))
         n = items[cursor] if items else ''
+        if n=='..':
+            if k=='ENTER':
+                k = 'B'
+            elif not marked and k in ('DEL','S','U','V','H'):
+                notice = 'Select a file or folder first.'
+                continue
+            n = ''
         path = n if changes or query else prefix+n
         if selecting and k in ('ENTER','B','BACK','ESC'):
             return

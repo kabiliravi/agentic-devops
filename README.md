@@ -99,7 +99,14 @@ The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
 otherwise the highlighted file or changes under the highlighted folder. Space toggles marks
 on files or whole folders. F10 > File clears marks. F10 > Git opens history, selective
-commit, additional scopes and branch push. Use F10 > View for search or refresh.
+commit, branch operations, remotes and local or remote snapshots. Use F10 > View for search or refresh.
+
+In the working folder, press **M** to commit marked paths or the highlighted file or
+folder after staging. Space marks paths. **F10 > Git > Commit all staged** (A)
+uses the entire index regardless of marks. **T** shows branch and file status.
+**L** pulls the current branch by fast-forward only and requires a clean checkout.
+**P** previews outgoing commits and pushes the branch after approval. Both operate
+on the whole branch. Return from a review or tool to refresh the same folder.
 
 Press **G** in the browser or preview, or **Ctrl+G** in edit mode.
 Save changes before using Git. Choose F for the current file, S to mark changes,

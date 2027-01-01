@@ -304,3 +304,37 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(tree.inventory(self.root),{'test.txt':'??','zzz':'??'})
         self.assertFalse(self.app.data['pending'])
         self.assertEqual(self.app.ask('restored'),'APPLY')
+
+    def test_browser_commit_pull_push_and_status(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Path(tmp).resolve()/'receiver.git'
+            self.git('init','--bare','-b','main',str(remote))
+            self.git('remote','set-url','origin',str(remote))
+            (self.root/'a').write_bytes(b'first\n')
+            (self.root/'b').write_bytes(b'second\n')
+            self.git('add','a','b')
+            real_call = tree.git.call
+            def local_transport(args,folder=None,**kwargs):
+                if any(op in args for op in ('pull','push','ls-remote')):
+                    self.assertEqual(self.git('remote','get-url','origin').strip(),str(remote))
+                    return subprocess.run(args,cwd=folder,capture_output=True,text=True,timeout=20)
+                return real_call(args,folder,**kwargs)
+            output = io.StringIO()
+            with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                    patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
+                    patch.object(tree.git,'call',side_effect=local_transport), \
+                    patch.object(tree.console,'key',side_effect=['M','L','A','T','P','L','X']),patch('sys.stdout',output):
+                tree.browse(self.app,str(self.root))
+            self.assertEqual(self.git('show','--format=','--name-only','HEAD~').strip(),'a')
+            self.assertEqual(self.git('show','--format=','--name-only','HEAD').strip(),'b')
+            self.assertEqual(self.git('rev-parse','HEAD'),self.git('--git-dir',str(remote),'rev-parse','main'))
+            for label in ('M Commit','L Pull','P Push','Git status','Pull requires a clean worktree',
+                          'PUSH | SUCCESS','PULL | SUCCESS'):
+                self.assertIn(label,output.getvalue())
+
+    def test_browser_extra_git_routes(self):
+        with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(tree.console,'key',side_effect=['E','J','O','X']), patch.object(tree.git,'dispatch') as dispatch:
+            tree.browse(self.app,str(self.root))
+        self.assertEqual([item.args[1] for item in dispatch.call_args_list],['E','J','O'])

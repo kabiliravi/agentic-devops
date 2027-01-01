@@ -95,11 +95,12 @@ def review_pending(app,root):
 
 
 def operate(app,root,names,key):
-    if key in ('D','U','M','P') and app.data.get('pending'):
+    if key in ('D','U','M','P','L','A') and app.data.get('pending'):
         message = review_pending(app,root)
         if app.data.get('pending'):
             raise ValueError(message)
-    action = {'D':'stage','U':'unstage','M':'commit','V':'diff','H':'history','P':'push'}[key]
+    action = {'D':'stage','U':'unstage','M':'commit','V':'diff','H':'history','P':'push',
+              'L':'pull','A':'commit','T':'status'}[key]
     with git.run_history.operation(app,action):
         return checked_operation(app,root,names,key)
 
@@ -108,6 +109,15 @@ def checked_operation(app,root,names,key):
     url,folder = app.data['repos'][0]
     if git.destination(folder)!=root or git.origin(root)!=url:
         raise ValueError('Checkout or origin changed. Reopen the repository.')
+    if key=='L':
+        return git.dispatch(app,'U')
+    if key=='A':
+        return git.dispatch(app,'M')
+    if key=='T':
+        output = git.execute(app,'status','Review branch and checkout',
+                             [*git.GIT,'status','--short','--branch'],root,url,display=False)
+        console.show_help('Git status | '+str(root),editor.clean(output))
+        return
     names = sorted(set(names))
     status = inventory(root)
     if key!='P' and (not names or any(n not in status for n in names)):
@@ -194,14 +204,14 @@ def targets(files,current,key):
 
 def quick_action(app,root,current,marked,key):
     try:
-        files = inventory(root)
-        names = sorted(marked) if marked else targets(files,current,key)
-        if key=='P':
+        if key in ('L','P','T','A'):
             names = []
-        if not names and key!='P':
-            return 'No matching changes.'
+        else:
+            names = sorted(marked) if marked else targets(inventory(root),current,key)
+            if not names:
+                return 'No matching changes.'
         operate(app,root,names,key)
-        if key=='M':
+        if key in ('M','A'):
             marked.intersection_update(n for n,s in inventory(root).items() if s!='  ')
         return str(vars(app).get('last_git_result') or 'Done')
     except Jump as jump:
@@ -217,7 +227,10 @@ def browser_bar():
         'File':[('Open','ENTER'),('New file','N'),('Mark file or folder','SPACE'),
                 ('Clear marks','CLEAR_MARKS'),('Up','B'),('Exit','X')],
         'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
-               ('Review pending','REVIEW'),('Commit selection','COMMIT'),('More scopes','G'),('Push branch','P')],
+               ('Commit selection','M'),('Commit all staged','A'),('Pull fast-forward','L'),
+               ('Push branch','P'),('Status','T'),('Manage remotes','E'),
+               ('Browse local commits','J'),('Browse remote snapshot','O'),
+               ('Review pending','REVIEW'),('More scopes','G')],
         'View':[('Changes only','C'),('Find path','/'),('Refresh','R')],
         'Navigate':console.NAV,
         'Help':[('Keyboard guide','GUIDE')]}
@@ -232,6 +245,7 @@ def actions(app,root,current,marked):
             if marked:
                 rows.append(('M','>',f'Marked files ({len(marked)})'))
             rows += [('A','>','All changes including untracked and deleted files'),
+                     ('L','<','Pull branch | fast-forward only'),('T','?','Repository status'),
                      ('P','>','Push branch | all outgoing commits'),('B','<','Back')]
             if app.data.get('pending'):
                 rows.insert(0,('Q','?','Review pending operation'))
@@ -244,8 +258,8 @@ def actions(app,root,current,marked):
             if scope=='S':
                 browse(app,str(root),marked,selecting=True)
                 continue
-            if scope=='P':
-                operate(app,root,[],'P')
+            if scope in ('L','P','T'):
+                operate(app,root,[],scope)
             else:
                 paths = targets(inventory(root),current,'V') if scope=='F' else sorted(marked) if scope=='M' else [
                     n for n,s in inventory(root).items() if s!='  ']
@@ -503,7 +517,8 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 else:
                     lines.append(('>' if i==cursor else ' ')+line)
             title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-            hints = ['Enter Open','N New file','S Stage','U Unstage','V Diff','Space Mark','C Changes','G Git','B Up','Q Exit']
+            hints = ['Enter Open','S Stage','U Unstage','M Commit','L Pull','P Push','Space Mark',
+                     'V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
             if selecting:
                 hints = ['Space Mark','Enter Done','/ Find','B Back']
             if not items:
@@ -513,7 +528,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 hints[-1:] = ['Q Review pending','X Exit']
             legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
             message = notice or ('Q Review pending before writing | X Exit' if pending else
-                                 'Actions target marked files | F10 File to clear marks' if marked else
+                                 'Marked paths for file actions | Pull and push affect the branch' if marked else
                                  'Git author = last commit. File owner may differ from the local editor.')
             lines.extend([' '*width]*(height+1-len(lines)))
             lines.append(message[:width].ljust(width))
@@ -526,7 +541,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             if bar:
                 k = bar.dispatch(k,console.key)
             k = k.upper()
-            if k in (' ','SPACE','M') and items:
+            if k in (' ','SPACE') and items:
                 name = items[cursor]
                 path = name if changes or query else prefix+name
                 group = set(targets(files,path,'D'))
@@ -562,11 +577,22 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             with display.prompts(app):
                 notice = quick_action(app,root,path if n else '',marked,'D' if k=='S' else 'U')
             continue
-        if k in ('V','H','COMMIT','P','N','/','G') or (k=='ENTER' and n and not n.endswith('/')):
+        if not selecting and k in ('E','J','O'):
             display.close()
-        if not selecting and k in ('V','H','COMMIT','P'):
-            key = 'M' if k=='COMMIT' else k
-            notice = quick_action(app,root,path if n else '',marked,key)
+            try:
+                if git.destination(app.data['repos'][0][1])!=root:
+                    raise ValueError('Checkout changed. Reopen the repository.')
+                git.dispatch(app,k)
+            except Jump as jump:
+                if jump.args!=('BACK',):
+                    raise
+            except (OSError,ValueError) as error:
+                notice = str(error)
+            continue
+        if k in ('V','H','M','A','L','P','T','N','/','G') or (k=='ENTER' and n and not n.endswith('/')):
+            display.close()
+        if not selecting and k in ('V','H','M','A','L','P','T'):
+            notice = quick_action(app,root,path if n else '',marked,k)
             continue
         if k=='N' and not selecting:
             leaf = app.ask('New filename in '+str(root/prefix)+' (blank cancels)')

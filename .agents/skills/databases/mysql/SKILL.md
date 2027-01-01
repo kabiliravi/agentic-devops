@@ -203,3 +203,11 @@ permissions. Neither credential is written to new plaintext profiles.
 Slow connections, page loads, queries, schema reads and native backup or
 restore waits show a spinner in the terminal. Set SKILL_NO_SPINNER=1 to
 disable it. Redirected output does not include animation.
+
+## Backup directory
+
+Press Enter to use ~/mysql-backups under the home directory of the user
+running the client. On SSH this is the remote account. You can also enter
+an absolute path or a path starting with ~/. The client creates missing
+directories, checks write access and prompts again if the check fails.
+Type - to cancel. Existing directory permissions stay unchanged.

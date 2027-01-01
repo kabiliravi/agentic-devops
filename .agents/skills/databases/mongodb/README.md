@@ -63,7 +63,7 @@ concatenate untrusted input into a batch. Server audit logs may retain statement
 
 ## Backups and recovery
 
-Install mongodump and mongorestore on the client host. Select an existing private absolute directory
+Install mongodump and mongorestore on the client host. Select a private backup directory
 and an environment such as qa. A successful backup produces a name using client local time and epoch milliseconds.
 The folder follows db-env-host-yyyyMMddHHmmss-epochMillis and contains db.archive.gz. Use a filesystem supporting hard links.
 No existing backup is replaced. Protect backups with encrypted storage.
@@ -370,3 +370,11 @@ decline first-user creation and accept local sign-in. This opens the same
 grant flow as **B > P** without restarting, replacing accounts or changing
 authorization. Choose D and the database name for scoped access. Reconnect
 and use N to create the first collection.
+
+## Backup directory
+
+Press Enter to use ~/mongodb-backups under the home directory of the user
+running the client. On SSH this is the remote account. You can also enter
+an absolute path or a path starting with ~/. The client creates missing
+directories, checks write access and prompts again if the check fails.
+Type - to cancel. Existing directory permissions stay unchanged.

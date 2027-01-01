@@ -26,6 +26,31 @@ def path_for(value,folder=False):
     return path
 
 
+def backup_directory(app,engine):
+    default = str(Path.home()/(engine+'-backups'))
+    while True:
+        value = app.ask('Backup directory on this client (creates missing folders, - cancels)',default=default)
+        if value=='-':
+            return None
+        try:
+            path = Path(value or default).expanduser()
+            if not path.is_absolute() or '..' in path.parts or path.resolve()!=path:
+                raise ValueError('Choose an absolute path without links or parent traversal.')
+            for folder in [*reversed(path.parents),path]:
+                if folder.is_symlink():
+                    raise ValueError('Choose a directory without symbolic links.')
+                if not folder.exists():
+                    folder.mkdir(mode=0o700)
+                    protect(folder)
+            root = path_for(str(path),folder=True)
+            with tempfile.NamedTemporaryFile(dir=root,prefix='.backup-check-') as probe:
+                probe.write(b'1')
+                probe.flush()
+            return root
+        except (OSError,RuntimeError,ValueError,subprocess.CalledProcessError) as exc:
+            print('Cannot use this backup directory.',exc,'Choose another directory or type - to cancel.')
+
+
 def destination(root,engine,name,environment,now=None,host='localhost'):
     if not all(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}',v) for v in (name,environment)):
         raise ValueError('Use letters, digits, underscores and hyphens for database and environment.')
@@ -153,7 +178,9 @@ def backup_all(app,c=None,password=None):
         auth = app.ask('Authentication database',default='admin') if user else 'admin'
         c = dict(c,user=user,auth=auth)
         password = app.ask('Backup password',secret=True) if user else ''
-    root = path_for(app.ask('Existing absolute backup directory on this client'),True)
+    root = backup_directory(app,'mongodb')
+    if root is None:
+        return False
     env = app.ask('Environment (dev, qa, staging or prod)')
     now = datetime.now().astimezone()
     def folder(name):
@@ -247,7 +274,9 @@ def transfer(app,c,password,name,restore):
             raise ValueError('Choose an archive for this database.')
         print('Trusted backups only. Restore can execute SQL, overwrite data or partially apply. Back up first.')
     else:
-        root = path_for(app.ask('Absolute backup directory on this target'),True)
+        root = backup_directory(app,engine)
+        if root is None:
+            return
         path = destination(root,engine,name,app.ask('Environment (dev, qa, staging or prod)'),host=c['host'])
         if path.exists() or (not sql and path.parent.exists()):
             raise ValueError('Backup exists. Choose another name or wait one second.')

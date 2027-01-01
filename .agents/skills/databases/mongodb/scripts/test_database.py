@@ -173,6 +173,26 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tools.destination(Path('.'),'mysql','demo','../oops')
 
+    def test_backup_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(tools,'protect') as protect:
+            home = Path(tmp).resolve()
+            app = Mock()
+            with patch.object(Path,'home',return_value=home):
+                for engine in ('mongodb','mysql'):
+                    app.ask.return_value = ''
+                    expected = home/(engine+'-backups')
+                    self.assertEqual(tools.backup_directory(app,engine),expected)
+                    self.assertEqual(app.ask.call_args.kwargs['default'],str(expected))
+                    self.assertEqual(list(expected.iterdir()),[])
+            nested = home/'one'/'two'
+            app.ask.side_effect = ['relative',str(nested),str(nested)]
+            for _ in range(2):
+                self.assertEqual(tools.backup_directory(app,'mysql'),nested)
+            self.assertEqual(protect.call_count,4)
+            app.ask.side_effect = [str(home),'-']
+            with patch.object(tools.tempfile,'NamedTemporaryFile',side_effect=PermissionError):
+                self.assertIsNone(tools.backup_directory(app,'mongodb'))
+
     def test_transfer(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(tools,'mongo_binary',return_value='tool'), patch.object(tools,'protect'), patch.object(tools.shutil,'which',return_value='tool'),patch.object(client,'notice'),patch.object(client,'receipt'):
             root = Path(tmp).resolve()

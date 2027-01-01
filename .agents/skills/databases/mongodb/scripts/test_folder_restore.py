@@ -84,3 +84,31 @@ class FolderRestore(unittest.TestCase):
             with self.assertRaises(gzip.BadGzipFile):
                 self.restore('r')
             self.client.drop_database.assert_not_called()
+
+    def test_denied_inventory_retains_stage(self):
+        class Denied(Exception):
+            code = 13
+        self.db.list_collections.side_effect = Denied('sensitive driver payload')
+        with self.assertRaises(db_files.RestoreDenied) as caught:
+            self.restore()
+        self.assertEqual(caught.exception.operation,'listCollections')
+        self.assertEqual(caught.exception.database,'demo')
+        self.client.drop_database.assert_not_called()
+        self.db.create_collection.assert_not_called()
+
+
+class RestoreAssistant(unittest.TestCase):
+    def test_handoff(self):
+        import db_client
+        app = Mock(slug='mongodb')
+        error = db_files.RestoreDenied('private-db','listCollections')
+        with (patch.object(db_client,'receipt') as receipt,
+              patch.object(db_client.ui,'VT',True),patch.object(db_client.ui,'frame'),
+              patch.object(db_client.ui,'screen'),patch.object(db_client.ui,'key',side_effect=['A','Q']),
+              patch('skill_ai.help_session') as ask):
+            db_client.permission_denied(app,error,'restore','admin')
+            receipt.assert_called_once_with(app,'restore-listcollections-denied-13',False)
+            evidence = ask.call_args.kwargs['evidence']
+            self.assertIn('listCollections',evidence)
+            self.assertIn('readWrite',evidence)
+            self.assertNotIn('private-db',evidence)

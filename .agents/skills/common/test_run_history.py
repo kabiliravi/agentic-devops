@@ -54,6 +54,15 @@ class RunHistory(unittest.TestCase):
         self.assertIn('discovery', draft)
         self.assertIn(str(self.app.run_log), draft)
 
+    def test_plain_assistant(self):
+        import skill_ai
+        with (patch.object(ui,'TTY',True),patch('builtins.input',return_value='@'),
+              patch.object(skill_ai,'help_session') as ask):
+            ui.plain_log_ai('mongodb',Path('test.log'),['mongodb://demo:private@host','"serverKey": "private"'])
+            draft = ask.call_args.kwargs['evidence']
+            self.assertIn('Explain this log',draft)
+            self.assertNotIn('private',draft)
+
     def test_standalone_copies(self):
         common = Path(__file__).resolve().parent
         for guide in common.parent.rglob('SKILL.md'):

@@ -33,7 +33,7 @@ def record(app, operation, checks):
         raise OSError('Unsafe run directory')
     path = folder / (datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(6) + '.log')
     path.touch(mode=0o600, exist_ok=False)
-    path.write_text('\\n'.join(rows) + '\\n', encoding='ascii')
+    path.write_text('\n'.join(rows) + '\n', encoding='ascii')
     print('Run log', path)
     return path
 
@@ -77,7 +77,9 @@ def browse(app, latest=False):
                 elif command != 'U':
                     break
     else:
-        print(selected[1], *ui.read_log(selected[1]), sep='\\n')
+        lines = ui.read_log(selected[1])
+        print(selected[1], *lines, sep='\n')
+        ui.plain_log_ai(app.slug,selected[1],lines)
 
 
 def handle(app, action, review, check):

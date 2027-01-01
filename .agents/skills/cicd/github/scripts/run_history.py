@@ -226,7 +226,9 @@ def browse(app, latest=False):
                 elif command != 'U':
                     break
     else:
-        print(selected[1], *read_lines(selected[1]), sep='\n')
+        lines = read_lines(selected[1])
+        print(selected[1], *lines, sep='\n')
+        ui.plain_log_ai(app.slug,selected[1],lines)
 
 
 def handle(app, action, review, check):

@@ -197,3 +197,14 @@ running the client. On SSH this is the remote account. You can also enter
 an absolute path or a path starting with ~/. The client creates missing
 directories, checks write access and prompts again if the check fails.
 Type - to cancel. Existing directory permissions stay unchanged.
+
+## Troubleshoot with AI
+
+Press **A** or **@** in a log opened through Z, Ctrl+G, I (run history) or L
+(latest run). The assistant drafts an explanation and suggests checks and
+verification steps. Review the log, attachments and request for sensitive
+information before sending. Q returns from the viewer.
+
+Database error screens with **A Ask AI** provide a troubleshooting draft
+using the operation and available error code. Opening it does not retry
+the operation or change permissions.

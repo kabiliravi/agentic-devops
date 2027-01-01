@@ -93,8 +93,8 @@ def help_text(path):
     return ''
 
 
-def show_help(title, text, read=None, inside=False, *, path=None):
-    """Use the log reader without a file picker, editor, persistence or network calls."""
+def show_help(title, text, read=None, inside=False, *, path=None, assistant=None):
+    """Read-only viewer. Only explicit A opens an optional troubleshooting session."""
     import textwrap
     clean = lambda s: ''.join(c if c.isprintable() else ' ' for c in s)
     title = clean(title)
@@ -105,10 +105,12 @@ def show_help(title, text, read=None, inside=False, *, path=None):
         lines.extend(textwrap.wrap(line, width, break_long_words=False, break_on_hyphens=False) or [''])
     if not VT:
         print(title + ' | READ ONLY', *lines, sep='\n')
+        if assistant and TTY and input('A Ask AI | Enter back > ').strip().upper() in ('A','@'):
+            assistant(0)
         return
     with nullcontext() if inside else screen():
         try:
-            reader(title, lines or ['No additional help available.'], read or key,copy_text=text,path=path)
+            reader(title, lines or ['No additional help available.'], read or key,copy_text=text,path=path,assistant=assistant)
         except Jump:
             pass
 
@@ -1086,7 +1088,7 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
     if review:
         bar.groups = dict(bar.groups, Decision=[('Send reviewed request','S'),('Edit draft','E')])
     if assistant:
-        bar.groups = dict(bar.groups, AI=[('Ask about this log','A')])
+        bar.groups = dict(bar.groups, AI=[('Explain or troubleshoot','A')])
     file_items = [("Copy all","F8")]
     if path or document:
         file_items.append(("Copy path","F9"))
@@ -1112,10 +1114,12 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
                 for i in range(top, min(top+h, len(lines)))]
         status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
                              f'{len(hits)} hits  Case {case} Regex {regex}')
-        labels = (['A Ask AI'] if assistant else []) + (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
+        labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
         if review:
             labels = ['S Send','E Edit draft','Esc Back','/ Find','PgUp/PgDn Scroll']
         labels[0:0] = (['S Save As'] if document else [])+['F8 Copy all']+(['F9 Copy path'] if path else [])
+        if assistant:
+            labels.insert(0,'A Ask AI')
         if document and top+h<len(lines):
             labels.insert(0,'Down Back to bottom')
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
@@ -1174,6 +1178,12 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
                 hits, message = {}, 'Invalid regex or search timed out'
 
 
+def plain_log_ai(slug,path,lines):
+    if TTY and input('A Ask AI about this log | Enter back > ').strip().upper() in ('A','@'):
+        import skill_ai
+        skill_ai.log_session(slug,path,lines,0)
+
+
 def view_logs(slugs, getkey=None, source=None, *, choose=False, full=False):
     source = source or (lambda: logs(slugs))
     try:
@@ -1203,6 +1213,7 @@ def view_logs(slugs, getkey=None, source=None, *, choose=False, full=False):
                     print(title, '| READ ONLY')
                     print(path.resolve())
                     print('\n'.join(lines if full else lines[-15:]))
+                    plain_log_ai(slug,path,lines)
                     return
                 def ask_ai(cursor):
                     import skill_ai

@@ -136,6 +136,7 @@ def log_steps(app,lines,preflight=False):
         run_history.record(app,'mongodb-tls-preflight' if preflight else 'mongodb-connection-check',checks)
     except OSError:
         print('Could not save diagnostic steps.')
+    return ('mongodb','MongoDB diagnostics '+str(checks))
 
 
 def preflight(app,host,port,ca):
@@ -143,9 +144,9 @@ def preflight(app,host,port,ca):
     lines = diagnose(host,port,True,ca,tls_only=True)
     if lines[-1].startswith('TLS OK'):
         return True
-    log_steps(app,lines,True)
+    diagnosis = log_steps(app,lines,True)
     notice('MongoDB connection stopped before authentication','\n'.join(lines+[
-        'Use T to retest. For a trusted private connection without TLS, choose N at MongoDB connection.']))
+        'Use T to retest. For a trusted private connection without TLS, choose N at MongoDB connection.']),diagnosis=diagnosis)
     return False
 
 
@@ -155,10 +156,10 @@ def check(app,host,port,tls,ca,manual=False):
         print('TLS negotiation failed. A plain ping sends driver metadata without encryption. No credentials are sent.')
         return app.ask('Test a password-free plain MongoDB ping once? [y/N]').lower()=='y'
     lines = diagnose(host,port,tls,ca,allow_plain=consent if manual else None)
-    log_steps(app,lines)
+    diagnosis = log_steps(app,lines)
     if not manual:
         lines.insert(0,'Login failed. These are separate password-free checks. T tests again with another CA or endpoint.')
-    notice('MongoDB connection diagnostics','\n'.join(lines))
+    notice('MongoDB connection diagnostics','\n'.join(lines),diagnosis=diagnosis)
 
 
 def run(app):

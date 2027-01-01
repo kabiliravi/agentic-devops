@@ -132,6 +132,15 @@ def folder_documents(root):
     return collections
 
 
+class RestoreDenied(Exception):
+    code = 13
+
+    def __init__(self,database,operation):
+        self.database = database
+        self.operation = operation
+        super().__init__('MongoDB permission denied during '+operation)
+
+
 def restore_folder(app,c,password,session):
     from db_client import notice,receipt,safe
     from db_tools import recovery_archive
@@ -150,10 +159,18 @@ def restore_folder(app,c,password,session):
         raise ValueError('Choose an application database using letters, digits, underscores or hyphens.')
     client = session.db
     db = client[name]
+    def step(operation,fn,*args,**kwargs):
+        try:
+            return fn(*args,**kwargs)
+        except Exception as exc:
+            if getattr(exc,'code',None)==13:
+                raise RestoreDenied(name,operation) from exc
+            raise
+
     def inventory():
         # Require unrestricted listCollections on this database. Never infer absence from the browser list.
-        entries = {item['name']:(item['type'],item.get('info',{}).get('uuid')) for item in db.list_collections()}
-        if not entries and name in client.list_database_names():
+        entries = {item['name']:(item['type'],item.get('info',{}).get('uuid')) for item in step('listCollections',lambda:list(db.list_collections()))}
+        if not entries and name in step('listDatabases',client.list_database_names):
             raise ValueError('Database listed without visible collections. Verify permissions before restoring.')
         return entries
     previous = inventory()
@@ -186,15 +203,15 @@ def restore_folder(app,c,password,session):
     try:
         with busy('Restoring MongoDB documents'):
             if mode=='DROP':
-                client.drop_database(name)
+                step('dropDatabase',client.drop_database,name)
             for coll,docs in collections.items():
                 if mode!='MERGE' or coll not in previous:
-                    db.create_collection(coll)
+                    step('createCollection',db.create_collection,coll)
                     if docs:
-                        db[coll].insert_many(docs,ordered=True)
+                        step('insert',db[coll].insert_many,docs,ordered=True)
                     result = str(len(docs))+' inserted'
                 else:
-                    result = apply_documents(db[coll],docs) if docs else 'unchanged'
+                    result = step('update',apply_documents,db[coll],docs) if docs else 'unchanged'
                 summary.append(coll+' | '+result)
     except Exception:
         receipt(app,'mongodb-folder-restore',False)

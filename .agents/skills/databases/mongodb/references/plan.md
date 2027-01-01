@@ -365,3 +365,20 @@ Both choices require a fresh mongodump archive. Enter accepts the suggested
 The client checks gzip integrity. Test the archive on an isolated server
 before confirming MERGE or DROP followed by the exact destination name.
 Restore is not atomic. Keep the archive for recovery if a write fails.
+
+## Troubleshoot with AI
+
+Press **A** or **@** in a log opened through Z, Ctrl+G, I (run history) or L
+(latest run). The assistant drafts an explanation and suggests checks and
+verification steps. Review the log, attachments and request for sensitive
+information before sending. Q returns from the viewer.
+
+Database error screens with **A Ask AI** provide a troubleshooting draft
+using the operation and available error code. Opening it does not retry
+the operation or change permissions.
+
+For error 13 during restore, check the named operation and destination.
+If listCollections failed, no restore writes started. Use I in the database
+browser to check roles. Ask an authorized administrator for readWrite on
+the destination for a standard JSON import. Replacement also requires
+dropDatabase. Check for partial writes if an insert or update failed.

@@ -27,8 +27,43 @@ def safe(value):
     return ''.join(c if c.isprintable() else ' ' for c in str(value))
 
 
-def notice(title,detail):
-    ui.show_help(title,str(detail))
+def notice(title,detail,*,diagnosis=None):
+    if not diagnosis:
+        return ui.show_help(title,str(detail))
+    slug,evidence = diagnosis
+    def ask(cursor):
+        import skill_ai
+        skill_ai.help_session(slug,evidence='Explain this database issue and suggest safe verification steps. '
+                              'Use the least privileges needed. Do not execute changes.\n'+evidence)
+    ui.show_help(title,str(detail),assistant=ask)
+
+
+def problem(app,title,detail,operation,exc):
+    # Send only fixed operation labels and numeric codes. No raw driver errors or user data.
+    code = getattr(exc,'code',None) or getattr(exc,'errno',None)
+    evidence = str(app.slug)+' | '+operation
+    if isinstance(code,int):
+        evidence += ' | error '+str(code)
+    notice(title,detail,diagnosis=(app.slug,evidence))
+
+
+def permission_denied(app,exc,operation,target):
+    hint = 'Press I for current roles. Use U to review grants with an authorized administrator.'
+    if isinstance(exc,files.RestoreDenied):
+        operation = 'restore-'+exc.operation
+        target = exc.database
+        if exc.operation in ('listCollections','listDatabases'):
+            hint += (' The destination check failed before any writes. Verify '+exc.operation+
+                     ' access. For a normal JSON restore, request readWrite on the destination database. '
+                     'User administration alone does not grant data access.')
+        elif exc.operation=='dropDatabase':
+            hint += ' Replacement requires dropDatabase. Choose merge if deletion is unnecessary.'
+        else:
+            hint += ' Check readWrite on the destination. Inspect for partial changes before retrying.'
+    receipt(app,operation.lower()+'-denied-13',False)
+    notice('13 | Permission denied',operation+' on '+safe(target)+'. '+hint+
+           ' Session remains open. A asks AI about this failure.',
+           diagnosis=(app.slug,'MongoDB authorization error 13 during '+operation+'. '+hint))
 
 
 def receipt(app,action,ok):
@@ -195,14 +230,14 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None,record=N
                 except Jump:
                     raise
                 except Exception as exc:
-                    notice('Grid action stopped',failure(exc))
+                    problem(app,'Grid action stopped',failure(exc),'grid-action',exc)
             elif exchange and hit=='J':
                 try:
                     view = exchange(view)
                 except Jump:
                     raise
                 except Exception as exc:
-                    notice('JSON operation stopped',failure(exc))
+                    problem(app,'JSON operation stopped',failure(exc),'json-operation',exc)
                     continue
                 offset = pos = left = 0
                 break
@@ -341,7 +376,7 @@ def editor(app,c,password,name,obj=None,initial=None):
             except Jump:
                 raise
             except Exception as exc:
-                notice('Draft stopped',failure(exc))
+                problem(app,'Draft stopped',failure(exc),'draft',exc)
             continue
         if not source.strip() and choice!='L':
             continue
@@ -356,7 +391,7 @@ def editor(app,c,password,name,obj=None,initial=None):
                     previous = source,name
                     source = files.read(path,100000)
             except (ValueError,OSError) as exc:
-                notice('SQL file stopped',failure(exc))
+                problem(app,'SQL file stopped',failure(exc),'sql-file',exc)
             continue
         if choice.upper()!='RUN':
             continue
@@ -374,7 +409,7 @@ def editor(app,c,password,name,obj=None,initial=None):
             if isinstance(exc,Jump):
                 raise
             receipt(app,'database-command',False)
-            notice('Batch stopped',failure(exc)+(' Check I for roles on '+safe(name or 'admin')+'.' if getattr(exc,'code',None)==13 else ''))
+            problem(app,'Batch stopped',failure(exc)+(' Check I for roles on '+safe(name or 'admin')+'.' if getattr(exc,'code',None)==13 else ''),'command-batch',exc)
         if app.ask('Edit this batch again? [y/N]').lower()!='y':
             return
 
@@ -471,7 +506,7 @@ def create_mongo(app,session,name,existing,c=None):
             receipt(app,'create-collection',False)
             reason = ('Missing createCollection privilege. On the server use P to grant readWrite on '+database
                       if getattr(exc,'code',None)==13 else failure(exc))
-            notice('Could not create '+collection,reason+' | Already created this run: '+(', '.join(done) or 'none'))
+            problem(app,'Could not create '+collection,reason+' | Already created this run: '+(', '.join(done) or 'none'),'createCollection',exc)
             return database if done else name
         done.append(collection)
     receipt(app,'create-collection',True)
@@ -609,13 +644,14 @@ def browse(app,c,password,session):
                 raise
         except Exception as exc:
             if mongo and getattr(exc,'code',None)==13:
-                operation = {'ENTER':'read-documents','M':'metadata','U':'manage-access','I':'inspect-access'}.get(hit,'database-action')
-                receipt(app,operation+'-denied',False)
-                notice('13 | Permission denied',operation+' on '+safe(name or 'server')+
-                       (' / '+safe(obj) if obj else '')+'. Your session is still open. Press I to inspect roles. For application data ask for read on the intended database.')
+                operation = {'ENTER':'read-documents','M':'metadata','U':'manage-access','I':'inspect-access',
+                             'T':'restore','N':'create-collection','F':'backup-all','K':'backup','P':'grant-access',
+                             'W':'create-user','E':'editor','A':'admin'}.get(hit,'database-action')
+                permission_denied(app,exc,operation,name or obj or 'server')
                 continue
-            receipt(app,{'K':'backup','T':'restore'}.get(hit,'database-action'),False)
-            notice('Database action stopped',failure(exc))
+            operation = {'K':'backup','T':'restore','F':'backup-all'}.get(hit,'database-action')
+            receipt(app,operation,False)
+            problem(app,'Database action stopped',failure(exc),operation,exc)
 
 
 def public_profile(config,login_id=None):
@@ -856,7 +892,7 @@ def client(app,engine,manage=False):
             elif 'reset' in reason or '10054' in reason:
                 hint = ' TCP connection reset by the peer or an intermediary.'
             receipt(app,'mysql-connect-'+str(exc.errno),False)
-            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None,core.mysql_mode(c)))
+            problem(app,'MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None,core.mysql_mode(c)),'mysql-login',exc)
             return
         if (engine=='mongodb' and not core.loopback(c['host']) and
                 type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout','AutoReconnect','SSLError','SSLCertVerificationError')):
@@ -977,6 +1013,6 @@ def dispatch(app,engine,action):
     except Exception as exc:
         receipt(app,{'M':'server-setup','D':'driver-install'}.get(action,'database-login'),False)
         if action=='M':
-            notice('Server setup stopped',failure(exc)+'\nM > L listener | M > S service status')
+            problem(app,'Server setup stopped',failure(exc)+'\nM > L listener | M > S service status','server-setup',exc)
             return
-        notice('Database action stopped',failure(exc)+'\nK reviews the saved connection. D checks the client driver.')
+        problem(app,'Database action stopped',failure(exc)+'\nK reviews the saved connection. D checks the client driver.','driver-install' if action=='D' else 'database-login',exc)

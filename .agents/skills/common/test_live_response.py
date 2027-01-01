@@ -73,6 +73,46 @@ class Live(unittest.TestCase):
             ui.reader("Log",text.splitlines(),iter(["F8","Q"]).__next__)
         self.assertEqual([c.args[0] for c in cp.call_args_list],[text,text])
 
+    def test_wrapped_copy(self):
+        text = 'first\ncommand --flag\nlast'
+        self.assertEqual(ui.selection_text(['first','command',' --flag','last'],(1,0),(2,7),text),'command --flag')
+
+    def test_reader_selection(self):
+        drag = [ui.escape_key(s) for s in ('[<0;3;4M','[<32;4;5M','[<0;4;5m')]
+        with patch.object(ui,'copy_system',return_value='Copied') as cp:
+            ui.reader('Log',['abc','def'],iter([*drag,'F7','Q']).__next__,path=Path('run.log'))
+            ui.reader('Reply',['abc','def'],iter(['RIGHT','F6','DOWN','RIGHT','F7','Q']).__next__)
+            ui.reader('Reply',['abc'],iter([ui.escape_key('[1;2C'),'F7','Q']).__next__)
+        self.assertEqual([c.args[0] for c in cp.call_args_list],['bc\nde','bc\nde','a'])
+
+    def test_editor_drag_and_readonly_selection(self):
+        drag = [ui.escape_key(s) for s in ('[<0;8;3M','[<32;10;3M','[<0;10;3m')]
+        with (patch.object(ui,'copy_system',return_value='Copied') as cp,
+              patch.object(ui,'VT',True),patch.object(sys.stdin,'isatty',return_value=True),
+              patch.object(sys.stdout,'isatty',return_value=True),
+              patch.object(editor,'keyboard',side_effect=[
+                  contextlib.nullcontext(iter([*drag,'F7','\x0f']).__next__),
+                  contextlib.nullcontext(iter(['HOME','SHIFT+RIGHT','F7','Q']).__next__)])):
+            self.assertEqual(editor.edit('Buffer','abcd'),'abcd')
+            buf = editor.Buffer('abcd')
+            editor.code_view('Read','sample.py',buf)
+            self.assertEqual(buf.text,'abcd')
+        self.assertEqual([c.args[0] for c in cp.call_args_list],['bc','a'])
+
+    def test_manual_and_guided_choices(self):
+        for mode in ('M','G','B'):
+            with (patch.object(ui,'VT',True),patch.object(ui,'menu_key',return_value=mode),
+                  patch.object(ui,'reader') as reader,patch('builtins.input',return_value='Option B'),
+                  patch.object(editor,'edit',side_effect=['question',None]),
+                  patch.object(ai,'run',return_value=('1. Check\n2. Verify','turn')),
+                  patch('assistant.handoff',return_value='') as agent):
+                ai.conversation('demo',self.root,'issue')
+                self.assertEqual(reader.called,mode=='M')
+                self.assertEqual(agent.called,mode=='G')
+                if mode=='G':
+                    self.assertIn('Option B',agent.call_args.args[0])
+                    self.assertIn('one step at a time',agent.call_args.kwargs['initial'])
+
     def test_worker_with_live_view(self):
         worker=self.root/"mock.py"
         worker.write_text("""import json,sys,time

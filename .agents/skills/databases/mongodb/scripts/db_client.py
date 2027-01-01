@@ -60,10 +60,13 @@ def permission_denied(app,exc,operation,target):
             hint += ' Replacement requires dropDatabase. Choose merge if deletion is unnecessary.'
         else:
             hint += ' Check readWrite on the destination. Inspect for partial changes before retrying.'
+    context = ('The built-in Python client uses PyMongo to restore a JSON folder (T then F). '
+               'This is the actual server denial on the connected account. '
+               'Use the browser menus in your instructions. ' if isinstance(exc,files.RestoreDenied) else '')
     receipt(app,operation.lower()+'-denied-13',False)
     notice('13 | Permission denied',operation+' on '+safe(target)+'. '+hint+
            ' Session remains open. A asks AI about this failure.',
-           diagnosis=(app.slug,'MongoDB authorization error 13 during '+operation+'. '+hint))
+           diagnosis=(app.slug,context+'MongoDB authorization error 13 during '+operation+'. '+hint))
 
 
 def receipt(app,action,ok):

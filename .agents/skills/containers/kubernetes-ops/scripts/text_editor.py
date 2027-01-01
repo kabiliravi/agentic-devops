@@ -307,7 +307,7 @@ def keyboard():
         c = char()
         if c == b'\x1b':
             seq = b''
-            while len(seq)<12 and select.select([fd],[],[],.05)[0]:
+            while len(seq)<32 and select.select([fd],[],[],.05)[0]:
                 seq += char()
                 if len(seq)==1 and seq.isalpha() and seq!=b"O":
                     break
@@ -398,10 +398,11 @@ def draw(buf,title,top,left,notice='',bar=None):
         hint = ('E Edit  ' if buf.editable else 'W Working copy  ' if buf.working else '')+'/ Find  Tab Next  R Reader  Q Back' if buf.readonly else '^S Save  ^X Cancel  ^W Find  ^Z Undo  ^R Redo'
         if buf.git:
             hint = 'E Edit  S Stage  U Unstage  V Diff  G Git  / Find  Q Back' if buf.readonly else '^G Git  '+hint
-    hint = 'F8 Copy all  '+hint
+    hint = 'F6 Mark  F7 Copy selection  F8 Copy all  '+hint
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
     if bar:
+        bar.first_text_row = 3+len(pane)
         bar.background = rendered
     sys.stdout.write(rendered)
     sys.stdout.flush()
@@ -503,7 +504,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
                                          ('Generate or refine','\x05')])
-    bar.groups = dict(bar.groups, Edit=bar.groups['Edit']+[('Copy all to system clipboard','F8')])
+    bar.groups = dict(bar.groups, Edit=bar.groups['Edit']+[('Mark selection','F6'),('Copy selection','F7'),('Copy all to system clipboard','F8')])
     code = hasattr(buf,'language')
     if code:
         bar.groups = dict(bar.groups)
@@ -521,7 +522,8 @@ def _edit(title,initial,limit,buf,assistant=False):
                                  ('View diff','DIFF'),('File history','HISTORY'),
                                  ('Commit this staged file','COMMIT'),('More scopes and push','GIT')]
     top = left = 0
-    with ui.screen(), keyboard() as read:
+    dragging = marking = False
+    with ui.screen(), ui.mouse_tracking(), keyboard() as read:
         def prompt(label):
             text = ''
             while True:
@@ -543,6 +545,52 @@ def _edit(title,initial,limit,buf,assistant=False):
                 top,left,height = draw(buf,title,top,left,bar=bar)
                 buf.message = ''
                 k = bar.dispatch(read(),read)
+                mouse = ui.pointer(k)
+                if mouse:
+                    kind,x,y = mouse
+                    row = y-bar.first_text_row
+                    if kind=='DOWN':
+                        dragging = 0<=row<height and x>=7
+                    if dragging:
+                        lines = buf.text.split('\n')
+                        index = min(len(lines)-1,top+min(height-1,max(0,row)))
+                        offset = sum(len(line)+1 for line in lines[:index])
+                        cell = 0
+                        for char in lines[index]:
+                            cell += columns(char)
+                            if cell>left+max(0,x-7):
+                                break
+                            offset += 1
+                        buf.pos = offset
+                        buf.goal = None
+                        buf.typing = False
+                        if kind=='DOWN':
+                            buf.anchor = offset
+                            marking = False
+                        if kind=='UP':
+                            dragging = False
+                            if buf.anchor==offset:
+                                buf.anchor = None
+                    continue
+                if k=='F6':
+                    marking = not marking
+                    buf.anchor = buf.pos if marking else None
+                    buf.message = 'Move with arrows, F7 copies' if marking else ''
+                    continue
+                if k=='F7':
+                    a,b = buf.bounds()
+                    buf.message = ui.copy_system(buf.text[a:b]) if a!=b else 'Drag or press F6 then move to select'
+                    continue
+                if isinstance(k,str) and k.startswith('SHIFT+'):
+                    if buf.anchor is None:
+                        buf.anchor = buf.pos
+                    k = k[6:]
+                elif k in ('LEFT','RIGHT','UP','DOWN','HOME','END','PGUP','PGDN') and not marking:
+                    buf.anchor = None
+                if k=='\x14':
+                    marking = buf.anchor is None
+                if buf.anchor is None and k!='\x14':
+                    marking = False
                 if code:
                     k = code_key(buf,k)
                     if k=='leave':

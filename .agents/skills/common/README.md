@@ -27,7 +27,7 @@ Jenkins keeps guided builds and build history. VirtualBox uses 7 for local role 
 In a full terminal, press **A** in the viewer to prepare an AI draft with the
 path and evidence. Use **/sources** to add text files or public HTTPS sources.
 Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
-**F8** copies loaded text and **F9** copies the path when available.
+Drag in a mouse-enabled terminal or use Shift+arrows to select text. **F6** starts or clears a keyboard mark. Move with the arrows and press **F7** to copy the selection to the system clipboard. **F8** copies loaded text and **F9** copies the path when available.
 Scroll up during streaming, use **End** to follow again and **Esc** to review
 cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
 on the executing host. **Save As** creates another copy.
@@ -74,7 +74,7 @@ Press **F10** and then **A** in the editor or log viewer. Use the arrow keys and
 
 1. Press **Ctrl+O** once in an AI draft. Read the assembled request, including context excerpts. **E** or **Esc** returns to the draft at the same cursor position. **S** submits it. The preview also has an F10 Decision menu.
 2. Watch the live response in the log viewer. Streaming providers append text during generation. Buffered providers display progress until the answer arrives. The interactive worker allows 300 seconds by default. Set `SKILL_AI_TIMEOUT` to 30-1800 seconds to change this limit. A provider may time out earlier.
-3. Read the response in the searchable viewer. Press **Q** to return to the editor. Choose **AI > Apply recommendation** or submit `/apply` to open the repair agent with the recommendation and a request for verification and manual steps. Check the workspace and approve individual actions. Use `/exit` to bring results back to chat.
+3. Read the response in the searchable viewer. For troubleshooting, press **Q** when finished reading. Select **M** for a read-only copy of the numbered steps, **G** to name the option or steps for a guided session, or **B** for conversation. Manual mode runs nothing. In guided mode verify the local workspace and review each proposed action before approval. Choose **AI > Apply recommendation** or submit `/apply` to open the repair agent with the recommendation and a request for verification and manual steps. Check the workspace and approve individual actions. Use `/exit` to bring results back to chat.
 4. Choose **AI > Save session report** or submit `/report`. Review the readable Markdown export, press **Q**, then **S** to write it. The viewer shows the full path and content. Reports live under `~/.config/skill-cli/reports/` and include the available prompts, replies, selected reference excerpts, returned agent results and current unsent draft. No full source archive or hidden model reasoning is included. Reopened snapshots contain only their retained history.
 5. Keep reports private. They are plaintext and redaction is best effort. Use **Save conversation** for an encrypted, resumable snapshot instead.
 
@@ -89,6 +89,7 @@ The path appears above the box. Use **Left/Right** to scroll it. If autosave fai
 | Up, Page Up, Home | Read earlier output without losing your place as more arrives |
 | Down or End | Jump back to the bottom and follow new output |
 | Esc during generation | Pause local display and ask whether to cancel. Enter or N resumes. Y terminates the local worker. The remote provider can continue processing or billing. |
+| F6, arrows, F7 | Mark a range and copy the selection to the system clipboard |
 | F8 | Copy all loaded text in an editor or viewer, including off-screen lines |
 | F9 | Copy the full file path in a file-backed viewer |
 | S after generation | Save As a new absolute Markdown path. The original is kept and existing files are never overwritten. Also available through F10 > File. |

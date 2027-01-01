@@ -269,6 +269,15 @@ In line mode use **?** followed by the shortcut, for example **?G** on the AI pr
 
 ## Multiline editor
 
+After reading an AI troubleshooting response press **Q**. Choose **M** to read
+and copy the steps manually, **G** to specify an option for guided execution
+with individual approvals, or **B** to continue chatting. Check the workspace
+and execution host before approving anything.
+
+In full-screen viewers and editors, drag the mouse in a supported terminal
+or use Shift+arrows. Alternatively press **F6** and move with the arrows.
+**F7** copies selected text to the system clipboard. **F8** copies everything.
+
 AI questions and diagnostic excerpts open a scrollable editor in an interactive terminal.
 Type or paste text. Enter adds a line. **Ctrl+O** accepts the text into the current form.
 **Ctrl+X** or Esc cancels. Confirm discarding modified text with **y** and Enter.

@@ -49,7 +49,7 @@ def key():
             c = os.read(fd, 1).decode('latin1')
             if c == '\033' and select.select([fd], [], [], .06)[0]:
                 seq = ''
-                while len(seq) < 8 and select.select([fd], [], [], .06)[0]:
+                while len(seq) < 32 and select.select([fd], [], [], .06)[0]:
                     seq += os.read(fd, 1).decode('latin1')
                     if len(seq)==1 and seq.isalpha() and seq!='O':
                         break
@@ -722,7 +722,82 @@ def win_key(c):
     return {133:'F11',134:'F12'}.get(n,'')
 
 
+_tracking = False
+
+
+@contextmanager
+def mouse_tracking(enabled=True):
+    """Request SGR button/drag events only while a text surface owns input."""
+    global _tracking
+    if not VT or not TTY or enabled==_tracking:
+        yield
+        return
+    previous = _tracking
+    mode = None
+    if os.name=='nt':
+        import ctypes,msvcrt
+        kernel = ctypes.windll.kernel32
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno()))
+        old = ctypes.c_ulong()
+        if kernel.GetConsoleMode(handle,ctypes.byref(old)):
+            mode = old.value
+            if enabled:
+                kernel.SetConsoleMode(handle,(mode|0x280) & ~0x40)
+            else:
+                kernel.SetConsoleMode(handle,mode & ~0x200)
+    def set_mode(on):
+        global _tracking
+        _tracking = on
+        print('\033[?1002h\033[?1006h' if on else '\033[?1002l\033[?1006l',end='',flush=True)
+    try:
+        set_mode(enabled)
+        yield
+    finally:
+        if mode is not None:
+            kernel.SetConsoleMode(handle,mode)
+        set_mode(previous)
+
+
+def pointer(event):
+    if isinstance(event,str) and event.startswith('MOUSE:'):
+        _,kind,x,y = event.split(':')
+        return kind,int(x),int(y)
+    return None
+
+
+def selection_text(lines,start,end,source=None):
+    (a,x),(b,y) = sorted((start,end))
+    if a==b:
+        return lines[a][x:y]
+    # Preserve real line endings when a command wraps across display rows.
+    if source is not None:
+        original = source.expandtabs(4)
+        offset = 0
+        for i,row in enumerate(lines[:b+1]):
+            pos = original.find(row,offset)
+            if pos<0 or original[offset:pos].strip():
+                break
+            if i==a:
+                begin = pos+x
+            if i==b:
+                return original[begin:pos+y]
+            offset = pos+len(row)
+    return '\n'.join([lines[a][x:],*lines[a+1:b],lines[b][:y]])
+
+
 def escape_key(seq):
+    mouse = re.fullmatch(r'\[<(\d+);(\d+);(\d+)([Mm])',seq)
+    if mouse:
+        button = int(mouse[1])
+        if button in (64,65):
+            return 'UP' if button==64 else 'DOWN'
+        if button not in (0,32):
+            return ''
+        kind = 'UP' if mouse[4]=='m' else 'DRAG' if button else 'DOWN'
+        return f'MOUSE:{kind}:{mouse[2]}:{mouse[3]}'
+    shifted = re.fullmatch(r'\[1;2([ABCDHF])',seq)
+    if shifted:
+        return 'SHIFT+'+escape_key('['+shifted[1])
     if len(seq)==1 and seq.isascii() and seq.isalpha():
         return 'ALT+'+seq.upper()
     seq = seq.rstrip('~')
@@ -739,7 +814,7 @@ def windows_escape(console, fallback):
     import time
     seq = ''
     until = time.monotonic()+0.06
-    while len(seq)<16 and time.monotonic()<until:
+    while len(seq)<32 and time.monotonic()<until:
         if not console.kbhit():
             time.sleep(0.002)
             continue
@@ -1082,6 +1157,7 @@ def highlight(line, spans, left, width, selected):
     return result + paint(visible[pos:], bg)
 
 
+@mouse_tracking()
 def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
            document=None, path=None, initial=0, copy_text=None):
     bar=MenuBar('logs' if files else 'viewer')
@@ -1089,13 +1165,16 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
         bar.groups = dict(bar.groups, Decision=[('Send reviewed request','S'),('Edit draft','E')])
     if assistant:
         bar.groups = dict(bar.groups, AI=[('Explain or troubleshoot','A')])
-    file_items = [("Copy all","F8")]
+    file_items = [("Mark selection","F6"),("Copy selection","F7"),("Copy all","F8")]
     if path or document:
         file_items.append(("Copy path","F9"))
     if document:
         file_items.append(("Save As...","S"))
     bar.groups = dict(bar.groups, File=bar.groups['File']+file_items)
     cursor = top = initial
+    col = 0
+    anchor = None
+    marking = dragging = False
     left = path_offset = 0
     query = message = ''
     case = regex = False
@@ -1110,20 +1189,65 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
             path_offset = path_header(bar,path or "Autosave unavailable",w,path_offset)
         top = min(max(top, cursor-h+1), cursor, max(0, len(lines)-h))
         left = min(max(0, left), max(0, longest-w))
-        body = [highlight(lines[i], hits.get(i, []), left, w, cursor == i)
+        first,last = sorted((anchor or (cursor,col),(cursor,col)))
+        def spans(i):
+            if first!=last and first[0]<=i<=last[0]:
+                return [(first[1] if i==first[0] else 0,last[1] if i==last[0] else len(lines[i]))]
+            if cursor==i and not hits.get(i) and first==last:
+                return [(col,col+1)]
+            return hits.get(i,[])
+        body = [highlight(lines[i], spans(i), left, w, cursor == i)
                 for i in range(top, min(top+h, len(lines)))]
-        status = message or (f'{cursor+1}/{len(lines)}  Col {left+1}  Arrows PgUp/Dn  '
+        status = message or (f'{cursor+1}/{len(lines)}  Col {col+1}  Drag or Shift+arrows  '
                              f'{len(hits)} hits  Case {case} Regex {regex}')
         labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
         if review:
             labels = ['S Send','E Edit draft','Esc Back','/ Find','PgUp/PgDn Scroll']
-        labels[0:0] = (['S Save As'] if document else [])+['F8 Copy all']+(['F9 Copy path'] if path else [])
+        labels[0:0] = (['S Save As'] if document else []) +['F6 Mark','F7 Copy selection','F8 Copy all']+(['F9 Copy path'] if path else [])
         if assistant:
             labels.insert(0,'A Ask AI')
         if document and top+h<len(lines):
             labels.insert(0,'Down Back to bottom')
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
         k = bar.dispatch(getkey(),getkey).upper()
+        mouse = pointer(k)
+        if mouse:
+            kind,x,y = mouse
+            row = y-3-int(bool(path or document))
+            if kind=='DOWN':
+                dragging = 0<=row<h and top+row<len(lines) and 2<=x<w+2
+            if dragging:
+                cursor = min(len(lines)-1,top+max(0,min(h-1,row)))
+                col = min(len(lines[cursor]),left+max(0,x-2))
+                if kind=='DOWN':
+                    anchor = cursor,col
+                    marking = False
+                if kind=='UP':
+                    dragging = False
+            message = ''
+            continue
+        if k=='F6':
+            marking = not marking
+            anchor = (cursor,col) if marking else None
+            message = 'Marking | move with arrows, F7 copies' if marking else ''
+            continue
+        if k=='F7':
+            message = copy_system(selection_text(lines,first,last,copy_text)) if first!=last else 'Drag or press F6 then move to select'
+            continue
+        shifted = k.startswith('SHIFT+')
+        k = k.removeprefix('SHIFT+')
+        if k in ('LEFT','RIGHT','UP','DOWN','PGUP','PGDN','HOME','END'):
+            message = ''
+            if shifted and anchor is None:
+                anchor = cursor,col
+            elif not shifted and not marking:
+                anchor = None
+            if k in ('LEFT','RIGHT'):
+                col = max(0,min(len(lines[cursor]),col+(1 if k=='RIGHT' else -1)))
+            elif (shifted or marking) and k in ('HOME','END'):
+                col = 0 if k=='HOME' else len(lines[cursor])
+                k = ''
+            left = max(0,min(col,max(left,col-w+1)))
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):
@@ -1138,29 +1262,36 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
             message = document.save_as()
             path_offset = 0
             continue
-        if k in ('LEFT','RIGHT') and (path or document):
+        if k in ('LEFT','RIGHT') and not (marking or shifted) and (path or document):
             path_offset += -4 if k=='LEFT' else 4
-        if document and k=='DOWN' and top+h<len(lines):
+        if document and not (shifted or marking) and k=='DOWN' and top+h<len(lines):
             k='END'
         if review and k in ('S','E'):
             return k
         if assistant and k in ("A","@"):
-            assistant(cursor)
+            with mouse_tracking(False):
+                assistant(cursor)
             continue
         if files and k in ('F','U'):
             return k
         cursor = move(k, cursor, h, len(lines))
-        left += {'LEFT':-1,'RIGHT':1}.get(k, 0)
+        col = min(col,len(lines[cursor]))
+        if k in ('UP','DOWN','PGUP','PGDN','HOME','END'):
+            left = min(left,col)
         if k in ('TAB','N','P') and hits:
             indexes = sorted(hits, reverse=k == 'P')
             cursor = next((i for i in indexes if (i < cursor if k == 'P' else i > cursor)), indexes[0])
-            left = hits[cursor][0][0]-w//2
+            anchor = None
+            marking = False
+            col = hits[cursor][0][0]
+            left = col-w//2
         if k in ('/','C','R'):
             if k == '/':
                 if VT:
                     print('\033[?25h', end='')
                 try:
-                    query = input('\nFind > ')[:128]
+                    with mouse_tracking(False):
+                        query = input('\nFind > ')[:128]
                 finally:
                     if VT:
                         print('\033[?25l', end='')
@@ -1173,7 +1304,10 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
                 message = ''
                 if hits:
                     cursor = min(hits)
-                    left = hits[cursor][0][0]-w//2
+                    anchor = None
+                    marking = False
+                    col = hits[cursor][0][0]
+                    left = col-w//2
             except ValueError:
                 hits, message = {}, 'Invalid regex or search timed out'
 

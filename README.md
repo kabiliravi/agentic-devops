@@ -115,7 +115,8 @@ request to the displayed provider and generate a draft. E, Q or Esc returns with
 sending. Tab switches fields in the returned draft. Enter reviews the commit and
 Y approves it.
 Cancelling AI keeps manual text. Review and edit the draft before committing.
-Other Git writes use APPLY. Cancelling a commit leaves the staged files intact.
+In the browser, S and U use [y/N]. Press Y to proceed or Enter to cancel.
+For inline prompts marked [Tab fills], Tab completes the required word and Enter submits it. Cancelling a commit leaves the staged files intact.
 The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
 otherwise the highlighted file or changes under the highlighted folder. Space toggles a file or folder. Use **+ Check all** or **- Uncheck all** in either view,
@@ -149,7 +150,7 @@ Press **G** in the browser or preview, or **Ctrl+G** in edit mode.
 Save changes before using Git. Choose F for the current file, S to mark changes,
 M for marked files or A for every change, including new files and deletions.
 Review V diff or H history, then D stage and M commit for the same scope.
-U unstages selected paths while keeping working files. Review every APPLY prompt.
+U unstages selected paths while keeping working files. Review the paths before confirming.
 P pushes the branch and can publish earlier commits too. Confirm the branch, review
 outgoing commits against the local tracking ref, and verify the remote SHA after pushing.
 

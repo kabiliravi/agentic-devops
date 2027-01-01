@@ -48,6 +48,7 @@ REASONS = {
     'timeout': 'Timed out. Verify local and remote state before retrying.',
     'verification': 'Command succeeded but verification did not complete. Inspect state before retrying.',
     'interrupted': 'Interrupted. Verify state before retrying.',
+    'whitespace': 'Staged whitespace errors. Run git diff --cached --check, edit and stage again.',
     'command': 'Command returned an error. Review the exit code.',
     'unchanged': 'Pull completed. HEAD was already up to date.',
     'updated': 'Pull completed. HEAD changed.',

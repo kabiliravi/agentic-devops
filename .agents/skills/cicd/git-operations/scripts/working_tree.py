@@ -5,6 +5,7 @@ from io import StringIO
 import os
 import sys
 import textwrap
+import re
 from pathlib import Path, PureWindowsPath
 import stat
 import tempfile
@@ -535,6 +536,10 @@ class BrowserDisplay:
                 history.extend(textwrap.wrap(line,width=width,replace_whitespace=False))
             capture.seek(0)
             capture.truncate()
+            match = re.search(r'\bType (APPLY|REVIEWED|TRUST|SETUP)\b',label)
+            completion = match.group(1) if match and not confirm else ''
+            if completion:
+                label += ' [Tab fills]'
             value = ""
             cursor = len(value)
             end = len(history)
@@ -553,12 +558,16 @@ class BrowserDisplay:
                               if not previous or previous[i]!=text),file=self.output,end='',flush=True)
                 previous = page
                 hit = console.key()
-                if confirm and hit=='ENTER':
+                if hit=='TAB' and completion and completion.startswith(value.upper()):
+                    value = completion
+                    cursor = len(value)
                     continue
-                if confirm and hit.upper() in ('Y','N','BACK','ESC'):
+                if confirm and hit=='ENTER' and not label.endswith('[y/N]'):
+                    continue
+                if confirm and hit.upper() in ('Y','N','BACK','ESC','ENTER'):
                     if hit.upper()=='Y':
                         return 'APPLY'
-                    git.run_history.reason(app,'review-cancelled')
+                    git.run_history.reason(app,'review-cancelled' if label.startswith('Commit now') else 'cancelled')
                     raise Jump('BACK')
                 if hit in ('BACK','ESC'):
                     raise Jump('BACK')

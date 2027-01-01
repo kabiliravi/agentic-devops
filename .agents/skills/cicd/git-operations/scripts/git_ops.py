@@ -243,6 +243,9 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
             print('Commit message and comment:',args[args.index('-m')+1],sep='\n')
             if ui.ask('Commit now? Y commit | N cancel',confirm=True) != 'APPLY':
                 raise Jump('BACK')
+        elif action in ('stage','unstage') and vars(ui).get('_commit_input'):
+            if ui.ask(action.capitalize()+' selected changes? [y/N]',confirm=True) != 'APPLY':
+                raise Jump('BACK')
         elif ui.ask('Type APPLY to execute this command') != 'APPLY':
             raise Jump('BACK')
         if guard:
@@ -260,6 +263,8 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
     run_history.step(ui,action,result.returncode,write)
     if not ok:
         code = failure_code(result.stderr)
+        if action=='whitespace' and result.stdout.strip():
+            code = 'whitespace'
         run_history.reason(ui,code)
         if action=='stage' and before_index is not None and index_state(path)==before_index:
             ui.remember('pending',False)

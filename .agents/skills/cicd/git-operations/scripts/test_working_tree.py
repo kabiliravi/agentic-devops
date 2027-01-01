@@ -283,8 +283,8 @@ class WorkTests(unittest.TestCase):
         (self.root/'zzz').write_bytes(b'zzz')
         self.app.data['pending'] = ['commit',*self.app.data['repos'][0]]
         output = io.StringIO()
-        keys = [' ',' ',' ','S','PGUP','PGDN',*'REVIEWED','ENTER',
-                *'APPLY','ENTER','U','BACK','U',*'APPLY','ENTER','X']
+        keys = [' ',' ',' ','S','PGUP','PGDN','r','TAB','ENTER',
+                'y','U','BACK','U','Y','X']
         with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
                 patch.object(tree.console,'size',return_value=(150,14)), \
                 patch.object(tree.console,'key',side_effect=keys), patch('sys.stdout',output):
@@ -298,7 +298,7 @@ class WorkTests(unittest.TestCase):
         self.assertIn('[x] Staged   A   test.txt',text)
         self.assertIn('UNSTAGE | SUCCESS',text)
         self.assertIn('Type REVIEWED',text)
-        prompts = re.findall(r'\x1b\[(\d+);1HType APPLY',text)
+        prompts = re.findall(r'\x1b\[(\d+);1H(?:Stage|Unstage) selected',text)
         self.assertTrue(prompts)
         self.assertEqual(set(prompts),{'19'})
         self.assertEqual(tree.inventory(self.root),{'test.txt':'??','zzz':'??'})
@@ -422,13 +422,22 @@ class WorkTests(unittest.TestCase):
         self.assertNotIn('\x1b[2J',text)
         return text
 
+    def test_changes_confirmation_and_whitespace(self):
+        (self.root/'new').write_bytes(b'trailing  \n')
+        text = self.inline_session(['C','+','S','ENTER','S','n','X'])
+        self.assertIn('Stage selected changes? [y/N]',text)
+        self.assertEqual(tree.inventory(self.root)['new'],'??')
+        text = self.inline_session(['C','+','S','Y','M','X'])
+        self.assertIn('Staged whitespace errors',text)
+        self.assertEqual(tree.inventory(self.root)['new'],'A ')
+
     def test_checking_is_independent_of_staging(self):
         path = self.root/'DEPLOYMENT.md'
         path.write_bytes(b'old\n')
         self.git('add','.')
         self.git('commit','-m','base')
         path.write_bytes(b'new\n')
-        text = self.inline_session([' ','M','S',*'APPLY','ENTER','X'])
+        text = self.inline_session([' ','M','S','y','X'])
         self.assertIn('Checked files are unstaged',text)
         self.assertIn('[x] Unstaged  M  DEPLOYMENT.md',text)
         self.assertIn('[x] Staged   M   DEPLOYMENT.md',text)
@@ -450,7 +459,7 @@ class WorkTests(unittest.TestCase):
         self.assertIn('Comment (optional)',out)
         self.assertEqual(self.git('log','-1','--format=%B').strip(),'test: Add case\n\nReason for test')
         self.assertEqual(tree.inventory(self.root)['DEPLOYMENT.md'],' M')
-        self.inline_session(['+','S',*'APPLY','ENTER','M',*'docs: explain','ENTER','Y','X'])
+        self.inline_session(['+','S','y','M',*'docs: explain','ENTER','Y','X'])
         self.assertFalse(self.git('status','--porcelain'))
 
     def test_inline_ai_draft_selected_and_editable(self):
@@ -483,7 +492,7 @@ class WorkTests(unittest.TestCase):
             with patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
                     patch.object(tree.git,'call',side_effect=local_transport):
                 out = self.inline_session(['A',*'Initial','ENTER','Y',
-                    'P',*'APPLY','ENTER','L',*'APPLY','ENTER','X'])
+                    'P','TAB','ENTER','L',*'APPLY','ENTER','X'])
             self.assertIn('PUSH | SUCCESS',out)
             self.assertIn('PULL | SUCCESS',out)
             self.assertEqual(self.git('rev-parse','HEAD'),self.git('--git-dir',str(remote),'rev-parse','main'))

@@ -34,7 +34,7 @@ class Greeting(unittest.TestCase):
 
     def test_lost_connection(self):
         app = Mock(data={})
-        app.ask.side_effect = ['qa.example.com','3306','tester','','dummy']
+        app.ask.side_effect = ['qa.example.com','3306','tester','','','dummy']
         error = Exception('reset dummy')
         error.errno = 2055
         with (patch.object(db_client,'Vault'),patch.object(db_client,'receipt'),
@@ -67,7 +67,7 @@ class Greeting(unittest.TestCase):
 
     def test_remote_failure_before_password(self):
         app = Mock(data={})
-        app.ask.side_effect = ['db.example.com','3306','user','','']
+        app.ask.side_effect = ['db.example.com','3306','user','','','']
         with patch.object(db_client,'receipt'),patch.object(db_client.core,'connect') as connect,patch.object(
                 mysql_check,'probe',return_value=('issuer','untrusted')):
             db_client.client(app,'mysql')
@@ -80,6 +80,38 @@ class Greeting(unittest.TestCase):
         with patch.object(db_client,'receipt'),patch.object(mysql_check,'probe',side_effect=[
                 ('hostname','wrong name'),('issuer','unknown issuer'),('verified','OK')]) as check:
             c = mysql_check.direct(app,'wrong.example','3306','user','')
-        check.assert_called_with('db.example.com',3307,__file__)
+        check.assert_called_with('db.example.com',3307,__file__,'VERIFY_IDENTITY')
         self.assertTrue(c['tls'])
         self.assertEqual(c['ca'],__file__)
+
+
+class SSLModes(unittest.TestCase):
+    def test_consent(self):
+        for answers,expected in [([''],'VERIFY_IDENTITY'),(['r','','x'],None),
+                                 (['c','y'],'VERIFY_CA'),(['r','Y'],'REQUIRED')]:
+            app = Mock()
+            app.ask.side_effect = answers
+            self.assertEqual(mysql_check.choose_mode(app),expected)
+
+    def test_saved_mode(self):
+        import db_core
+        for mode in ('VERIFY_IDENTITY','VERIFY_CA','REQUIRED'):
+            c = db_core.profile('mysql','db.example.com',3306,'user','mysql',True,'',mode)
+            self.assertEqual(db_core.mysql_mode(db_core.profile(**c)),mode)
+
+    def test_required_blocks_plaintext_before_login(self):
+        import db_core
+        login = Mock()
+        class Driver:
+            def __init__(self):
+                self._do_handshake()
+                login()
+
+            def _do_handshake(self):
+                self._client_flags = 0
+
+        modules = {'mysql.connector.connection':Mock(MySQLConnection=Driver),
+                   'mysql.connector.constants':Mock(ClientFlag=Mock(SSL=2048))}
+        with patch.dict('sys.modules',modules), self.assertRaisesRegex(ValueError,'before authentication'):
+            db_core.required_connection()
+        login.assert_not_called()

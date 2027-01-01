@@ -524,8 +524,8 @@ def connection_rows(profiles):
         address = endpoint(c)
         if not address.startswith('mongodb+srv://'):
             address = c['engine']+'://'+address
-        tls = 'yes' if c['tls'] else 'no'
-        rows[f"{i:3} | {tls:3} | {c['auth']:<12} | {address}"] = c
+        tls = core.mysql_mode(c) if c['engine']=='mysql' else ('yes' if c['tls'] else 'no')
+        rows[f"{i:3} | {tls:<15} | {c['auth']:<12} | {address}"] = c
     return rows
 
 
@@ -536,7 +536,7 @@ def explorer(app,engine,show_empty=False):
         rows = connection_rows(profiles)
         if any(c['engine']!=engine for c in rows.values()):
             raise ValueError('Unexpected engine in saved connections.')
-        key,row = pick(app,'Connections | # | TLS | Auth DB      | Connection string',list(rows),
+        key,row = pick(app,'Connections | # | TLS mode        | Auth DB      | Connection string',list(rows),
                        {'N':'New','E':'Edit as new','D':'Forget'})
         if not key:
             return None,False
@@ -606,10 +606,14 @@ def client(app,engine,manage=False):
         auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' and user else ('admin' if not user else 'mysql')
         settings = local_tls(engine,host,port)
         if engine=='mysql' and not core.loopback(host):
-            from mysql_check import direct
-            prior = old.get('ca','') if old.get('host')==host and str(old.get('port'))==str(port) else ''
-            ca = app.ask('Trusted provider CA PEM file or folder (blank for system trust)',default=prior)
-            c = direct(app,host,port,user,ca)
+            from mysql_check import direct,choose_mode
+            same = old.get('host')==host and str(old.get('port'))==str(port)
+            prior = old.get('ca','') if same else ''
+            mode = choose_mode(app)
+            if not mode:
+                return
+            ca = '' if mode=='REQUIRED' else app.ask('Trusted provider CA PEM file or folder (blank for system trust)',default=prior)
+            c = direct(app,host,port,user,ca,mode)
             if not c:
                 return
         else:
@@ -621,6 +625,8 @@ def client(app,engine,manage=False):
             c = core.profile(engine,host,port,user,auth,tls,ca)
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
+    if engine=='mysql':
+        print('MySQL SSL mode',core.mysql_mode(c))
     vault = Vault('Database login',c)
     password = None
     allow = bool(c['user']) and os.getenv('SKILL_NO_VAULT')!='1'
@@ -669,7 +675,7 @@ def client(app,engine,manage=False):
             elif 'reset' in reason or '10054' in reason:
                 hint = ' TCP connection reset by the peer or an intermediary.'
             receipt(app,'mysql-connect-'+str(exc.errno),False)
-            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None))
+            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port'],c['ca'] if c['tls'] else None,core.mysql_mode(c)))
             return
         if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
                 and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):

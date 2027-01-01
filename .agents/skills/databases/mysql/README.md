@@ -17,7 +17,7 @@ available for reuse or choose a different folder. Files are plaintext and never 
 ## Walk through the task
 
 1. Choose **D** to check MySQL Connector/Python 9.2+. B also offers installation when the driver is missing. Tab fills INSTALL and Enter confirms each reviewed step. If pip is missing, the launcher offers a temporary installer environment when ensurepip is available, or a system python3-pip install on supported Linux targets. Review any sudo or package-manager prompt. The driver downloads into a private user directory. B continues to sign-in after verification. Use Python 3.10+, a trusted package index and compatible wheels.
-2. Choose **B** and enter the database host, port (default 3306), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
+2. Choose **B** and enter the database host, port (default 3306), user and hidden password. For MongoDB also supply the authentication database. Remote connections require TLS and default to certificate and hostname verification. Specify a trusted CA file when necessary.
 3. After successful authentication choose Y to allow encrypted auto-login. The last valid host and port are remembered even if login fails. Enter a database username, separate from SSH. J or B opens the connection explorer after a successful login. Enter reconnects, N adds a server, E edits a copy, D forgets a profile and / searches. The grid hides usernames and passwords. Usernames are stored in the local profile. Password reuse requires the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** opens the same explorer. An expired password needs re-entry.
 4. Select a database, then one of its tables and views. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.
 5. Use **A** for administration templates or **E** for an editable command batch. Check your account and destination. Use a read-only account for exploration.
@@ -122,8 +122,7 @@ MySQL uses the mysqld section of a standard native configuration. This changes c
 From the MySQL menu choose **T** to read the classic MySQL greeting without
 sending credentials. Error 2055 means the connection was lost. The browser
 rechecks the endpoint once and reports TCP, greeting and TLS advertisement
-separately from authentication. For remote connections T requests TLS
-and verifies the certificate chain and hostname using system trust or a trusted
+separately from authentication. For remote connections T asks for the SSL mode and by default verifies the certificate chain and hostname using system trust or a trusted
 CA PEM. The test stops before login. A failed login uses the same CA setting
 for its diagnostic. For an issuer error obtain the public CA from the server
 administrator. For a name mismatch check the server certificate SAN.
@@ -136,7 +135,16 @@ For a publicly trusted certificate leave the CA field blank. For private trust
 enter the absolute path of the provider's public CA bundle in PEM format or
 choose its folder to browse certificate files. Never supply a private key.
 
-The new connection wizard verifies TLS before requesting a password. Use
+Choose the SSL mode after entering your username. **T** also tests these modes without a password.
+
+- **Enter / V** selects VERIFY_IDENTITY (recommended). Checks the chain and hostname.
+- **C** selects VERIFY_CA. Checks the chain only. A different host with a trusted certificate could impersonate the server.
+- **R** selects REQUIRED. Requires encryption and skips certificate and hostname checks. No CA file is needed. An impostor could steal credentials and data. Only use on a trusted network if you accept this risk.
+
+Confirm either weaker mode with **Y**. Remote connections never retry in plaintext.
+The explorer shows the saved mode. Reconnect, backup and restore use that mode.
+
+The wizard tests TLS before requesting a password. On failure use **M** to change mode,
 **C** to select another CA, **H** to correct the endpoint or **R** to retry.
 A name mismatch requires a DNS name covered by the certificate or a corrected
 server certificate. Contact the provider if the chain is incomplete. Once TLS

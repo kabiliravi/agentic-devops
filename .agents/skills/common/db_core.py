@@ -20,7 +20,11 @@ def loopback(host):
         return False
 
 
-def profile(engine,host,port,user,auth,tls,ca=''):
+def mysql_mode(c):
+    return c.get('ssl_mode') or ('VERIFY_IDENTITY' if c['tls'] else 'DISABLED')
+
+
+def profile(engine,host,port,user,auth,tls,ca='',ssl_mode=None):
     srv = engine=='mongodb' and host.startswith('mongodb+srv://')
     if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
         raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
@@ -36,7 +40,33 @@ def profile(engine,host,port,user,auth,tls,ca=''):
         from pathlib import Path
         if not Path(ca).is_absolute() or not Path(ca).is_file():
             raise ValueError('Use an absolute path to an existing CA file.')
-    return dict(engine=engine,host=host,port=int(port),user=user,auth=auth,tls=tls,ca=ca)
+    result = dict(engine=engine,host=host,port=int(port),user=user,auth=auth,tls=tls,ca=ca)
+    if ssl_mode is not None:
+        if engine!='mysql' or not tls or ssl_mode not in ('VERIFY_IDENTITY','VERIFY_CA','REQUIRED'):
+            raise ValueError('Invalid TLS mode for this connection.')
+        if ssl_mode=='REQUIRED' and ca:
+            raise ValueError('Choose a verified mode to use a CA.')
+        if ssl_mode!='VERIFY_IDENTITY':
+            result['ssl_mode'] = ssl_mode
+    return result
+
+
+def required_connection(**options):
+    from mysql.connector.connection import MySQLConnection
+    from mysql.connector.constants import ClientFlag
+
+    class RequireTLS(MySQLConnection):
+        def _do_handshake(self):
+            # Connector/Python 9.x otherwise clears SSL and continues to login.
+            super()._do_handshake()
+            if not self._client_flags & ClientFlag.SSL:
+                raise ValueError('Server did not offer TLS. Login stopped before authentication.')
+
+    connection = RequireTLS(**options)
+    if not connection.is_secure:
+        connection.close()
+        raise ValueError('TLS required. Connection closed.')
+    return connection
 
 
 def connect(config,password):
@@ -46,9 +76,11 @@ def connect(config,password):
     opts = dict(host=c['host'],port=c['port'],password=password)
     if c['engine']=='mysql':
         import mysql.connector
-        db = mysql.connector.connect(**opts,user=c['user'],autocommit=True,
+        mode = mysql_mode(c)
+        factory = required_connection if mode=='REQUIRED' else mysql.connector.connect
+        db = factory(**opts,user=c['user'],autocommit=True,
             connection_timeout=12,allow_local_infile=False,ssl_disabled=not c['tls'],
-            ssl_verify_cert=c['tls'],ssl_verify_identity=c['tls'],ssl_ca=c['ca'] or None)
+            ssl_verify_cert=mode in ('VERIFY_CA','VERIFY_IDENTITY'),ssl_verify_identity=mode=='VERIFY_IDENTITY',ssl_ca=c['ca'] or None)
         return MySQL(db)
     from pymongo import MongoClient
     if c['host'].startswith('mongodb+srv://'):

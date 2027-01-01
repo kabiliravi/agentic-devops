@@ -66,8 +66,7 @@ MySQL uses the mysqld section of a standard native configuration. This changes c
 From the MySQL menu choose **T** to read the classic MySQL greeting without
 sending credentials. Error 2055 means the connection was lost. The browser
 rechecks the endpoint once and reports TCP, greeting and TLS advertisement
-separately from authentication. For remote connections T requests TLS
-and verifies the certificate chain and hostname using system trust or a trusted
+separately from authentication. For remote connections T asks for the SSL mode and by default verifies the certificate chain and hostname using system trust or a trusted
 CA PEM. The test stops before login. A failed login uses the same CA setting
 for its diagnostic. For an issuer error obtain the public CA from the server
 administrator. For a name mismatch check the server certificate SAN.
@@ -80,7 +79,16 @@ For a publicly trusted certificate leave the CA field blank. For private trust
 enter the absolute path of the provider's public CA bundle in PEM format or
 choose its folder to browse certificate files. Never supply a private key.
 
-The new connection wizard verifies TLS before requesting a password. Use
+Choose the SSL mode after entering your username. **T** also tests these modes without a password.
+
+- **Enter / V** selects VERIFY_IDENTITY (recommended). Checks the chain and hostname.
+- **C** selects VERIFY_CA. Checks the chain only. A different host with a trusted certificate could impersonate the server.
+- **R** selects REQUIRED. Requires encryption and skips certificate and hostname checks. No CA file is needed. An impostor could steal credentials and data. Only use on a trusted network if you accept this risk.
+
+Confirm either weaker mode with **Y**. Remote connections never retry in plaintext.
+The explorer shows the saved mode. Reconnect, backup and restore use that mode.
+
+The wizard tests TLS before requesting a password. On failure use **M** to change mode,
 **C** to select another CA, **H** to correct the endpoint or **R** to retry.
 A name mismatch requires a DNS name covered by the certificate or a corrected
 server certificate. Contact the provider if the chain is incomplete. Once TLS

@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from db_core import PORTS
+from db_core import PORTS, mysql_mode
 
 DRIVERS = {'mysql':'mysql-connector-python>=9.2,<10','mongodb':'pymongo>=4.8,<5'}
 IMAGES = {'mysql':'mysql:8.4','mongodb':'mongo:8.0'}
@@ -91,7 +91,7 @@ def transfer(app,c,password,name,restore):
             config.write_text('[client]\npassword='+json.dumps(password,ensure_ascii=False)+'\n',encoding='utf8')
             args = [exe,'--defaults-file='+str(config),'--protocol=TCP','--host='+c['host'],
                     '--port='+str(c['port']),'--user='+c['user'],
-                    '--ssl-mode='+('VERIFY_IDENTITY' if c['tls'] else 'DISABLED')]
+                    '--ssl-mode='+mysql_mode(c)]
             if c['ca']:
                 args.append('--ssl-ca='+c['ca'])
             args += (['--binary-mode','--local-infile=0','--one-database'] if restore else

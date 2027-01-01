@@ -74,7 +74,7 @@ def colors(line, lang):
     return styles
 
 
-def code_view(title, name, buf, *, editable=False, git=False, working=False, saved=None):
+def code_view(title, name, buf, *, editable=False, git=False, working=False, saved=None, new_file=False):
     """Return an action to the caller, which owns file I/O and Git approvals."""
     try:
         import skill_ui as ui
@@ -85,12 +85,12 @@ def code_view(title, name, buf, *, editable=False, git=False, working=False, sav
     buf.git = git
     buf.working = working
     initial = buf.text if saved is None else saved
-    buf.readonly = buf.text==initial
+    buf.readonly = not new_file and buf.text==initial
     buf.action = ''
     if not (ui.VT and sys.stdin.isatty() and sys.stdout.isatty()):
-        print(title,buf.language,'READ ONLY',buf.text,sep='\n')
+        print(title,buf.language,'NEW FILE' if new_file else 'READ ONLY',buf.text,sep='\n')
         choices = ('E Edit ' if editable else '')+('G Git ' if git else '')+('W Working copy ' if working else '')
-        choice = input(choices+'Q Back > ').upper() if choices else 'Q'
+        choice = 'E' if new_file else input(choices+'Q Back > ').upper() if choices else 'Q'
         if editable and choice=='E':
             value = _edit(title,buf.text,buf.limit,buf)
             if isinstance(value,str):

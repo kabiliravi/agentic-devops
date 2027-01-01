@@ -67,6 +67,11 @@ Git status columns show index and worktree changes. M means modified, A added,
 D deleted and ?? untracked. A star marks a folder with changes. Use C for changes only,
 / to find a path and Space to mark files across folders. B goes up and Q exits.
 
+Press **N** to create a file in the current folder. Enter a filename and type directly
+in the editor. Ctrl+S creates the UTF-8 file, even when empty. Ctrl+X cancels before
+saving. Existing files are never replaced by New file. Git shows new files as ??
+until staged, unless ignored.
+
 Press **E** on a working file to edit. Use Ctrl+S to save and return to preview, Ctrl+X
 to cancel, Ctrl+W to find, Ctrl+L for a line, Ctrl+Z to undo and Ctrl+R to redo.
 F10 opens the menus for selection, cut, copy, paste, indentation, duplicate lines and

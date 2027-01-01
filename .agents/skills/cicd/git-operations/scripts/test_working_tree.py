@@ -124,3 +124,40 @@ class WorkTests(unittest.TestCase):
         with patch.object(tree.console,'key',side_effect=[' ','DOWN','DOWN',' ','ENTER']):
             tree.browse(self.app,str(self.root),marks,selecting=True)
         self.assertEqual(marks,{'a','c'})
+
+    def test_new_in_subfolder(self):
+        scripts = self.root/'scripts'
+        scripts.mkdir()
+        (scripts/'old.py').write_text('old')
+        self.app.ask.return_value = 'new file.py'
+        with patch.object(tree.console,'VT',False), patch.object(tree.console,'key',side_effect=['ENTER','N','Q']), \
+                patch('builtins.input',side_effect=['print(42)','.','Q']):
+            tree.browse(self.app,str(self.root))
+        self.assertEqual((scripts/'new file.py').read_bytes(),b'print(42)')
+        self.assertEqual(tree.inventory(self.root)['scripts/new file.py'],'??')
+
+    def test_new_editor_cancel_or_save_empty(self):
+        from contextlib import nullcontext
+        import io
+        import sys
+        output = io.StringIO()
+        output.isatty = lambda: True
+        keys = iter(['x','\x18','y','\r','\x13','q'])
+        with patch.object(tree.console,'VT',True), patch.object(tree.console,'preferences',return_value={}), \
+                patch.object(ed,'keyboard',side_effect=lambda:nullcontext(lambda:next(keys))), \
+                patch.object(sys.stdin,'isatty',return_value=True), patch('sys.stdout',output):
+            tree.open_file(self.app,self.root,'draft.py',set(),new=True)
+            self.assertFalse((self.root/'draft.py').exists())
+            tree.open_file(self.app,self.root,'empty.py',set(),new=True)
+        self.assertEqual((self.root/'empty.py').read_bytes(),b'')
+        self.assertIn('EDIT | Python | New file',output.getvalue())
+
+    def test_new_never_replaces_existing_files(self):
+        tree.new_path(self.root,'','demo.py')
+        (self.root/'demo.py').write_bytes(b'original')
+        with self.assertRaises(ValueError):
+            tree.create_file(self.root,'demo.py',b'other')
+        self.assertEqual((self.root/'demo.py').read_bytes(),b'original')
+        for leaf in ('../test','sub/test','.git','CON','x:stream','file.'):
+            with self.assertRaises(ValueError):
+                tree.new_path(self.root,'',leaf)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Working-tree browser and reviewed Git actions for literal paths."""
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import stat
 import tempfile
 
@@ -184,8 +184,32 @@ def actions(app,root,current,marked):
             print(error)
 
 
-def open_file(app,root,name,marked):
-    original = checked(root,name).read_bytes()
+def new_path(root,prefix,leaf):
+    parent = root/prefix
+    if (not leaf or not leaf.isprintable() or leaf!=leaf.strip() or leaf.endswith('.')
+            or leaf.lower()=='.git' or any(c in leaf for c in '/\\:*?"<>|')
+            or PureWindowsPath(leaf).is_reserved()):
+        raise ValueError('Enter a single valid filename without a folder or drive.')
+    if (not parent.is_dir() or parent.resolve()!=parent or not parent.is_relative_to(root)
+            or '..' in Path(prefix).parts or '.git' in [p.lower() for p in Path(prefix).parts]):
+        raise ValueError('Choose a directory inside this checkout.')
+    target = parent/leaf
+    if os.path.lexists(target):
+        raise ValueError('That name already exists. Open it with Enter or choose another name.')
+    return target
+
+
+def create_file(root,name,data):
+    if len(data)>LIMIT:
+        raise ValueError('Encoded file exceeds 1 MiB.')
+    target = new_path(root,Path(name).parent,Path(name).name)
+    # Exclusive creation also protects against a competing save since the prompt.
+    with target.open('xb') as out:
+        out.write(data)
+
+
+def open_file(app,root,name,marked,*,new=False):
+    original = b'' if new else checked(root,name).read_bytes()
     try:
         text,encode = decode(original)
     except ValueError:
@@ -195,15 +219,20 @@ def open_file(app,root,name,marked):
     buf = editor.Buffer(text,LIMIT)
     buf.pos = 0
     while True:
-        action = editor.code_view(str(root/name),name,buf,editable=True,git=True,saved=text)
+        title = ('New file | ' if new else '')+str(root/name)
+        action = editor.code_view(title,name,buf,editable=True,git=True,saved=text,new_file=new)
         if not action:
             return
-        if buf.text!=text:
+        if new or buf.text!=text:
             if action=='GIT' and app.ask('Unsaved changes. Type SAVE before Git')!='SAVE':
                 continue
             try:
                 data = encode(buf.text)
-                save(root,name,original,data)
+                if new:
+                    create_file(root,name,data)
+                    new = False
+                else:
+                    save(root,name,original,data)
             except (ValueError,OSError) as error:
                 buf.message = str(error)
                 print(error)
@@ -211,6 +240,8 @@ def open_file(app,root,name,marked):
                 continue
             original,text = data,buf.text
             buf.message = 'Saved '+name
+            if git.call(['git','check-ignore','-q','--',name],root).returncode==0:
+                buf.message += ' | Ignored by Git, hidden in the browser'
         if action=='GIT':
             actions(app,root,name,marked)
 
@@ -220,6 +251,7 @@ def browse(app,folder,marked=None,selecting=False):
     if marked is None:
         marked = set()
     prefix = query = ''
+    focus = None
     changes = selecting
     cursor = 0
     while True:
@@ -238,6 +270,9 @@ def browse(app,folder,marked=None,selecting=False):
             else:
                 nodes[part] = status
         items = sorted(nodes,key=lambda n:(not n.endswith('/'),n.casefold()))
+        if focus in items:
+            cursor = items.index(focus)
+        focus = None
         cursor = max(0,min(cursor,len(items)-1))
         with console.screen():
             while True:
@@ -255,7 +290,7 @@ def browse(app,folder,marked=None,selecting=False):
                     else:
                         lines.append(('>' if i==cursor else ' ')+line)
                 title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-                hints = ['Enter Open','Space Mark','C Changes','/ Find','G Git','R Refresh','B Up','Q Exit']
+                hints = ['Enter Open','N New file','Space Mark','C Changes','/ Find','G Git','R Refresh','B Up','Q Exit']
                 if selecting:
                     hints = ['Space Mark','Enter Done','/ Find','B Back']
                 if not items:
@@ -274,6 +309,18 @@ def browse(app,folder,marked=None,selecting=False):
         if selecting and k in ('ENTER','B','BACK','ESC'):
             return
         if selecting and k in ('C','G'):
+            continue
+        if k=='N' and not selecting:
+            leaf = app.ask('New filename in '+str(root/prefix)+' (blank cancels)')
+            if leaf:
+                try:
+                    target = new_path(root,prefix,leaf)
+                    open_file(app,root,prefix+leaf,marked,new=True)
+                    if target.is_file():
+                        changes,query,focus = False,'',leaf
+                except (ValueError,OSError) as error:
+                    print(error)
+                    app.ask('Press Enter to return')
             continue
         if k in ('Q','X'):
             return

@@ -194,16 +194,31 @@ not shell expressions. Only run trusted commands.
 
 ## Edit data and build queries
 
-Open a collection with Enter. In the data grid use **I** to insert, **U** to update
-the highlighted record and **D** to delete it. Review the target and values,
-press **Q** to leave the preview and confirm with **Y**. Enter cancels.
-Confirmed writes take effect immediately. Press **R** to refresh. Filters can
-hide newly inserted records. **C** clears them.
+Open a collection with Enter. **I** adds a draft row above the grid. **U** edits
+the highlighted record. **Enter** opens JSON detail with fixed field names.
+**V** switches views without losing changes. Use arrows or Tab to move,
+**Enter** to edit a value, **Ctrl+U** to clear text, then Enter or Tab to accept.
+Password fields are masked. Enter a replacement or Esc to keep the old value.
 
-For insert or update type one Extended JSON object and press **Ctrl+S**.
-For example, use `{"status":"active"}` to set a field. Update leaves omitted
-fields alone and replaces supplied top-level values. Omit _id on update.
-Updates and deletes match _id and the displayed snapshot.
+- **Z / Y** undo and redo accepted edits. **R** restores the selected field to
+  its original loaded value. **N** sets null where permitted.
+- **S** or **Ctrl+S** reviews the draft. **Y** writes one record. Enter returns
+  to editing. **Esc** exits a picker or cell first, then cancels the draft.
+- **Space** toggles a checkbox. **+ / -** step numbers. Up and Down also
+  step a number while typing. **C** opens a picker for recognized temporal
+  fields. Move by day or week with arrows and by month with PgUp/PgDn.
+  Enter accepts the day. In the clock choose a component with Left/Right,
+  adjust with Up/Down and accept with Enter.
+- **D** in the original grid reviews a deletion with separate confirmation.
+  After saving, **R** reloads and **C** clears filters that may hide a new row.
+  Undo history lasts only for the current draft.
+
+MongoDB generates _id. New documents use sampled field names as suggestions.
+**F3** adds a field on insert. **F6** cycles the type for new or null fields.
+BSON datetimes use YYYY-MM-DD HH:MM:SS in UTC. **L** lets you select a
+collection and search IDs and common name fields to store a reference.
+Use detail view for nested values. Only changed top-level fields are sent.
+Updates and deletes check the original document against the stored version.
 
 ### Create an account from a template
 

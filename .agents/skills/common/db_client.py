@@ -14,6 +14,7 @@ import text_editor
 import db_core as core
 import db_files as files
 import db_workbench as work
+import db_inline
 import run_history
 
 
@@ -151,9 +152,9 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None,record=N
                 return ' | '.join((v[:wid-1]+'?' if len(v)>wid else v).ljust(wid) for v in cells)
             body = ['  '+line(visible)] + [
                 ('> ' if i==pos else '  ')+line(row.get(k,'') if row.get(k,'') is not None else 'NULL' for k in visible)
-                for i,row in enumerate(rows)]
+                for i,row in enumerate(map(db_inline.masked,rows))]
             status = f'Page {offset//size+1} | {len(rows)} rows | {len(cols)} columns | Left/Right | ? Help'
-            hints = ['Enter Detail','PgUp/PgDn','B Back']
+            hints = ['Enter Edit JSON' if record else 'Enter Detail','PgUp/PgDn','B Back']
             if view:
                 status += f' | {len(view.conditions)} {view.mode} | Search {view.search} | Sort {view.sort}'
                 hints.extend(['/ Search','F Filter','S Sort','C Clear','E Editor','M Metadata','R Reload'])
@@ -164,8 +165,10 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None,record=N
             hit = key_frame(title,body if rows else ['No matching rows'],status,hints,pos,len(rows))
             if hit in ('B','ESC','BACK','Q','X'):
                 return False
+            if record and hit in ('ENTER','') and rows:
+                hit = 'DETAIL'
             if hit in ('ENTER','') and rows:
-                notice(title,json.dumps(rows[pos],default=str,indent=2,ensure_ascii=False))
+                notice(title,json.dumps(db_inline.masked(rows[pos]),default=str,indent=2,ensure_ascii=False))
             elif hit in ('LEFT','RIGHT'):
                 left = max(0,left+(1 if hit=='RIGHT' else -1))
             elif hit=='PGDN' and more:
@@ -178,9 +181,9 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None,record=N
                 break
             elif hit in ('UP','DOWN','HOME','END') and rows:
                 pos = ui.move(hit,pos,size,len(rows))
-            elif record and hit in ('I','U','D','G','A'):
+            elif record and hit in ('I','U','D','G','A','DETAIL'):
                 try:
-                    if record(hit,rows[pos] if rows else None,view):
+                    if record(hit,rows[pos] if rows else None,view,rows,pos):
                         if hit=='D' and len(rows)==1:
                             offset = max(0,offset-size)
                         if hit=='I':
@@ -544,13 +547,14 @@ def browse(app,c,password,session):
                 results(app,'Metadata / '+obj,rows)
             if hit=='ENTER':
                 fields = session.fields(name,obj)
-                def record(key,row,view):
+                def record(key,row,view,page,index):
                     if key in ('G','A'):
                         draft = work.draft(app,c,session,name,obj,view,key)
                         if draft:
                             editor(app,c,password,name,obj,draft)
                         return bool(draft)
-                    return work.mutate(app,c,session,name,obj,{'I':'INSERT','U':'UPDATE','D':'DELETE'}[key],row)
+                    return work.mutate(app,c,session,name,obj,{'I':'INSERT','U':'UPDATE','DETAIL':'UPDATE','D':'DELETE'}[key],row,
+                                       context=(page,index,key=='DETAIL',view.fields))
                 grid(app,label+' / '+name+'/'+obj,
                      lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
                      lambda:editor(app,c,password,name,obj),meta,

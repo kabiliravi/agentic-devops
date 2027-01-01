@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import db_core as core
 import db_files as files
+import db_inline
 from db_core import ident
 
 
@@ -36,69 +37,34 @@ def sql_plan(action,name,obj,meta,row,changes):
             tuple(changes.values())+tuple(row[k] for k in fields))
 
 
-def sql_values(app,meta,row):
-    from db_client import pick
-    fields = {m['COLUMN_NAME']:m for m in meta if 'GENERATED' not in m['EXTRA'].replace('DEFAULT_GENERATED','')
-              and not (row and m['COLUMN_KEY']=='PRI')}
-    changes = {}
-    while True:
-        labels = {('* ' if k in changes else '  ')+k+' | '+m['COLUMN_TYPE']+
-                  (' | required' if m['IS_NULLABLE']=='NO' and m['COLUMN_DEFAULT'] is None and
-                   'auto_increment' not in m['EXTRA'] else ''):k for k,m in fields.items()}
-        hit,item = pick(app,'Enter sets a value | omitted fields keep defaults or current values',list(labels),
-                        {'V':'Review','R':'Remove change'})
-        if not hit:
-            return None
-        if hit=='V':
-            return changes
-        if item is None:
-            continue
-        key = labels[item]
-        if hit=='R':
-            changes.pop(key,None)
-        else:
-            value = app.ask(key+' | text, /null for SQL NULL, /empty for empty text, // escapes /')
-            changes[key] = None if value=='/null' else '' if value=='/empty' else value[1:] if value.startswith('//') else value
-
-
-def mutate(app,c,session,name,obj,action,row):
-    from db_client import notice,receipt,safe,text_editor
+def mutate(app,c,session,name,obj,action,row,*,context=None):
+    from db_client import notice,receipt,safe
     sql = c['engine']=='mysql'
     if action not in ('INSERT','UPDATE','DELETE'):
         raise ValueError('Unknown operation.')
     if action!='INSERT' and row is None:
         raise ValueError('Select a row first.')
+    meta = session.metadata(name,obj) if sql else None
     changes = {}
+    if action!='DELETE':
+        changes = db_inline.edit(session,name,obj,meta,None if action=='INSERT' else row,
+                                 context or ([row] if row else [],0,False,tuple(row or {})),app=app)
+        if not changes:
+            return False
     if sql:
-        meta = session.metadata(name,obj)
-        if action!='DELETE':
-            changes = sql_values(app,meta,row if action=='UPDATE' else None)
-            if changes is None:
-                return False
         query,params = sql_plan(action,name,obj,meta,row,changes)
     else:
-        from bson import json_util
         if action!='INSERT' and '_id' not in row:
             raise ValueError('Select a document with an _id.')
         if action!='DELETE':
-            buf = text_editor.Buffer('{\n  \n}',100000)
-            if text_editor.code_view(action+' | JSON fields only | Ctrl+S review | Ctrl+X cancel',
-                                     'document.json',buf,editable=True,new_file=True)!='SAVE':
-                return False
-            changes = json_util.loads(buf.text)
-            if not isinstance(changes,dict):
-                raise ValueError('Enter a single JSON object.')
             files.validate(changes)
-            if action=='UPDATE' and '_id' in changes:
-                raise ValueError('Omit _id. Only supplied fields will be changed.')
-    preview = {'target':[c['host'],c['port'],name,obj],'action':action}
-    if action!='INSERT':
-        preview['selected'] = row
-    if changes:
-        preview['values'] = changes
-    notice('Review '+action+' | Q returns to confirmation',json.dumps(preview,default=str,indent=2,ensure_ascii=False))
-    if app.ask(action+' one record in '+safe(name+'.'+obj)+' now? [y/N]').lower()!='y':
-        return False
+            if '_id' in changes:
+                raise ValueError('The _id is managed by MongoDB.')
+    if action=='DELETE':
+        preview = {'target':[c['host'],c['port'],name,obj],'selected':db_inline.masked(row)}
+        notice('Review DELETE | Q returns to confirmation',json.dumps(preview,default=str,indent=2,ensure_ascii=False))
+        if app.ask('DELETE one record in '+safe(name+'.'+obj)+' now? [y/N]').lower()!='y':
+            return False
     if sql:
         with closing(session.db.cursor(binary=True) if session.maria else session.db.cursor(prepared=True)) as cur:
             cur.execute(query,params)

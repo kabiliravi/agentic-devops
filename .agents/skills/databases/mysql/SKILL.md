@@ -128,17 +128,35 @@ are available in the explorer. **E** edits a copy of a saved connection.
 
 ## Edit data and build queries
 
-Open a table with Enter. In the data grid use **I** to insert, **U** to update
-the highlighted record and **D** to delete it. Review the target and values,
-press **Q** to leave the preview and confirm with **Y**. Enter cancels.
-Confirmed writes take effect immediately. Press **R** to refresh. Filters can
-hide newly inserted records. **C** clears them.
+Open a table with Enter. **I** adds a draft row above the grid. **U** edits
+the highlighted record. **Enter** opens JSON detail with fixed field names.
+**V** switches views without losing changes. Use arrows or Tab to move,
+**Enter** to edit a value, **Ctrl+U** to clear text, then Enter or Tab to accept.
+Password fields are masked. Enter a replacement or Esc to keep the old value.
 
-Select a column with Enter and enter its value. Use /null for SQL NULL,
-/empty for empty text and // for a literal leading slash. **R** omits a
-column and **V** opens the review. Omitted columns use defaults on insert.
-Updates and deletes require a primary key and compare the displayed row.
-The grid binds values as parameters. Use the SQL editor for expressions.
+- **Z / Y** undo and redo accepted edits. **R** restores the selected field to
+  its original loaded value. **N** sets null where permitted.
+- **S** or **Ctrl+S** reviews the draft. **Y** writes one record. Enter returns
+  to editing. **Esc** exits a picker or cell first, then cancels the draft.
+- **Space** toggles a checkbox. **+ / -** step numbers. Up and Down also
+  step a number while typing. **C** opens a picker for recognized temporal
+  fields. Move by day or week with arrows and by month with PgUp/PgDn.
+  Enter accepts the day. In the clock choose a component with Left/Right,
+  adjust with Up/Down and accept with Enter.
+- **D** in the original grid reviews a deletion with separate confirmation.
+  After saving, **R** reloads and **C** clears filters that may hide a new row.
+  Undo history lasts only for the current draft.
+
+Enter dates as YYYY-MM-DD, times as HH:MM:SS and datetimes as YYYY-MM-DD HH:MM:SS.
+The tilde before an auto-increment value marks a MAX + 1 estimate. The database
+assigns the actual key. UUID primary keys stored as CHAR(36), VARCHAR(36) or UUID
+without a default get a generated draft. **G** regenerates an eligible ID.
+**Enter** on a reference searches as you type. Choose with arrows and Enter.
+When there is no declared constraint, a unique matching primary key in another
+table can suggest a lookup for an _id column. Verify the suggested table.
+**F2** types a value directly. Updates and deletes require the primary key,
+check original values and use bound parameters. Omitted insert columns use
+defaults. Use the SQL editor for expressions.
 
 ### Query builder and AI assistant
 

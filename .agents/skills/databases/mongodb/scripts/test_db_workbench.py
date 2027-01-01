@@ -71,12 +71,9 @@ class Workbench(unittest.TestCase):
 
     def test_documents(self):
         self.c.update(engine='mongodb')
-        def edit(title,name,buf,**kwargs):
-            buf.text = '{"title":"new"}'
-            return 'SAVE'
         self.app.ask.return_value = 'y'
-        with patch.dict('sys.modules',{'bson':Mock(json_util=json)}),patch.object(client,'notice'), \
-             patch.object(client,'receipt'),patch.object(client.text_editor,'code_view',side_effect=edit):
+        with patch.object(client,'notice'),patch.object(client,'receipt'), \
+             patch.object(client.db_inline,'edit',return_value={'title':'new'}):
             for op in ('INSERT','UPDATE','DELETE'):
                 w.mutate(self.app,self.c,self.session,'db','t',op,{'_id':12})
         coll = self.session.db['db']['t']

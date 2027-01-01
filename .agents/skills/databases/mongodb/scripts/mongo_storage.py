@@ -173,6 +173,7 @@ def relocate(app):
         for parent in dest.parents:
             if parent.stat().st_uid or parent.stat().st_mode & 0o022:
                 raise ValueError('Destination parents must be root-owned and protected from other writers.')
+    print('Need a backup? Cancel and use M > F while the original service is running, then stop it before relocation.')
     offline()
     suffix = '.before-storage-'+str(time.time_ns())
     backup = str(CONF)+suffix

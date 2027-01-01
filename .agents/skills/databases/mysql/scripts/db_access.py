@@ -12,6 +12,8 @@ import db_core as core
 ACTIONS = ['List accounts','List roles and memberships','Inspect grants','Create user','Set password',
            'Drop user','Create role','Drop role','Grant role','Revoke role','Grant privileges','Revoke privileges']
 
+from db_tools import before_change
+
 
 def password(app):
     value = app.ask('New password',secret=True)
@@ -62,6 +64,8 @@ def mongo_data_access(app,c,session):
     grant = dict(role=role,db=db)
     print('Add',role,'on',db,'to',safe(c['user']),'in admin. Existing roles stay assigned.')
     if app.ask('Grant this data access? [y/N]').lower()!='y':
+        return
+    if not before_change(app,c):
         return
     admin.command({'grantRolesToUser':c['user'],'roles':[grant]})
     receipt(app,'mongodb-data-grant',True)
@@ -184,6 +188,8 @@ def manage(app,c,session,name):
         print(safe(c['host']),c['port'],safe(db or ''),action,safe(plan))
         if app.ask('Apply change now? Check admin recovery access first [y/N]').lower()!='y':
             return
+    if write and not sql and not before_change(app,c):
+        return
     secret = password(app) if action in ('Create user','Set password') else None
     if sql:
         with closing(session.db.cursor()) as cur:
@@ -249,6 +255,8 @@ def secure(app,engine):
                 raise
             print('Anonymous administration denied. Existing users need their MongoDB login. This cannot reset a password.')
             if app.ask('New standalone server with no users or roles? Try first local administrator setup [y/N]').lower()=='y':
+                if not before_change(app):
+                    return
                 user = field(app,'New administrator username')
                 secret = password(app)
                 try:
@@ -259,6 +267,13 @@ def secure(app,engine):
                     notice('First user creation denied','An administrator may already exist. Ask an authorized administrator to use U > Set password.')
                     return
                 notice('Administrator created','User management only. Use B on loopback with authentication database admin, then P for application data access.')
+            elif app.ask('Sign in locally to grant data access to an existing administrator? [y/N]').lower()=='y':
+                user = field(app,'Existing username in admin','admin')
+                secret = app.ask('Database password',secret=True)
+                c = dict(engine=engine,user=user,host=host,port=port,auth='admin',
+                         tls=bool(tls),ca=tls.get('tlsCAFile',''))
+                with local(username=user,password=secret,authSource='admin') as authenticated:
+                    mongo_data_access(app,c,core.Mongo(authenticated))
             else:
                 notice('Existing accounts','Use B with the MongoDB username and the database where it was created. An authorized administrator can use U > Set password.')
             return
@@ -282,6 +297,8 @@ def secure(app,engine):
         print('Anonymous administration is possible. Local admin accounts:',len(users))
         for account in users:
             print('Admin database user:',repr(account['user']))
+        if not before_change(app):
+            return
         user = field(app,'Administrator in admin | existing name or new first administrator')
         existing = next((x for x in users if x['user']==user),None)
         if existing:

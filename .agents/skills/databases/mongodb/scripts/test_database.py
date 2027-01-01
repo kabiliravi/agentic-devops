@@ -187,7 +187,7 @@ class DatabaseTests(unittest.TestCase):
                     tools.transfer(app,c,'dummy-secret','demo',False)
                 path = next(root.rglob('*'+tools.SUFFIX[engine]))
                 self.assertEqual(path.read_bytes(),b'fixture')
-                app.ask.side_effect = [str(path),'RESTORE']
+                app.ask.side_effect = (['VERIFIED'] if engine=='mongodb' else [])+[str(path),'RESTORE']
                 with patch.object(tools.subprocess,'run') as restore:
                     tools.transfer(app,c,'dummy-secret','demo',True)
                     self.assertNotIn('dummy-secret',str(restore.call_args.args))
@@ -214,7 +214,7 @@ class DatabaseTests(unittest.TestCase):
             app.ask.side_effect = [site,'document_defs, forms','n']
             self.assertIsNone(client.create_mongo(app,session,None,[]))
             db.command.assert_not_called()
-            app.ask.side_effect = [site,'document_defs, forms','y']
+            app.ask.side_effect = [site,'document_defs, forms','y','VERIFIED']
             self.assertEqual(client.create_mongo(app,session,None,[]),site)
             self.assertEqual([call.args[0] for call in db.command.call_args_list],
                              [{'create':'document_defs'},{'create':'forms'}])
@@ -223,7 +223,8 @@ class DatabaseTests(unittest.TestCase):
         app = Mock()
         app.ask.side_effect = ['RUN','n']
         config = core.profile('mongodb','localhost',27017,'tester','admin',False)
-        with (patch.object(client,'pick',return_value=('ENTER','Connection status')),
+        with (patch.object(core,'mongo_batch',return_value=[{'connectionStatus':1}]),
+              patch.object(client,'pick',return_value=('ENTER','Connection status')),
               patch.object(client.text_editor,'code_view',return_value='SAVE'),
               patch.object(core,'connect') as connect,patch.object(client,'receipt')):
             client.administer(app,config,'dummy',None,None)

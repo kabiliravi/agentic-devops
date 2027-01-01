@@ -15,6 +15,8 @@ SERVICES = {'mongodb':'mongod.service','mysql':'mysql.service'}
 CONFIGS = {'mongodb':('/etc/mongod.conf',),
            'mysql':('/etc/mysql/mysql.conf.d/mysqld.cnf','/etc/my.cnf','/etc/mysql/my.cnf')}
 
+from db_tools import before_change
+
 
 def config(engine):
     for filename in CONFIGS[engine]:
@@ -239,6 +241,8 @@ def listener(app,engine,*,port_only=False):
     if state!='active':
         print('Applying will start the currently stopped service.')
     print(f'{unit} {old}:{old_port} -> {host}:{port}. Restart disconnects clients. Backup {backup}')
+    if engine=='mongodb' and not before_change(app):
+        return
     if app.ask('Save configuration and restart? [y/N]').lower()!='y':
         return
     if path.resolve()!=path or path.read_text('utf8')!=original:

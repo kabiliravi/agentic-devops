@@ -12,6 +12,8 @@ import db_listener
 
 CONF = Path('/etc/mongod.conf')
 
+from db_tools import before_change
+
 
 def managed(host,port):
     if not sys.platform.startswith('linux') or host not in ('127.0.0.1','localhost') or not CONF.is_file():
@@ -71,6 +73,8 @@ def setup(app):
     print('Require TLS on localhost and 127.0.0.1. Restart disconnects clients. Update all clients before reuse.')
     print('New server certificate valid 365 days. Public CA:',folder+'/ca.pem')
     print('The signing key is temporary. Plan certificate replacement before expiry. Backup:',str(CONF)+suffix)
+    if not before_change(app):
+        return
     if app.ask('Create certificates, require TLS and restart mongod? [y/N]').lower()!='y':
         return
     if not db_listener.verify('mongodb','127.0.0.1',port,sudo):

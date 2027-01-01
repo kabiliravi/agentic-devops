@@ -18,6 +18,8 @@ import db_workbench as work
 import db_inline
 import run_history
 
+from db_tools import before_change
+
 
 def safe(value):
     if isinstance(value,(bytes,bytearray)):
@@ -236,7 +238,7 @@ def results(app,title,rows):
     return grid(app,title+' | PgDn advances, B closes result',lambda _,offset,size:rows[offset:offset+size+1])
 
 
-def exchange_json(app,session,name,obj,view):
+def exchange_json(app,session,name,obj,view,c=None):
     options = ['Save filter','Load filter','Export all matching documents','Import documents by _id']
     sql = isinstance(session,core.MySQL)
     if sql:
@@ -274,6 +276,8 @@ def exchange_json(app,session,name,obj,view):
         print(safe(path), '->',safe(name),safe(obj),len(docs),'documents, ignoring grid filters.')
         print('Update supplied fields by _id or insert. Earlier writes can survive an error.')
         if app.ask('Import documents? [y/N]').lower()!='y':
+            return view
+        if not before_change(app,c):
             return view
         try:
             summary = files.apply_documents(session.db[name][obj],docs)
@@ -357,6 +361,11 @@ def editor(app,c,password,name,obj=None,initial=None):
         if choice.upper()!='RUN':
             continue
         try:
+            if not sql:
+                reads = {'find','count','distinct','listCollections','listDatabases','listIndexes','ping',
+                         'serverStatus','connectionStatus','usersInfo','rolesInfo','dbStats','collStats','buildInfo'}
+                if any(next(iter(cmd)) not in reads for cmd in core.mongo_batch(source)) and not before_change(app,c):
+                    continue
             session = core.connect(c,password)
             with closing(session.db):
                 session.run(name,source,lambda rows:results(app,label,rows))
@@ -435,7 +444,7 @@ def administer(app,c,password,name,obj):
         editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2)+';')
 
 
-def create_mongo(app,session,name,existing):
+def create_mongo(app,session,name,existing,c=None):
     database = name or app.ask('New database name or website UUID (blank cancels)').strip()
     if not database:
         return name
@@ -451,6 +460,8 @@ def create_mongo(app,session,name,existing):
         raise ValueError('Use distinct collection names with letters, digits, underscores or hyphens.')
     print('Create in',database,':',', '.join(names),'. MongoDB creates the database with its first collection.')
     if app.ask('Create these collections? [y/N]').lower()!='y':
+        return name
+    if not before_change(app,c):
         return name
     done = []
     for collection in names:
@@ -491,7 +502,7 @@ def browse(app,c,password,session):
         mongo = c['engine']=='mongodb'
         if mongo:
             actions = {'N':'New collection' if name else 'New database','I':'My access','P':'Grant data access',**actions}
-            actions.update(E='JSON commands',A='Admin templates',W='Create user from file')
+            actions.update(F='Backup all',E='JSON commands',A='Admin templates',W='Create user from file')
         else:
             actions['O']='Open SQL file'
         if name:
@@ -514,6 +525,10 @@ def browse(app,c,password,session):
             name = None
             continue
         try:
+            if hit=='F' and mongo:
+                from db_tools import backup_all
+                backup_all(app,c,password)
+                continue
             if hit=='W' and mongo:
                 work.create_from_file(app,c,session)
                 continue
@@ -523,7 +538,7 @@ def browse(app,c,password,session):
                     editor(app,c,password,name,obj,draft)
                 continue
             if hit=='N' and mongo:
-                name = create_mongo(app,session,name,items)
+                name = create_mongo(app,session,name,items,c)
                 continue
             if hit=='P' and mongo:
                 from db_access import mongo_data_access
@@ -564,7 +579,7 @@ def browse(app,c,password,session):
                 grid(app,label+' / '+name+'/'+obj,
                      lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
                      lambda:editor(app,c,password,name,obj),meta,
-                     lambda v:exchange_json(app,session,name,obj,v),record)
+                     lambda v:exchange_json(app,session,name,obj,v,c),record)
             elif hit=='O':
                 path = files.choose(app,pick,'.sql')
                 if path:

@@ -95,7 +95,7 @@ class AccessTests(unittest.TestCase):
             path.return_value.is_symlink.return_value = False
             path.return_value.stat.return_value = Mock(st_uid=0,st_mode=0o644)
             path.return_value.read_bytes.return_value = b'net: {}'
-            access.secure(answers('operator','y','dummy','dummy','y'),'mongodb')
+            access.secure(answers('SKIP','operator','y','dummy','dummy','y'),'mongodb')
             self.assertEqual(run.call_count,2)
             self.assertEqual(run.call_args.args[0][-2:],['restart','mongod.service'])
             self.assertNotIn('dummy',str(run.call_args_list))
@@ -161,7 +161,7 @@ class DataAccess(unittest.TestCase):
             grant = dict(role=role,db=db)
             self.command.side_effect = [self.info,{'ok':1},{'users':[{'roles':[grant]}]}]
             with patch.object(db_client,'receipt'),patch.object(db_client,'notice'):
-                access.mongo_data_access(answers(*keys),self.c,self.session)
+                access.mongo_data_access(answers(*keys,'SKIP'),self.c,self.session)
             self.assertEqual(self.command.call_args_list[-2].args[0],{'grantRolesToUser':'admin','roles':[grant]})
 
     def test_cancel_and_remote(self):

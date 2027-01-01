@@ -57,6 +57,101 @@ def protect(path):
                    capture_output=True,check=True)
 
 
+def backup_all(app,c=None,password=None):
+    """One full native dump, published only after checking the inventory."""
+    import db_core
+    from db_client import drivers,notice,receipt
+    if c is None:
+        from db_listener import auth_endpoint
+        from mongo_tls import managed
+        host,port = auth_endpoint('mongodb')
+        tls = managed(host,port)
+        c = dict(engine='mongodb',host=host,port=port,user='',auth='admin',
+                 tls=bool(tls),ca=tls.get('tlsCAFile',''))
+        if not drivers(app,'mongodb',True,connecting=True):
+            return False
+    exe = shutil.which('mongodump')
+    if not exe:
+        raise ValueError('Install MongoDB Database Tools on this client and put mongodump on PATH.')
+    print('Full logical dump including users and roles. Excludes local. Pause writes and protect the destination.')
+    print('Source',c['host'],c['port'],'| Use an account with the backup role on admin.')
+    if c.get('plain'):
+        print('WARNING: This connection sends database contents without encryption.')
+    print('For userAdminAnyDatabase alone, use U > Grant role on admin to assign backup to a dedicated account.')
+    if password is None or app.ask('Use current login for backup? [Y/n]').lower()=='n':
+        user = app.ask('Backup username (blank only for unauthenticated loopback)').strip()
+        auth = app.ask('Authentication database',default='admin') if user else 'admin'
+        c = dict(c,user=user,auth=auth)
+        password = app.ask('Backup password',secret=True) if user else ''
+    root = path_for(app.ask('Existing absolute backup directory on this client'),True)
+    env = app.ask('Environment (dev, qa, staging or prod)')
+    now = datetime.now().astimezone()
+    def folder(name):
+        return destination(root,'mongodb',name,env,now,host=c['host']).parent.name
+    target = root/folder('all-databases')
+    print('Backup set',target)
+    if app.ask('Type BACKUP to continue')!='BACKUP':
+        return False
+    session = db_core.connect(c,password)
+    try:
+        inventory = session.db.admin.command({'listDatabases':1,'nameOnly':True,'authorizedDatabases':False})
+        expected = {d['name'] for d in inventory['databases']} - {'local'}
+    finally:
+        session.db.close()
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        stage = Path(tmp)
+        protect(stage)
+        dump = stage/'dump'
+        args = [exe,'--gzip','--out='+str(dump)]
+        if c['host'].startswith('mongodb+srv://'):
+            args.append('--uri='+c['host'])
+        else:
+            args.extend(['--host='+c['host'],'--port='+str(c['port'])])
+        if c['tls']:
+            args.append('--ssl')
+        if c.get('ca'):
+            args.append('--sslCAFile='+c['ca'])
+        if c['user']:
+            config = stage/'login.yml'
+            config.write_text(json.dumps({'password':password}),encoding='utf8')
+            args.extend(['--config='+str(config),'--username='+c['user'],'--authenticationDatabase='+c['auth']])
+        with busy('Backing up all MongoDB databases'):
+            result = subprocess.run(args,stdin=subprocess.DEVNULL,capture_output=True)
+        if result.returncode:
+            raise ValueError('mongodump failed. Check backup privileges, available space and Database Tools version.')
+        databases = [d for d in dump.iterdir() if d.is_dir()]
+        if c['user'] and not (dump/'admin'/'system.users.bson.gz').is_file():
+            raise ValueError('Missing account backup. Verify the backup role on admin. Change cancelled.')
+        if not databases or expected.difference(d.name for d in databases):
+            raise ValueError('Incomplete dump or empty database. Check inventory and backup privileges before continuing.')
+        bundle = stage/'set'
+        bundle.mkdir(mode=0o700)
+        for db in databases:
+            if not any(f.stat().st_size for f in db.glob('*.gz')):
+                raise ValueError('Missing backup files. Change cancelled.')
+            out = bundle/folder(db.name)
+            out.mkdir(mode=0o700)
+            db.rename(out/db.name)
+        for extra in dump.iterdir():
+            extra.rename(bundle/extra.name)
+        if target.exists():
+            raise ValueError('Backup already exists.')
+        bundle.rename(target)
+    receipt(app,'mongodb-backup-all',True)
+    notice('Backup complete',str(target)+' | '+str(len(databases))+' database folders. Verify by restoring to an isolated server.')
+    return True
+
+
+def before_change(app,c=None):
+    print('Back up all MongoDB databases before proceeding. A configuration copy alone cannot recover records.')
+    choice = app.ask('B backup now | VERIFIED existing backup | SKIP without backup | Enter cancel').upper()
+    if choice=='B':
+        if not backup_all(app,c):
+            return False
+        return app.ask('Backup checked. Continue with the pending change? [y/N]').lower()=='y'
+    return choice in ('VERIFIED','SKIP')
+
+
 def transfer(app,c,password,name,restore):
     from db_client import notice,receipt
     engine = c['engine']
@@ -70,6 +165,8 @@ def transfer(app,c,password,name,restore):
     if not exe:
         raise ValueError('Install '+tool+' on the selected client host and verify PATH.')
     if restore:
+        if not sql and not before_change(app,c):
+            return
         path = path_for(app.ask('Absolute path to trusted '+SUFFIX[engine]+' backup'))
         if not path.name.endswith(SUFFIX[engine]) or path.stat().st_nlink!=1:
             raise ValueError('Check the backup type. Linked files are refused.')
@@ -250,7 +347,7 @@ def manifest(engine,name,namespace,secret):
 
 def setup(app,engine):
     from db_client import notice
-    extra = [('E','+','Enable verified TLS on MongoDB loopback'),
+    extra = [('F','>','Back up all MongoDB databases'),('E','+','Enable verified TLS on MongoDB loopback'),
              ('T','?','Test and browse local MongoDB without credentials'),
              ('P','>','Storage | MongoDB data directory and log file')] if engine=='mongodb' else []
     action = app.menu(engine+' / Server setup',[
@@ -261,6 +358,8 @@ def setup(app,engine):
     if action=='B':
         return
     from db_access import secure
+    if action=='F' and engine=='mongodb':
+        return backup_all(app)
     if action=='E' and engine=='mongodb':
         from mongo_tls import setup as tls_setup
         return tls_setup(app)
@@ -279,6 +378,8 @@ def setup(app,engine):
         if app.ask('Run authentication wizard on this native server? [y/N]').lower()=='y':
             secure(app,engine)
     if action=='N':
+        if engine=='mongodb' and not before_change(app):
+            return
         if engine=='mongodb' and (sys.platform=='win32' or sys.platform.startswith('linux') and
                 platform.freedesktop_os_release().get('VERSION_ID')=='13' and platform.freedesktop_os_release().get('ID')=='debian'):
             from preflight import setup as mongo_setup
@@ -307,6 +408,8 @@ def setup(app,engine):
             args = ['brew','services','info' if verb=='status' else verb,service]
         else:
             args = (['sudo'] if verb!='status' and os.geteuid() else [])+['systemctl','--no-pager',verb,service]
+        if engine=='mongodb' and verb in ('stop','restart') and not before_change(app):
+            return
         reviewed(app,args,verb.upper())
     elif action in ('D','O'):
         name = resource(app.ask('New container and volume prefix',default=engine+'-dev'))

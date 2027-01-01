@@ -300,3 +300,32 @@ readWriteAnyDatabase across application databases. Review the scope before
 confirming. Existing roles remain assigned. Reconnect Compass and refresh.
 The database appears after you create its first collection. Use **U** then
 Revoke role to remove the grant from the account in admin.
+
+## Back up before changing MongoDB
+
+Press **F** in the database list or **M > F** on a native server while MongoDB
+is running. Install MongoDB Database Tools on that client. Pause writers,
+choose a protected absolute directory outside the data directory and enter
+the environment. Use an account with the backup role on admin. A user with
+only userAdminAnyDatabase can use **U > Grant role** to assign backup on
+admin to a dedicated existing account. Backup credentials are prompted
+separately when starting from a change.
+
+Type BACKUP to run one compressed mongodump. Each all-databases set holds
+folders named <db-name>-<env>-<host>-yyyyMMddHHmmss-<epochMillis>, each
+containing its native database directory. Protect the admin dump like a
+secret. The logical dump excludes local and does not guarantee a single
+point in time under concurrent writes. Test a restore on an isolated server
+with mongorestore --gzip pointing to the timestamped database folder.
+The browser T restore takes K archives only.
+
+Before changes, B starts a backup, VERIFIED confirms an existing backup,
+SKIP explicitly continues without one and Enter cancels. A failed backup
+stops the pending operation. Storage relocation requires a verified backup
+before stopping the original service.
+
+For an existing administrator on the installed server, choose **M > A**,
+decline first-user creation and accept local sign-in. This opens the same
+grant flow as **B > P** without restarting, replacing accounts or changing
+authorization. Choose D and the database name for scoped access. Reconnect
+and use N to create the first collection.

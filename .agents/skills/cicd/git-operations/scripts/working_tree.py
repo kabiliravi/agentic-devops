@@ -16,6 +16,21 @@ from forge_providers import LIMIT
 from runtime import Jump, ui as console
 
 
+CONFLICTS = {'UU','AA','DD','AU','UA','DU','UD'}
+
+
+def staging_label(xy):
+    if xy in CONFLICTS:
+        return 'Conflict'
+    if xy == '* ':
+        return 'Changed'
+    if xy == '  ':
+        return ''
+    if xy == '??' or xy[0] == ' ':
+        return 'Unstaged'
+    return 'Staged' if xy[1] == ' ' else 'Partial'
+
+
 def inventory(root):
     def records(*args):
         result = git.call(['git',*args],root,binary=True)
@@ -232,7 +247,7 @@ def checked_operation(app,root,names,key):
         return
     if any((root/n).is_dir() for n in names):
         raise ValueError('Submodules and directories require separate review.')
-    if any(status[n] in ('UU','AA','DD','AU','UA','DU','UD') for n in names):
+    if any(status[n] in CONFLICTS for n in names):
         raise ValueError('Resolve conflicts first.')
     if key=='U':
         staged = [n for n in names if status[n][0] not in (' ','?')]
@@ -262,11 +277,13 @@ def checked_operation(app,root,names,key):
         if any(after.get(n,'  ')[1]!=' ' for n in targets):
             raise ValueError('Some paths still have unstaged changes. Refresh and inspect the diff.')
     elif key=='M':
-        ready = [n for n in names if status[n][1]==' ' and status[n][0]!=' ']
+        ready = [n for n in names if staging_label(status[n])=='Staged']
         skipped = [n for n in names if status[n][1]!=' ']
         if not ready:
             git.run_history.reason(app,'empty')
-            raise ValueError('No fully staged files checked. Press S to stage, then M to commit.')
+            if any(staging_label(status[n])=='Partial' for n in names):
+                raise ValueError('Partial staging. V reviews both diffs. S stages all edits in checked files.')
+            raise ValueError('Checked files are unstaged. V reviews changes. S stages them, then M commits.')
         names = ready
         if skipped:
             print('Excluded unstaged or partial paths:',*skipped,sep='\n')
@@ -655,7 +672,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             width,height = console.size()
             height = max(1,height-(4 if console.VT else 2))
             start = cursor//height*height
-            header = row(width,'    XY  File / folder','Modified (local)','File owner','Last Git author')
+            header = row(width,'    State    XY  File / folder','Modified (local)','File owner','Last Git author')
             lines = [header]
             visible = items[start:start+height]
             if width>=64:
@@ -670,7 +687,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 else:
                     flag = '[x]' if path in marked else '[ ]'
                 label = tree_label(n,collapsed if not query else ()) if changes else n
-                line = row(width,f'{flag} {nodes[n]}  {label}',*page_info.get(path,('-','-','-')))
+                line = row(width,f'{flag} {staging_label(nodes[n]):8} {nodes[n]}  {label}',*page_info.get(path,('-','-','-')))
                 if console.VT:
                     color = '30;106' if i==cursor else '91' if 'D' in nodes[n] else '92' if nodes[n] in ('??','A ') else '93' if nodes[n].strip() else ''
                     lines.append(console.paint(line,color) if color else line)
@@ -686,7 +703,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             pending = app.data.get('pending') and not selecting
             if pending:
                 hints[-1:] = ['Q Review pending','X Exit']
-            legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
+            legend = '[x] selected | ?? untracked  M modified  A added  D deleted | X index  Y worktree  * changed folder'
             message = notice or ('Q Review pending before writing | X Exit' if pending else
                                  'M commit checked staged files | Z latest log | Ctrl+G history | Pull and push affect the branch' if marked else
                                  'Space checks a file | M commit checked | A all staged | Z last log | Ctrl+G history')

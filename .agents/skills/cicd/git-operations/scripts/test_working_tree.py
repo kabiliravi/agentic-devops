@@ -184,7 +184,7 @@ class WorkTests(unittest.TestCase):
             tree.browse(self.app,str(self.root))
         self.assertEqual(view.call_count,2)
         self.assertEqual(f.read_bytes(),b'edited before')
-        self.assertIn('>[ ] ??  demo.py',output.getvalue())
+        self.assertIn('>[ ] Unstaged ??  demo.py',output.getvalue())
 
     def test_folder_shortcuts_and_preview(self):
         (self.root/'sub').mkdir()
@@ -251,7 +251,7 @@ class WorkTests(unittest.TestCase):
                 patch.object(tree.console,'key',side_effect=[' ','Q','S','U','X']), patch('sys.stdout',output):
             tree.browse(self.app,str(self.root))
         text = output.getvalue()
-        self.assertIn('[x] A   test.txt',text)
+        self.assertIn('[x] Staged   A   test.txt',text)
         self.assertIn('Q Review pending',text)
         self.assertIn('UNSTAGE | SUCCESS',text)
         self.assertEqual(text.count('?? untracked'),5)
@@ -295,7 +295,7 @@ class WorkTests(unittest.TestCase):
         self.assertNotIn('\x1b[2J',text)
         self.assertEqual(text.count('XY  File / folder'),1)
         self.assertLess(text.index('Last Git author'),text.index('File owner'))
-        self.assertIn('[x] A   test.txt',text)
+        self.assertIn('[x] Staged   A   test.txt',text)
         self.assertIn('UNSTAGE | SUCCESS',text)
         self.assertIn('Type REVIEWED',text)
         prompts = re.findall(r'\x1b\[(\d+);1HType APPLY',text)
@@ -421,6 +421,20 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(text.count('\x1b[?1049l'),1)
         self.assertNotIn('\x1b[2J',text)
         return text
+
+    def test_checking_is_independent_of_staging(self):
+        path = self.root/'DEPLOYMENT.md'
+        path.write_bytes(b'old\n')
+        self.git('add','.')
+        self.git('commit','-m','base')
+        path.write_bytes(b'new\n')
+        text = self.inline_session([' ','M','S',*'APPLY','ENTER','X'])
+        self.assertIn('Checked files are unstaged',text)
+        self.assertIn('[x] Unstaged  M  DEPLOYMENT.md',text)
+        self.assertIn('[x] Staged   M   DEPLOYMENT.md',text)
+        path.write_bytes(b'later\n')
+        self.assertIn('Partial  MM  DEPLOYMENT.md',self.inline_session(['C','X']))
+        self.assertEqual(self.git('show',':DEPLOYMENT.md').strip(),'new')
 
     def test_mixed_selection_and_manual_comment(self):
         (self.root/'DEPLOYMENT.md').write_bytes(b'old\n')

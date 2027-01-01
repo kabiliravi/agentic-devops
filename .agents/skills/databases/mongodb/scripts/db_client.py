@@ -46,7 +46,10 @@ def failure(exc):
     if type(exc) in (ValueError,FileNotFoundError):
         return safe(exc)
     code = getattr(exc,'errno',None) or getattr(exc,'code',None)
-    hints = {1045:'Login rejected. K changes the username or password.',1049:'Unknown database. Refresh the list.',
+    hints = {2055:'Connection lost. T tests the MySQL greeting. Check the listener, network and TLS settings.',
+             2026:'MySQL TLS failed. Verify the hostname and issuing CA.',
+             1130:'MySQL rejected the client host. Check the account host with the database administrator.',
+             1045:'Login rejected. K changes the username or password.',1049:'Unknown database. Refresh the list.',
              1064:'SQL syntax error. Check statement delimiters and server version.',
              1142:'Missing permission for this operation.',2003:'Connection failed. Check the port and listener.',
              18:'Login rejected. admin is the usual authentication database. Use the actual MongoDB username. K > E edits a saved login. On the server M > T tests anonymous access and M > A checks account setup.',
@@ -646,6 +649,17 @@ def client(app,engine,manage=False):
             vault = Vault('Database login',c)
             session = core.connect(c,password)
     except Exception as exc:
+        if engine=='mysql' and getattr(exc,'errno',None) in (2003,2013,2026,2055):
+            from mysql_check import check
+            reason = str(exc).lower()
+            hint = ''
+            if 'certificate' in reason or 'ssl' in reason or 'tls' in reason:
+                hint = ' TLS error reported. Verify the CA and server name.'
+            elif 'reset' in reason or '10054' in reason:
+                hint = ' TCP connection reset by the peer or an intermediary.'
+            receipt(app,'mysql-connect-'+str(exc.errno),False)
+            notice('MySQL connection failed',failure(exc)+hint+'\n'+check(app,c['host'],c['port']))
+            return
         if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
                 and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):
             from db_listener import diagnostic

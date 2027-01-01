@@ -74,3 +74,14 @@ Keep loopback for SSH browsing. Before adding a network address, configure acces
 control, verified TLS and firewall restrictions. Use 0.0.0.0 alone only when
 all IPv4 interfaces are intended. Prefer a specific private address or loopback.
 MySQL uses the mysqld section of a standard native configuration. This changes classic TCP, leaving the X Protocol alone.
+
+## Diagnose connection loss
+
+From the MySQL menu choose **T** to read the classic MySQL greeting without
+sending credentials. Error 2055 means the connection was lost. The browser
+rechecks the endpoint once and reports TCP, greeting and TLS advertisement
+separately from authentication. A TLS advertisement cannot verify certificates.
+
+For a VM-local service, choose **S** at target selection. On the server use
+**T** with 127.0.0.1 and port 3306, then **B** with an authorized MySQL
+account. For direct remote connections verify the server name and trusted CA.

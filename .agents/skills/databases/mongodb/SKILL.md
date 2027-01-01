@@ -191,10 +191,14 @@ inspect existing accounts and adjust roles. Test the new login separately.
   Select columns with Enter, press **B** to finish selecting, combine
   conditions with AND or OR, add search and sort fields, and choose a limit
   (default 100). Press **G** to open the draft in the editor.
-- For AI, describe the result you need. Review the outgoing request and
-  schema names before approving transmission. Row values, saved credentials
-  and existing editor text are excluded. Never put secrets in the request.
-  Review the reply and press **Y** to place it in the editor.
+- For AI, describe the result you need across the selected database.
+  The client reads up to 50 documents per visible collection locally to infer
+  nested field paths and types. The preview includes these paths, types and
+  index fields. Restricted collections or rare fields can be missing.
+  Review the request and metadata before approving transmission. The client
+  excludes row and document values, saved credentials and existing editor text.
+  Keep secrets out of your request. A clarification leaves your draft unchanged.
+  Review generated code and press **Y** to place it in the editor.
 - In **E** press **Ctrl+S** then **G** or **A** to create a draft. **P**
   switches back to the previous draft when available. **Ctrl+X** exits.
   Inspect every statement before **Ctrl+S** then **RUN**. Editor commands

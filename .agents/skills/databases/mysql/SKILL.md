@@ -165,10 +165,14 @@ defaults. Use the SQL editor for expressions.
   Select columns with Enter, press **B** to finish selecting, combine
   conditions with AND or OR, add search and sort fields, and choose a limit
   (default 100). Press **G** to open the draft in the editor.
-- For AI, describe the result you need. Review the outgoing request and
-  schema names before approving transmission. Row values, saved credentials
-  and existing editor text are excluded. Never put secrets in the request.
-  Review the reply and press **Y** to place it in the editor.
+- For AI, describe the result you need across the selected database.
+  The preview includes every visible table and view in the selected database,
+  column names and types, nullability, index keys and foreign key pairs.
+  Describe joins in plain language, even when only one table is highlighted.
+  Review the request and metadata before approving transmission. The client
+  excludes row and document values, saved credentials and existing editor text.
+  Keep secrets out of your request. A clarification leaves your draft unchanged.
+  Review generated code and press **Y** to place it in the editor.
 - In **E** press **Ctrl+S** then **G** or **A** to create a draft. **P**
   switches back to the previous draft when available. **Ctrl+X** exits.
   Inspect every statement before **Ctrl+S** then **RUN**. Editor commands

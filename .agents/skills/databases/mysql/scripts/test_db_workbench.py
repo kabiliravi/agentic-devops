@@ -53,6 +53,8 @@ class Workbench(unittest.TestCase):
     def test_ai_does_not_execute_or_send_rows(self):
         ai = Mock()
         ai.run.return_value = 'SELECT a FROM t;'
+        self.session.rows.side_effect = [[dict(TABLE_NAME='t',TABLE_TYPE='VIEW')],
+            [dict(TABLE_NAME='t',COLUMN_NAME='a',COLUMN_TYPE='int',EXTRA='',IS_NULLABLE='YES')],[],[]]
         self.app.ask.side_effect = ['list ids','y']
         with patch.dict('sys.modules',{'skill_ai':ai}),patch.object(client,'notice'):
             text = w.draft(self.app,self.c,self.session,'db','t',self.view,'A')
@@ -60,6 +62,43 @@ class Workbench(unittest.TestCase):
         self.assertNotIn("x';",str(ai.run.call_args))
         self.assertNotIn('alice',str(ai.run.call_args))
         self.session.run.assert_not_called()
+
+    def test_schema_for_page_join_and_clarification(self):
+        ai = Mock()
+        ai.run.return_value = "SELECT 'Please provide the page and l10n table schemas and their join columns.' LIMIT 100;"
+        self.app.ask.side_effect = ['Join page with l10n']
+        tables = ['rs_website_page','rs_website_page_l10n']
+        self.session.rows.side_effect = [
+            [dict(TABLE_NAME=t,TABLE_TYPE='BASE TABLE') for t in tables],
+            [dict(TABLE_NAME=t,COLUMN_NAME=k,COLUMN_TYPE='varchar(36)',EXTRA='',IS_NULLABLE='NO')
+             for t in tables for k in ['page_id','website_id']],
+            [dict(TABLE_NAME=t,INDEX_NAME='PRIMARY',NON_UNIQUE=0,COLUMN_NAME='page_id') for t in tables],
+            [dict(TABLE_NAME=tables[1],CONSTRAINT_NAME='link',COLUMN_NAME=k,
+                  REFERENCED_TABLE_NAME=tables[0],REFERENCED_COLUMN_NAME=k) for k in ('page_id','website_id')]]
+        with patch.dict('sys.modules',{'skill_ai':ai}),patch.object(client,'notice') as notice:
+            self.assertIsNone(w.draft(self.app,dict(self.c,server='mariadb'),self.session,'db',tables[0],None,'A'))
+        instruction,document = ai.run.call_args.kwargs['composition']
+        self.assertIn('mariadb',instruction)
+        schema = json.loads(document)['objects']
+        self.assertEqual(list(schema),tables)
+        fk = schema[tables[1]]['foreign_keys'][0]
+        self.assertEqual(fk['references'],tables[0])
+        self.assertEqual(fk['pairs'],[['page_id','page_id'],['website_id','website_id']])
+        self.assertIn('clarification',notice.call_args.args[0])
+        for call in self.session.rows.call_args_list:
+            self.assertIn('information_schema.',call.args[0])
+            self.assertEqual(call.args[1],['db'])
+        self.app.ask.assert_called_once()
+
+    def test_mongo_schema_all_collections_without_values(self):
+        self.session.objects.return_value = ['people','orders']
+        self.session.metadata.return_value = [{'key':{'ref':1},'partialFilterExpression':{'ref':'private'}}]
+        cur = self.session.db['db']['people'].find().limit(50).max_time_ms(5000)
+        cur.__iter__.return_value = [{'profile':{'password':'private'},'groups':[{'title':'private'}]}]
+        catalog = w.mongo_schema(self.session,'db')
+        self.assertEqual(list(catalog['objects']),['people','orders'])
+        self.assertIn('groups[].title',json.dumps(catalog))
+        self.assertNotIn('private',json.dumps(catalog))
 
     def test_editor_keeps_draft_and_requires_run(self):
         self.app.ask.side_effect = ['G','P']

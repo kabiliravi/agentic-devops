@@ -147,22 +147,24 @@ class View:
             if field not in self.fields or direction not in ('ASC','DESC'):
                 raise ValueError('Choose listed sort columns and ASC or DESC.')
 
-    def sql(self):
+    def sql(self,literal=None):
         clauses,params = [],[]
+        def bind(value):
+            if literal:
+                return literal(value)
+            params.append(value)
+            return '?'
         for field,op,value in self.conditions:
             col = ident(field)
             if op in ('null','exists'):
                 clauses.append(col+(' IS NULL' if op=='null' else ' IS NOT NULL'))
             elif op=='contains':
-                clauses.append('LOCATE(?, CAST('+col+' AS CHAR)) > 0')
-                params.append(str(value))
+                clauses.append('LOCATE('+bind(str(value))+', CAST('+col+' AS CHAR)) > 0')
             else:
-                clauses.append(col+' '+op+' ?')
-                params.append(value)
+                clauses.append(col+' '+op+' '+bind(value))
         parts = ['('+(' '+self.mode+' ').join(clauses)+')'] if clauses else []
         if self.search and self.fields:
-            parts.append('('+' OR '.join('LOCATE(?, CAST('+ident(f)+' AS CHAR)) > 0' for f in self.fields)+')')
-            params.extend([self.search]*len(self.fields))
+            parts.append('('+' OR '.join('LOCATE('+bind(self.search)+', CAST('+ident(f)+' AS CHAR)) > 0' for f in self.fields)+')')
         where = ' WHERE '+' AND '.join(parts) if parts else ''
         order = ' ORDER BY '+', '.join(ident(f)+' '+d for f,d in self.sort) if self.sort else ''
         return where+order,params

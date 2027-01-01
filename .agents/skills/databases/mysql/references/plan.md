@@ -111,3 +111,33 @@ A name mismatch requires a DNS name covered by the certificate or a corrected
 server certificate. Contact the provider if the chain is incomplete. Once TLS
 passes, use an account permitted from the client address. Successful connections
 are available in the explorer. **E** edits a copy of a saved connection.
+
+## Edit data and build queries
+
+Open a table with Enter. In the data grid use **I** to insert, **U** to update
+the highlighted record and **D** to delete it. Review the target and values,
+press **Q** to leave the preview and confirm with **Y**. Enter cancels.
+Confirmed writes take effect immediately. Press **R** to refresh. Filters can
+hide newly inserted records. **C** clears them.
+
+Select a column with Enter and enter its value. Use /null for SQL NULL,
+/empty for empty text and // for a literal leading slash. **R** omits a
+column and **V** opens the review. Omitted columns use defaults on insert.
+Updates and deletes require a primary key and compare the displayed row.
+The grid binds values as parameters. Use the SQL editor for expressions.
+
+### Query builder and AI assistant
+
+- From a grid press **G** for the builder or **A** for AI. From the object
+  list use **G** or **H**. The builder starts with the grid filters and sort.
+  Select columns with Enter, press **B** to finish selecting, combine
+  conditions with AND or OR, add search and sort fields, and choose a limit
+  (default 100). Press **G** to open the draft in the editor.
+- For AI, describe the result you need. Review the outgoing request and
+  schema names before approving transmission. Row values, saved credentials
+  and existing editor text are excluded. Never put secrets in the request.
+  Review the reply and press **Y** to place it in the editor.
+- In **E** press **Ctrl+S** then **G** or **A** to create a draft. **P**
+  switches back to the previous draft when available. **Ctrl+X** exits.
+  Inspect every statement before **Ctrl+S** then **RUN**. Editor commands
+  run with your database privileges and may change multiple records.

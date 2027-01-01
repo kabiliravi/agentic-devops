@@ -157,3 +157,44 @@ createCollection access. Partial creation can survive an error.
 {"ping":1} first. **A** opens server, database or collection command templates for
 review. Press Ctrl+S then type RUN to execute. Ctrl+X cancels. Use JSON objects,
 not shell expressions. Only run trusted commands.
+
+## Edit data and build queries
+
+Open a collection with Enter. In the data grid use **I** to insert, **U** to update
+the highlighted record and **D** to delete it. Review the target and values,
+press **Q** to leave the preview and confirm with **Y**. Enter cancels.
+Confirmed writes take effect immediately. Press **R** to refresh. Filters can
+hide newly inserted records. **C** clears them.
+
+For insert or update type one Extended JSON object and press **Ctrl+S**.
+For example, use `{"status":"active"}` to set a field. Update leaves omitted
+fields alone and replaces supplied top-level values. Omit _id on update.
+Updates and deletes match _id and the displayed snapshot.
+
+### Create an account from a template
+
+Connect as an authorized account administrator. Press **W** at Databases or
+Collections. Enter an absolute folder on the client, then select a .txt file
+containing one db.createUser declaration with user, pwd and roles in that
+order. Choose the authentication database and verify the database for each
+read or readWrite grant. Review the complete role list, especially grants
+across all databases. Confirm with **Y** and enter a fresh password twice.
+The importer ignores password lines and other commands including dropUser.
+It never executes scripts or replaces an account. Use **U** at Databases to
+inspect existing accounts and adjust roles. Test the new login separately.
+
+### Query builder and AI assistant
+
+- From a grid press **G** for the builder or **A** for AI. From the object
+  list use **G** or **H**. The builder starts with the grid filters and sort.
+  Select columns with Enter, press **B** to finish selecting, combine
+  conditions with AND or OR, add search and sort fields, and choose a limit
+  (default 100). Press **G** to open the draft in the editor.
+- For AI, describe the result you need. Review the outgoing request and
+  schema names before approving transmission. Row values, saved credentials
+  and existing editor text are excluded. Never put secrets in the request.
+  Review the reply and press **Y** to place it in the editor.
+- In **E** press **Ctrl+S** then **G** or **A** to create a draft. **P**
+  switches back to the previous draft when available. **Ctrl+X** exits.
+  Inspect every statement before **Ctrl+S** then **RUN**. Editor commands
+  run with your database privileges and may change multiple records.

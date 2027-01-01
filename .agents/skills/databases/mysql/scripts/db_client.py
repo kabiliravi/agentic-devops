@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Shared database navigator and query editor for local and SSH launchers."""
 from dataclasses import replace
-from contextlib import closing
+from contextlib import closing,contextmanager
 import json
 import re
 import os
@@ -13,6 +13,7 @@ from skill_vault import Vault, expiration
 import text_editor
 import db_core as core
 import db_files as files
+import db_workbench as work
 import run_history
 
 
@@ -50,10 +51,13 @@ def failure(exc):
              2026:'MySQL TLS failed. Verify the hostname and issuing CA.',
              1130:'MySQL rejected the client host. Check the account host with the database administrator.',
              1045:'Login rejected. K changes the username or password.',1049:'Unknown database. Refresh the list.',
+             11000:'Duplicate document key.',51003:'Account already exists. Use U to review it.',
+             1062:'Duplicate key. Review unique columns.',1451:'Related rows prevent deletion.',
+             1452:'Check the referenced parent key.',1364:'Supply all required columns.',
              1064:'SQL syntax error. Check statement delimiters and server version.',
              1142:'Missing permission for this operation.',2003:'Connection failed. Check the port and listener.',
              18:'Login rejected. admin is the usual authentication database. Use the actual MongoDB username. K > E edits a saved login. On the server M > T tests anonymous access and M > A checks account setup.',
-             13:'Operation is not authorized for this account.',11000:'Duplicate key. Check unique indexes.'}
+             13:'Operation is not authorized for this account.'}
     if code in hints:
         return str(code)+' | '+hints[code]
     if isinstance(exc,subprocess.CalledProcessError):
@@ -128,7 +132,7 @@ def refine(app,view):
 
 
 @ui.screen()
-def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None):
+def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None,record=None):
     offset = pos = left = 0
     while True:
         width,height = ui.size()
@@ -155,6 +159,8 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None):
                 hints.extend(['/ Search','F Filter','S Sort','C Clear','E Editor','M Metadata','R Reload'])
             if exchange:
                 hints.insert(1,'J JSON files')
+            if record:
+                hints[1:1] = ['I Insert','U Update','D Delete','G Builder','A AI query']
             hit = key_frame(title,body if rows else ['No matching rows'],status,hints,pos,len(rows))
             if hit in ('B','ESC','BACK','Q','X'):
                 return False
@@ -172,6 +178,18 @@ def grid(app,title,load,view=None,edit=None,metadata=None,exchange=None):
                 break
             elif hit in ('UP','DOWN','HOME','END') and rows:
                 pos = ui.move(hit,pos,size,len(rows))
+            elif record and hit in ('I','U','D','G','A'):
+                try:
+                    if record(hit,rows[pos] if rows else None,view):
+                        if hit=='D' and len(rows)==1:
+                            offset = max(0,offset-size)
+                        if hit=='I':
+                            offset = 0
+                        break
+                except Jump:
+                    raise
+                except Exception as exc:
+                    notice('Grid action stopped',failure(exc))
             elif exchange and hit=='J':
                 try:
                     view = exchange(view)
@@ -270,22 +288,55 @@ def endpoint(c):
     return c['host'] if c['host'].startswith('mongodb+srv://') else f"{c['host']}:{c['port']}"
 
 
+@contextmanager
+def closing_session(c,password):
+    session = core.connect(c,password)
+    with closing(session.db):
+        yield session
+
+
 def editor(app,c,password,name,obj=None,initial=None):
     sql = c['engine']=='mysql'
     source = initial if initial is not None else (
         ('SELECT * FROM '+core.ident(obj)+' LIMIT 100;' if obj else 'SHOW DATABASES;') if sql else
         json.dumps({'find':obj,'filter':{},'limit':100} if obj else {'ping':1},indent=2)+';')
     label = f"{c['user']}@{endpoint(c)}/{name or '(server)'}"
+    previous = None
     while True:
         buf = text_editor.Buffer(source,100000)
-        action = text_editor.code_view(('Ctrl+S review / save / load | ' if sql else 'JSON | Ctrl+S then RUN | Ctrl+X cancel | ')+label,'query.sql' if sql else 'command.json',
-                                       buf,editable=True,new_file=True)
-        if action!='SAVE' or not buf.text.strip():
+        action = text_editor.code_view('Ctrl+S for RUN, G builder, A AI'+(' or files' if sql else '')+' | Ctrl+X back | '+label,
+                                       'query.sql' if sql else 'command.json',buf,editable=True,new_file=True)
+        if action!='SAVE':
             return
         source = buf.text
         print(label,'| Trusted commands only. Writes can commit immediately. Earlier commands may survive failure.')
-        choice = app.ask('RUN execute | S save .sql | L load .sql replacing buffer | Enter edit' if sql else
-                         'Type RUN to execute this batch, Enter returns to editing',suggest='RUN')
+        choice = app.ask('G builder | A AI query | '+('S save | L load | ' if sql else '')+
+                         ('P previous draft | ' if previous is not None else '')+
+                         'RUN execute | Enter edit').upper()
+        if choice=='P' and previous is not None:
+            (source,name),previous = previous,(source,name)
+            label = f"{c['user']}@{endpoint(c)}/{name or '(server)'}"
+            continue
+        if choice in ('G','A'):
+            try:
+                with closing_session(c,password) as session:
+                    selected = name
+                    if not selected:
+                        _,selected = pick(app,'Choose database',session.databases())
+                    if not selected:
+                        continue
+                    proposal = work.draft(app,c,session,selected,obj,None,choice)
+                if proposal:
+                    previous,source = (source,name),proposal
+                    name = selected
+                    label = f"{c['user']}@{endpoint(c)}/{name}"
+            except Jump:
+                raise
+            except Exception as exc:
+                notice('Draft stopped',failure(exc))
+            continue
+        if not source.strip() and choice!='L':
+            continue
         if sql and choice.upper() in ('S','L'):
             try:
                 saving = choice.upper()=='S'
@@ -294,6 +345,7 @@ def editor(app,c,password,name,obj=None,initial=None):
                     files.save(path,[source])
                     notice('Saved',safe(path))
                 elif path:
+                    previous = source,name
                     source = files.read(path,100000)
             except (ValueError,OSError) as exc:
                 notice('SQL file stopped',failure(exc))
@@ -428,17 +480,17 @@ def my_access(session):
 def browse(app,c,password,session):
     from db_tools import transfer
     name = None
-    label = f"{c['engine']} | {c['user']}@{endpoint(c)}"
+    label = f"{c.get('server',c['engine'])} | {c['user']}@{endpoint(c)}"
     while True:
         actions = {'U':'Users and roles','E':'Editor','A':'Admin','R':'Refresh'}
         mongo = c['engine']=='mongodb'
         if mongo:
             actions = {'N':'New collection' if name else 'New database','I':'My access',**actions}
-            actions.update(E='JSON commands',A='Admin templates')
+            actions.update(E='JSON commands',A='Admin templates',W='Create user from file')
         else:
             actions['O']='Open SQL file'
         if name:
-            actions['M']='Metadata'
+            actions.update(M='Metadata',G='Query builder',H='AI query')
         actions.update({'K':'Backup','T':'Restore'})
         empty = 'No visible collections. I checks roles. B returns to databases.' if mongo and name else (
             'No visible databases. I checks roles.' if mongo else 'No visible objects.')
@@ -457,6 +509,14 @@ def browse(app,c,password,session):
             name = None
             continue
         try:
+            if hit=='W' and mongo:
+                work.create_from_file(app,c,session)
+                continue
+            if hit in ('G','H') and name and obj:
+                draft = work.draft(app,c,session,name,obj,None,'G' if hit=='G' else 'A')
+                if draft:
+                    editor(app,c,password,name,obj,draft)
+                continue
             if hit=='N' and mongo:
                 name = create_mongo(app,session,name,items)
                 continue
@@ -472,7 +532,7 @@ def browse(app,c,password,session):
                 else:
                     notice('Select a database','Create or select the destination database before restore.')
                 continue
-            if mongo and not name and hit=='E':
+            if not name and hit=='E':
                 editor(app,c,password,obj)
                 continue
             if not name:
@@ -484,10 +544,17 @@ def browse(app,c,password,session):
                 results(app,'Metadata / '+obj,rows)
             if hit=='ENTER':
                 fields = session.fields(name,obj)
+                def record(key,row,view):
+                    if key in ('G','A'):
+                        draft = work.draft(app,c,session,name,obj,view,key)
+                        if draft:
+                            editor(app,c,password,name,obj,draft)
+                        return bool(draft)
+                    return work.mutate(app,c,session,name,obj,{'I':'INSERT','U':'UPDATE','D':'DELETE'}[key],row)
                 grid(app,label+' / '+name+'/'+obj,
                      lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
                      lambda:editor(app,c,password,name,obj),meta,
-                     lambda v:exchange_json(app,session,name,obj,v))
+                     lambda v:exchange_json(app,session,name,obj,v),record)
             elif hit=='O':
                 path = files.choose(app,pick,'.sql')
                 if path:

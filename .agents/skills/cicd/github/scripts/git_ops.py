@@ -259,6 +259,19 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
         if write:
             ui.remember('pending',False)
         raise ValueError('Install ' + args[0] + ' on this machine and check PATH.') from None
+    # Only allow known whitespace diagnostics. Never relax conflict-marker
+    # checks or expose Git's echoed source lines in the browser or receipt.
+    if action=='whitespace' and result.returncode==2 and vars(ui).get('_commit_input'):
+        warnings = [line for line in result.stdout.split('\n') if line and not line.startswith('+')]
+        if warnings and not result.stderr.strip() and all(
+                line.isprintable() and re.fullmatch(
+                    r'.+:\d+: (?:trailing whitespace|new blank line at EOF|space before tab in indent)\.',line)
+                for line in warnings):
+            print('Staged whitespace warnings',*warnings,sep='\n')
+            run_history.step(ui,'whitespace-warning',2,False)
+            if ui.ask('Keep whitespace and open commit editor? [y/N]',confirm=True)!='APPLY':
+                raise Jump('BACK')
+            return ''
     ok = result.returncode == 0
     run_history.step(ui,action,result.returncode,write)
     if not ok:

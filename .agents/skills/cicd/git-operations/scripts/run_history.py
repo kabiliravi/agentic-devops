@@ -66,7 +66,7 @@ def reason(app, code):
 def step(app, action, code, write):
     receipt = app._git_receipt
     receipt['steps'].append((action,code))
-    if code:
+    if code and action!='whitespace-warning':
         receipt['reason'] = 'command'
     elif write:
         receipt['changed'] = True
@@ -89,7 +89,7 @@ def operation(app, action):
             outcome = 'blocked'
         elif receipt['changed']:
             outcome, receipt['reason'] = 'unverified','verification'
-        elif any(code for _,code in receipt['steps']):
+        elif any(code for name,code in receipt['steps'] if name!='whitespace-warning'):
             outcome = 'failed'
         elif isinstance(exc, (KeyboardInterrupt, EOFError)):
             outcome, receipt['reason'] = 'unknown','interrupted'
@@ -152,7 +152,8 @@ def record(app, operation, checks, *, summary=None):
         for index,(action,code) in enumerate(receipt['steps'],1):
             if not re.fullmatch('[a-z_-]+',action) or not isinstance(code,int):
                 raise ValueError('Invalid step metadata.')
-            rows.append(f"{index}. {action} | {'passed' if code==0 else 'failed'} | exit {code}")
+            state = 'warning' if action=='whitespace-warning' else 'passed' if code==0 else 'failed'
+            rows.append(f"{index}. {action} | {state} | exit {code}")
         if not receipt['steps'] and receipt['reason']=='pending':
             rows.append('No Git command executed.')
         elif not receipt['steps'] and operation!='review':

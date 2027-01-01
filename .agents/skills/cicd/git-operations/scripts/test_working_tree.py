@@ -427,9 +427,14 @@ class WorkTests(unittest.TestCase):
         text = self.inline_session(['C','+','S','ENTER','S','n','X'])
         self.assertIn('Stage selected changes? [y/N]',text)
         self.assertEqual(tree.inventory(self.root)['new'],'??')
-        text = self.inline_session(['C','+','S','Y','M','X'])
-        self.assertIn('Staged whitespace errors',text)
+        text = self.inline_session(['C','+','S','Y','M','ENTER','X'])
+        self.assertIn('new:1: trailing whitespace.',text)
+        self.assertNotIn('+trailing',text)
+        self.assertIn('COMMIT | CANCELLED',text)
         self.assertEqual(tree.inventory(self.root)['new'],'A ')
+        text = self.inline_session(['C','+','M','y',*'Keep spacing','ENTER','Y','X'])
+        self.assertIn('COMMIT | SUCCESS',text)
+        self.assertEqual(self.git('show','HEAD:new'),'trailing  \n')
 
     def test_checking_is_independent_of_staging(self):
         path = self.root/'DEPLOYMENT.md'

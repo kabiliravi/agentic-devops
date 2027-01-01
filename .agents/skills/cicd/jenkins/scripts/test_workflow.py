@@ -214,11 +214,11 @@ class Tests(unittest.TestCase):
         run = self.enterContext(patch("install.subprocess.run"))
         run.return_value = Mock(returncode=0, stderr=b'openjdk version "21.0"', stdout=b"")
         host = socket.gethostname()
-        with patch("builtins.input", side_effect=[host, str(file), "0"*64]):
+        with patch("builtins.input", side_effect=[str(file), "0"*64]):
             with self.assertRaises(w.Problem):
                 install.install()
         self.assertFalse((root / "jenkins-local").exists())
-        with patch("builtins.input", side_effect=[host, str(file), install.digest(file), "30001", "INSTALL "+host]):
+        with patch("builtins.input", side_effect=[str(file), install.digest(file), "30001", "INSTALL "+host]):
             install.install()
         self.assertEqual((root / "jenkins-local/jenkins.war").read_bytes(), b"fixture")
         self.assertIn("--httpListenAddress=127.0.0.1", run.call_args.args[0])

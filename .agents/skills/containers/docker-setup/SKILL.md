@@ -10,7 +10,7 @@ description: Diagnose docker command not found, exit 127 and local Engine access
 ## Jenkins Docker SSH trust
 
 Use one SSH session for guided repair on Linux with python3 3.10+.
-Show the detected hostname and support Tab completion before confirmation.
+Show the detected hostname automatically after SSH login.
 Do not store passwords or combine SSH sign-in and sudo approvals.
 
 **G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
@@ -57,8 +57,7 @@ or rootless context before choosing a system daemon.
 
 1. From this folder run sh start.sh on Linux, .\start.bat or .\start.ps1 on Windows,
    or python -B scripts/cli.py. Choose S for Linux SSH, W for Windows SSH, L for this machine or X to return.
-   Verify the host, port and account. Type the detected hostname to approve
-   staging temporary skill files. Package installation needs separate approval.
+   Verify the host, port and account. SSH displays the hostname and stages temporary skill files automatically. Package installation needs separate approval.
 2. D discovers tools and service state. T tests the client and local Engine.
 3. Repair PATH first if needed. I previews Docker packages. S inside the Linux menu starts
    an inactive service. Only type APPLY after reviewing the plan and backup.

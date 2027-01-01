@@ -41,9 +41,8 @@ hostname verification, transfer and execution. SSH password saving is optional o
 That option may open multiple connections. An SSH agent can avoid repeated prompts.
 The native Python installer has its own connection flow.
 
-Check the detected hostname against your inventory. **Tab** fills the displayed
-value or completes a matching prefix. **Enter** confirms the filled value.
-A blank hostname confirmation cancels before transfer. For ordinary saved
+SSH displays the detected hostname and stages the skill automatically after login.
+Verify the SSH destination and host key before connecting. For ordinary saved
 defaults, Enter accepts the default. The shared editor also offers Tab for
 supported confirmation phrases. Passwords and tokens have no completion.
 A server sudo prompt authorizes local administration separately from SSH.

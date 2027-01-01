@@ -37,7 +37,7 @@ Do not use a fingerprint learned only from the network connection under repair.
 Choose the actual Linux daemon host using **S** for SSH, **K** for an SSH login key or **L** when already on that host. In the Docker menu choose **K** for Jenkins bind checks. The two K choices belong to different screens.
 
 - Enter the Jenkins executor OS user. Validate sudo only if authorized. The check uses the default local socket, verifies daemon identity and reports system file metadata. A personal known_hosts file is never copied. Stop if Jenkins uses another account, a remote endpoint, a containerized daemon or a custom context.
-- Enter the verified hostname, deployment SSH destination as used by the job and an independently confirmed SHA256 host-key fingerprint. For nonstandard ports use `[host]:port`. For a missing file, use **FETCH** or provide an absolute path to the administrator-approved public known_hosts file on that Linux host. Verify every entry with the infrastructure owner. The tool verifies the selected destination only.
+- Review the displayed daemon hostname. Enter the deployment SSH destination as used by the job and an independently confirmed SHA256 host-key fingerprint. For nonstandard ports use `[host]:port`. For a missing file, use **FETCH** or provide an absolute path to the administrator-approved public known_hosts file on that Linux host. Verify every entry with the infrastructure owner. The tool verifies the selected destination only.
 - **INSTALL hostname** authorizes creation of the missing system-wide file with root ownership and mode 0644. Existing files and links are never replaced. No service restart is requested. If install verification fails, inspect the destination before retrying. Coordinate rollback with the host owner. Remove only the unchanged file created by this run after confirming no other jobs depend on it.
 - Supply the approved local image and effective container user. Review the command and type **SMOKE** for a disposable no-network, no-pull container. The image must contain /bin/sh. A pass confirms readable nonempty trust data inside the container. It does not attempt SSH, deploy code or authorize a rebuild.
 
@@ -65,9 +65,8 @@ hostname verification, transfer and execution. SSH password saving is optional o
 That option may open multiple connections. An SSH agent can avoid repeated prompts.
 The native Python installer has its own connection flow.
 
-Check the detected hostname against your inventory. **Tab** fills the displayed
-value or completes a matching prefix. **Enter** confirms the filled value.
-A blank hostname confirmation cancels before transfer. For ordinary saved
+SSH displays the detected hostname and stages the skill automatically after login.
+Verify the SSH destination and host key before connecting. For ordinary saved
 defaults, Enter accepts the default. The shared editor also offers Tab for
 supported confirmation phrases. Passwords and tokens have no completion.
 A server sudo prompt authorizes local administration separately from SSH.

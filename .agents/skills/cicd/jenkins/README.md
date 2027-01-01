@@ -35,8 +35,7 @@ daemon and deployment server can be three different machines.
    suggestions for this run. Esc returns without connecting. With no unique match use **A** to choose a file or enter details yourself.
    Choose **S** for SSH, **K** for a login key or **L** on the Linux daemon.
    Guided SSH repair uses a single connection to a Linux host with python3 3.10+.
-   Compare the displayed hostname with your inventory. Tab fills the suggested
-   hostname and Enter confirms it. A separate sudo prompt is for Linux privileges.
+   SSH displays the detected hostname automatically. A separate sudo prompt is for Linux privileges.
 2. Choose the fingerprint source using the table below. Confirm the exact
    deployment name. A differing name or daemon address prompts for correction.
    `host:22` becomes `host` and other ports use `[host]:port`. Changing the
@@ -107,9 +106,8 @@ hostname verification, transfer and execution. SSH password saving is optional o
 That option may open multiple connections. An SSH agent can avoid repeated prompts.
 The native Python installer has its own connection flow.
 
-Check the detected hostname against your inventory. **Tab** fills the displayed
-value or completes a matching prefix. **Enter** confirms the filled value.
-A blank hostname confirmation cancels before transfer. For ordinary saved
+SSH displays the detected hostname and stages the skill automatically after login.
+Verify the SSH destination and host key before connecting. For ordinary saved
 defaults, Enter accepts the default. The shared editor also offers Tab for
 supported confirmation phrases. Passwords and tokens have no completion.
 A server sudo prompt authorizes local administration separately from SSH.

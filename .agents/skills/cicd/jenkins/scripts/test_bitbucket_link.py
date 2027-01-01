@@ -80,32 +80,30 @@ class Link(unittest.TestCase):
             self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","jenkins"))
             check.assert_called_once_with("example","22","jenkins")
 
-    def test_blank_then_correct_hostname_without_reset(self):
-        self.ui.ask.side_effect = ["", "wrong", "debian-vm01"]
+    def test_detected_hostname_without_prompt(self):
         with patch.object(bridge, "identify", return_value="debian-vm01") as check, patch("subprocess.run") as run:
             self.assertEqual(bridge.select_login(self.ui, "example", "22"), ("debian-vm01", "jenkins"))
             check.assert_called_once()
             run.assert_not_called()
         self.assertIn("No password reset", self.out.getvalue())
-        self.assertIn("Hostname required", self.out.getvalue())
-        self.assertIn("Hostname mismatch", self.out.getvalue())
+        self.ui.ask.assert_not_called()
 
     def test_fallback_without_reset(self):
-        self.ui.ask.side_effect = ["operator","vm",""]
+        self.ui.ask.side_effect = ["operator",""]
         with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
             self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","operator"))
             execute.assert_not_called()
 
     def test_reset_then_verify(self):
-        self.ui.ask.side_effect = ["operator","vm","E"]
+        self.ui.ask.side_effect = ["operator","E"]
         with patch.object(bridge,"identify",side_effect=["","vm","vm"]) as check, patch(
                 "subprocess.run",return_value=Mock(returncode=0)) as execute:
             self.assertEqual(bridge.select_login(self.ui,"example","22"), ("vm","jenkins"))
             self.assertIn("sudo passwd jenkins",execute.call_args.args[0][-1])
             check.assert_called_with("example","22","jenkins")
 
-    def test_mismatch(self):
-        self.ui.ask.side_effect = ["operator","other","!"]
+    def test_cancel_login(self):
+        self.ui.ask.side_effect = ["operator","X"]
         with patch.object(bridge,"identify",side_effect=["","vm"]), patch("subprocess.run") as execute:
             self.assertIsNone(bridge.select_login(self.ui,"example","22"))
             execute.assert_not_called()

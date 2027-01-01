@@ -21,23 +21,25 @@ class SessionTests(unittest.TestCase):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive,"w") as z:
             z.writestr("scripts/cli.py","# fixture")
-        for name in ("wrong","vm01"):
+        for name in ("invalid!", "vm01"):
             proc = MagicMock()
-            proc.stdout.readline.side_effect=[b"banner\n", b"SKILL-random vm01\n"]
+            proc.stdout.readline.side_effect=[b"banner\n", f"SKILL-random {name}\n".encode()]
             proc.wait.return_value=0
             ssh=target.connection("lab","22","operator")
             with (patch.object(target,"bundle",return_value=archive.getvalue()),
                   patch.object(target.secrets,"token_hex",return_value="random"),
-                  patch.object(target,"prompt_value",return_value=name),
+                  patch.object(target,"prompt_value",side_effect=AssertionError("unexpected prompt")),
                   patch.object(target,"relay") as relay,
                   patch.object(target.subprocess,"Popen") as popen):
                 popen.return_value.__enter__.return_value=proc
-                target.ssh_session(ssh,Path("sample"))
-                popen.assert_called_once()
-                if name=="wrong":
+                if name=="invalid!":
+                    with self.assertRaises(ValueError):
+                        target.ssh_session(ssh,Path("sample"))
                     proc.stdin.write.assert_not_called()
                     relay.assert_not_called()
                     continue
+                target.ssh_session(ssh,Path("sample"))
+                popen.assert_called_once()
                 relay.assert_called_once_with(proc)
                 data=proc.stdin.write.call_args.args[0]
                 self.assertEqual(base64.b64decode(data),archive.getvalue())
@@ -92,7 +94,7 @@ class SessionTests(unittest.TestCase):
             z.writestr("scripts/cli.py", "# fixture")
         with (patch.object(target, "bundle", return_value=archive.getvalue()),
               patch.object(target.secrets, "token_hex", return_value="fixed"),
-              patch.object(target, "prompt_value", return_value="vm01"),
+              patch.object(target, "prompt_value", side_effect=AssertionError("unexpected prompt")),
               patch.object(target, "relay"),
               patch.object(target.subprocess, "Popen") as popen):
             popen.return_value.__enter__.return_value = proc

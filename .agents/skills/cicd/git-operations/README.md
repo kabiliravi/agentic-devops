@@ -3,7 +3,7 @@
 From the skill folder run `.\start.bat` in PowerShell or
 `python -B scripts/cli.py`. Choose **L** for this computer. For a trusted remote
 machine use **S** for Linux, **W** for Windows, or **K** and **V** for explicit
-SSH keys. Check the host fingerprint and confirm the detected hostname.
+SSH keys. Check the host fingerprint and review the displayed hostname.
 The selected machine owns the checkout, history, Git credentials and GitHub CLI session.
 
 ## Start the skills catalog

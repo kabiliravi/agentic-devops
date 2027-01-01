@@ -38,9 +38,9 @@ simulate() {
 }
 simulate '2\n-x\n0\n' | grep 'Invalid host'
 simulate '2\nexample.org\n22\n\nU\nuser\nwrong\n0\n' | grep 'incomplete'
-simulate '2\nexample.org\n22\n\nU\nuser\nlab\n1\n\n0\n' | grep 'incomplete'
+simulate '2\nexample.org\n22\n\nU\nuser\n1\n\n0\n' | grep 'incomplete'
 [ ! -e "$tmp/action" ]
-simulate '2\nexample.org\n22\n\nU\nuser\nlab\n3\nadmin\nlab\n1\nINSTALL lab\n0\n' | grep 'READY'
+simulate '2\nexample.org\n22\n\nU\nuser\n3\nadmin\n1\nINSTALL lab\n0\n' | grep 'READY'
 [ "$(cat "$tmp/action")" = "-- dnf install python3.12" ]
 PATH="$tmp" /bin/sh scripts/unix.sh local </dev/null | grep READY
 printf "#!/bin/sh\nexit 1\n" > "$tmp/hostname"

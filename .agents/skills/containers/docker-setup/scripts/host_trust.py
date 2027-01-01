@@ -232,8 +232,7 @@ def guide(ui, hints=None):
               and DEST.parent.stat().st_uid==0 and not DEST.parent.stat().st_mode & 0o022,
               "Check SSH directory type, ownership and permissions.")
         exists = inspect(DEST)
-        if ui.ask("Confirm Docker daemon hostname (Enter stops)", suggest=node) != node:
-            return
+        print("Docker daemon host",node)
         print("2/4 | Verify the pipeline SSH destination, not the Docker host or Jenkins URL.")
         host = destination(ui,hints.get("host",""))
         if not host:

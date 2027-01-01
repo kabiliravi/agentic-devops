@@ -33,7 +33,7 @@ class HostTrust(unittest.TestCase):
 
     def test_existing_trust_never_installed_and_smoke_is_isolated(self):
         u=Mock()
-        u.ask.side_effect=["jenkins","node","server","fp","demo:1","101:104","SMOKE"]
+        u.ask.side_effect=["jenkins","server","fp","demo:1","101:104","SMOKE"]
         with patch.object(ht.os,"geteuid",return_value=0,create=True), \
              patch.object(ht,"as_user",return_value=([],Path("."))), \
              patch.object(ht,"daemon",return_value=["docker"]),patch.object(ht.platform,"node",return_value="node"), \
@@ -54,7 +54,7 @@ class HostTrust(unittest.TestCase):
             source.write_bytes(b"public fixture")
             for choice in ("", "INSTALL other", "INSTALL node"):
                 ui=Mock()
-                ui.ask.side_effect=["jenkins","node","server","fingerprint",str(source),choice,""]
+                ui.ask.side_effect=["jenkins","server","fingerprint",str(source),choice,""]
                 with patch.object(ht.os,"geteuid",return_value=0,create=True), \
                      patch.object(ht,"as_user",return_value=([],Path("."))), \
                      patch.object(ht,"daemon",return_value=["docker"]),patch.object(ht.platform,"node",return_value="node"), \
@@ -108,7 +108,7 @@ class HostTrust(unittest.TestCase):
         hints={"host":"demo.test","image":"team/ci:1","user":"101:104"}
         ui=Mock()
         ui.menu.return_value="F"
-        ui.ask.side_effect=["jenkins","node","demo.test","fp","INSTALL node","team/ci:1","101:104","SMOKE"]
+        ui.ask.side_effect=["jenkins","demo.test","fp","INSTALL node","team/ci:1","101:104","SMOKE"]
         with (patch.object(ht.os,"geteuid",return_value=0,create=True),
               patch.object(ht,"as_user",return_value=([],Path("."))),
               patch.object(ht,"daemon",return_value=["docker"]),
@@ -127,7 +127,7 @@ class HostTrust(unittest.TestCase):
             self.assertEqual(run.call_args_list[0].args, (["/bin/sh","-c",ht.INSTALL],data))
             self.assertIn("--network=none",run.call_args.args[0])
             ui.event.assert_called_with("mount_verified")
-            self.assertEqual(ui.ask.call_args_list[2].kwargs["default"],"demo.test")
+            self.assertEqual(ui.ask.call_args_list[1].kwargs["default"],"demo.test")
 
     def test_private_executor_home_is_never_probed_after_sudo(self):
         ui=Mock()
@@ -187,7 +187,7 @@ class HostTrust(unittest.TestCase):
         fp="SHA256:"+"+"*43
         hints={"host":"demo.test","fingerprint":fp}
         ui=Mock()
-        ui.ask.side_effect=["jenkins","node","demo.test",""]
+        ui.ask.side_effect=["jenkins","demo.test",""]
         with (patch.object(ht.os,"geteuid",return_value=0,create=True),
               patch.object(ht,"as_user",return_value=([],None)),
               patch.object(ht,"daemon",return_value=["docker"]),
@@ -201,6 +201,6 @@ class HostTrust(unittest.TestCase):
             ht.guide(ui,hints)
             fetch.assert_called_once_with("demo.test",fp)
             run.assert_not_called()
-            ui.ask.side_effect=["jenkins","node","other.test","USE",""]
+            ui.ask.side_effect=["jenkins","other.test","USE",""]
             ht.guide(ui,hints)
             self.assertEqual(fetch.call_count,1)

@@ -22,8 +22,6 @@ def digest(file):
 def install():
     host = socket.gethostname()
     print("Local machine", host, platform.system(), platform.machine())
-    if input("Confirm local hostname (blank cancels): ") != host:
-        return
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         raise Problem("Run under a dedicated unprivileged account.")
     java = shutil.which("java")

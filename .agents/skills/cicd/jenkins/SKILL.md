@@ -15,7 +15,7 @@ SPDX-License-Identifier: GPL-3.0-only
 ## Repair a Docker SSH bind failure
 
 Use one SSH session for guided repair on Linux with python3 3.10+.
-Show the detected hostname and support Tab completion before confirmation.
+Show the detected hostname automatically after SSH login.
 Do not store passwords or combine SSH sign-in and sudo approvals.
 
 **G** in Jenkins suggests settings from a unique job-named Jenkinsfile in
@@ -180,7 +180,7 @@ the corresponding prerequisite is detected. The connected menu uses O, M
 and S respectively. Select S inside setup for Linux SSH or W for Windows SSH.
 The controller URL supplies a suggested hostname only. Confirm the actual
 Jenkins machine, accounting for tunnels, proxies and separate build agents.
-Use a verified host key and confirm the detected hostname before setup.
+Use a verified host key and review the displayed hostname before setup.
 Choose L only if this machine is the intended target. Verify again under
 the build identity before retrying a job. Exit setup to return to Jenkins.
 

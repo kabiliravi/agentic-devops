@@ -113,18 +113,6 @@ def select_login(ui, host, port):
     print("SSH target", name, "|", login + "@" + host, "| port", port)
     if login == "jenkins":
         print("SSH login as jenkins succeeded. No password reset is needed.")
-    print("Check the hostname against your VM console or inventory before continuing.")
-    while True:
-        answer = ui.ask(f"Type {name} to confirm the Jenkins host, or ! to cancel").strip()
-        if answer == name:
-            break
-        if answer == "!":
-            print("Host confirmation cancelled. No account or key changes made.")
-            return
-        if not answer:
-            print("Hostname required. Enter alone does not confirm the host.")
-        else:
-            print("Hostname mismatch. Stop with ! if this is the wrong VM. No changes made.")
     if login != "jenkins":
         print("Enter uses sudo as jenkins without changing the account. E enables direct login if permitted.")
         print("Direct login exposes controller data and job privileges. Confirm backup and recovery access first.")

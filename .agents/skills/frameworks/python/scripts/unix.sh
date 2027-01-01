@@ -32,10 +32,6 @@ printf "\n[1/3] Identity | %s | %s %s | %s (uid %s)\n" "$host" "$os" "$(uname -m
 if [ -r /etc/os-release ]; then
     LC_ALL=C sed -n "s/^PRETTY_NAME=//p" /etc/os-release | tr -cd "[:print:]\n"
 fi
-if [ "${1:-}" != local ]; then
-    ask "Confirm target by typing its hostname (Enter cancels): "
-    [ "$answer" = "$host" ] || exit 1
-fi
 printf "[2/3] Checking Python 3.11+ with TLS support ...\n"
 if check_python; then exit 0; fi
 echo "No compatible interpreter found on PATH."

@@ -294,7 +294,7 @@ def prompt_value(label, default="", *, confirm=False):
 
 
 # The remote terminal stays in raw mode only while receiving the verified archive.
-# Never send skill bytes before the operator confirms the detected hostname.
+# Validate the remote identity frame before sending the bundle.
 SESSION_RECEIVER = """import base64, hashlib, io, os, platform, socket, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 if sys.version_info < (3,10) or platform.system() != expected:
@@ -425,9 +425,6 @@ def ssh_session(ssh, folder, *, windows=False):
                         if not HOST.fullmatch(name):
                             raise ValueError("Invalid daemon hostname.")
                         print(f"{folder.name} on {name} ({system}) via {ssh[-2]}@{ssh[-1]}")
-                        if prompt_value("Verify hostname against inventory (Enter cancels)", name, confirm=True) != name:
-                            print("Cancelled. No setup sent.")
-                            return
                         ssh_verified()
                         proc.stdin.write(body)
                         proc.stdin.flush()
@@ -488,7 +485,7 @@ def remote(folder, hint, with_key=False, *, mode=None):
 
 def connected(ssh,folder,mode,host,port,user):
     if folder.name == 'python' and (folder/'scripts/unix.sh').is_file():
-        # Native helpers verify hostname and privileges inside this session.
+        # Native helpers display the hostname and check privileges inside this session.
         return bootstrap(ssh, 'Windows' if mode in ('W', 'V') else 'Linux', folder)
     if mode in ('W', 'V'):
         return ssh_session(ssh, folder, windows=True)
@@ -504,10 +501,6 @@ def connected(ssh,folder,mode,host,port,user):
             if not sys.stdin.isatty() or input('R to retry the same host after verification, Enter to cancel > ').strip().upper() != 'R':
                 return
     print(f'{folder.name} on {name} ({system}) via {user}@{host} port {port}')
-    print('Verify against inventory. This opens an interactive session and may stage temporary skill files.')
-    if prompt_value('Verify detected hostname (Enter cancels)', name, confirm=True) != name:
-        print('Cancelled. No setup sent.')
-        return
     ssh_verified()
     exe = interpreter(ssh, system)
     if not exe:

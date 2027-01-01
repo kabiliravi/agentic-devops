@@ -107,13 +107,13 @@ class TargetTests(unittest.TestCase):
             target.bootstrap([], 'Linux', PYTHON)
             self.assertIn('sh -c', session.call_args.args[1])
 
-    def test_host_mismatch(self):
+    def test_bootstrap_uses_detected_name(self):
         with patch('shutil.which', return_value='ssh'), patch('builtins.input', side_effect=[
-                '', '', 'build', 'different']), patch('target.identify', return_value=('Linux','vm')) as check, \
+                '', '', 'build']), patch('target.interpreter',return_value='python3'), patch('target.identify', return_value=('Linux','vm')) as check, \
                 patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
             target.remote(DOCKER, 'jenkins.example', mode='B')
             self.assertEqual(check.call_args.args[0][-1], 'jenkins.example')
-            transfer.assert_not_called()
+            self.assertEqual(transfer.call_args.args[2],'vm')
             bootstrap.assert_not_called()
 
     def test_no_local_fallback(self):
@@ -124,7 +124,7 @@ class TargetTests(unittest.TestCase):
 
     def test_bootstrap_then_recheck(self):
         with patch('shutil.which', return_value='ssh'), patch('builtins.input', side_effect=[
-                '', '', 'build', 'vm', 'SETUP']), patch('target.identify', return_value=('Linux','vm')), \
+                '', '', 'build', 'SETUP']), patch('target.identify', return_value=('Linux','vm')), \
                 patch('target.interpreter', side_effect=[None,'python3']), \
                 patch('target.transfer') as transfer, patch('target.bootstrap') as bootstrap:
             target.remote(JAVA, 'jenkins.example', mode='B')

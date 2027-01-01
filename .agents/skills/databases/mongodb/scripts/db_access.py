@@ -157,12 +157,12 @@ def manage(app,c,session,name):
     results(app,action,[{'Result':'Applied. Inspect grants to verify.'}] if write else rows)
 
 
-def check_native(options,host="127.0.0.1",port=27017):
+def check_native(options,host="127.0.0.1",port=27017,managed_tls=False):
     parsed = options['parsed']
     net = parsed.get('net',{})
     if (parsed.get('config')!='/etc/mongod.conf' or parsed.get('replication') or parsed.get('sharding')
             or net.get('bindIp') not in (host,'localhost') or net.get('port',27017)!=port
-            or parsed.get('security') or net.get('tls')):
+            or parsed.get('security') or (net.get('tls') and not managed_tls)):
         raise ValueError('Only a standalone loopback mongod with matching /etc/mongod.conf settings is supported.')
 
 
@@ -187,23 +187,38 @@ def secure(app,engine):
         return
     if not drivers(app,engine,True,connecting=True):
         return
+    from mongo_tls import managed
+    tls = managed(host,port)
     from pymongo import MongoClient
     from pymongo.errors import OperationFailure,PyMongoError
     def local(**kwargs):
-        return MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=4000,**kwargs)
+        return MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=4000,**tls,**kwargs)
     with local() as client:
         try:
             options = client.admin.command('getCmdLineOpts')
         except OperationFailure as exc:
             if exc.code!=13:
                 raise
-            notice('Anonymous administration denied','Sign in with B using a database administrator, then choose U for accounts and roles.')
+            print('Anonymous administration denied. Existing users need their MongoDB login. This cannot reset a password.')
+            if app.ask('New standalone server with no users or roles? Try first local administrator setup [y/N]').lower()=='y':
+                user = field(app,'New administrator username')
+                secret = password(app)
+                try:
+                    client.admin.command('createUser',user,pwd=secret,roles=[{'role':'userAdminAnyDatabase','db':'admin'}])
+                except OperationFailure as denied:
+                    if denied.code!=13:
+                        raise
+                    notice('First user creation denied','An administrator may already exist. Ask an authorized administrator to use U > Set password.')
+                    return
+                notice('Administrator created','Use B with the new username and authentication database admin.')
+            else:
+                notice('Existing accounts','Use B with the MongoDB username and the database where it was created. An authorized administrator can use U > Set password.')
             return
         except PyMongoError as exc:
             raise ValueError(diagnostic(engine,host,port)) from exc
         if not sys.platform.startswith('linux'):
             raise ValueError('Automatic restart requires native Linux systemd. Use the MongoDB access control guide for this platform.')
-        check_native(options,host,port)
+        check_native(options,host,port,bool(tls))
         path = Path('/etc/mongod.conf')
         if path.is_symlink() or path.stat().st_uid!=0 or path.stat().st_mode & 0o022:
             raise ValueError('Expected a root-owned protected /etc/mongod.conf.')
@@ -217,6 +232,8 @@ def secure(app,engine):
             raise ValueError('Listener does not match mongod.service.')
         users = client.admin.command('usersInfo',1)['users']
         print('Anonymous administration is possible. Local admin accounts:',len(users))
+        for account in users:
+            print('Admin database user:',repr(account['user']))
         user = field(app,'Administrator in admin | existing name or new first administrator')
         existing = next((x for x in users if x['user']==user),None)
         if existing:
@@ -271,9 +288,11 @@ def test_anonymous(app):
     host,port = auth_endpoint('mongodb')
     if not ensure_running(app,'mongodb') or not drivers(app,'mongodb',True,connecting=True):
         return
+    from mongo_tls import managed
+    tls = managed(host,port)
     from pymongo import MongoClient
     from pymongo.errors import OperationFailure,ConnectionFailure
-    with MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=8000) as client:
+    with MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=8000,**tls) as client:
         try:
             client.admin.command('ping')
             names = client.list_database_names()
@@ -289,5 +308,5 @@ def test_anonymous(app):
         receipt(app,'anonymous-test',True)
         print(f'{host}:{port} | Ping and listing succeeded without credentials. {len(names)} visible databases.')
         if app.ask('Browse this connection without credentials? [y/N]').lower()=='y':
-            c = core.profile('mongodb',host,port,'','admin',False)
+            c = core.profile('mongodb',host,port,'','admin',bool(tls),tls.get('tlsCAFile',''))
             browse(app,c,None,core.Mongo(client))

@@ -100,3 +100,22 @@ The service remains stopped. Start it with **M then S**, check **S**, and verify
 records before allowing writes. For startup failure, inspect the journal and
 restore the printed configuration backup while stopped. After new writes,
 reconcile data before considering any rollback to the original directory.
+
+## Login recovery and loopback TLS
+
+Error 18 means MongoDB rejected the login. Retry with the actual MongoDB username
+and the database where it was created. The name admin often identifies the
+authentication database. M then T tests anonymous access. M then A can create a
+first local administrator if permitted. An existing authorized administrator can
+use U to reset a password. TLS does not change passwords.
+
+For unconfigured loopback, Enter accepts No. Choose Y for an existing TLS server
+and supply its trusted CA if needed. On a standalone Linux server listening only
+on 127.0.0.1, M then E can generate a dedicated CA and a 365-day certificate
+for localhost and 127.0.0.1 with OpenSSL. Review downtime before confirming.
+The wizard backs up /etc/mongod.conf, requires TLS, restarts and verifies ping.
+Local skill connections detect this configuration. Other clients must trust
+the printed ca.pem and enable TLS. Never share server.pem. The signing key
+is discarded. Arrange replacement before expiry. Use a separate certificate
+for other hostnames. If restart fails, inspect the service journal and the
+printed backup before recovery.

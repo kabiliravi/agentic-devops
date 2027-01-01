@@ -69,9 +69,10 @@ def report():
         try:
             from db_client import drivers
             drivers(None,'mongodb')
+            from mongo_tls import managed
             from pymongo import MongoClient
             with MongoClient(address,port,directConnection=True,serverSelectionTimeoutMS=3500,
-                             socketTimeoutMS=3500) as db:
+                             socketTimeoutMS=3500,**managed(address,port)) as db:
                 db.admin.command('ping')
             lines.append(f'Ping {address}:{port} passed. M > T tests anonymous database listing.')
         except ImportError:

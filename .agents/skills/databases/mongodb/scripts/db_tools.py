@@ -226,7 +226,8 @@ def manifest(engine,name,namespace,secret):
 
 def setup(app,engine):
     from db_client import notice
-    extra = [('T','?','Test and browse local MongoDB without credentials'),
+    extra = [('E','+','Enable verified TLS on MongoDB loopback'),
+             ('T','?','Test and browse local MongoDB without credentials'),
              ('P','>','Storage | MongoDB data directory and log file')] if engine=='mongodb' else []
     action = app.menu(engine+' / Server setup',[
         ('L','>','Listener | inspect or change bind addresses and TCP port'),*extra,
@@ -236,6 +237,9 @@ def setup(app,engine):
     if action=='B':
         return
     from db_access import secure
+    if action=='E' and engine=='mongodb':
+        from mongo_tls import setup as tls_setup
+        return tls_setup(app)
     if action=='P' and engine=='mongodb':
         from mongo_storage import relocate
         return relocate(app)

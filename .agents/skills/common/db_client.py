@@ -47,7 +47,7 @@ def failure(exc):
     hints = {1045:'Login rejected. K changes the username or password.',1049:'Unknown database. Refresh the list.',
              1064:'SQL syntax error. Check statement delimiters and server version.',
              1142:'Missing permission for this operation.',2003:'Connection failed. Check the port and listener.',
-             18:'Authentication failed. K reviews the authentication database and login.',
+             18:'Login rejected. admin is the usual authentication database. Use the actual MongoDB username. K > E edits a saved login. On the server M > T tests anonymous access and M > A checks account setup.',
              13:'Operation is not authorized for this account.',11000:'Duplicate key. Check unique indexes.'}
     if code in hints:
         return str(code)+' | '+hints[code]
@@ -481,6 +481,13 @@ def explorer(app,engine,show_empty=False):
     return {},True
 
 
+def local_tls(engine,host,port):
+    if engine=='mongodb' and core.loopback(host):
+        from mongo_tls import managed
+        return managed(host,port)
+    return {}
+
+
 def client(app,engine,manage=False):
     old,edit = explorer(app,engine,manage)
     if old is None:
@@ -489,6 +496,9 @@ def client(app,engine,manage=False):
         return
     if not edit:
         c = core.profile(**old)
+        settings = local_tls(engine,c['host'],c['port'])
+        if settings:
+            c.update(tls=True,ca=settings['tlsCAFile'])
     else:
         old = old or app.data.get('database_endpoint',{})
         print('Use the database account, separate from SSH. For a server on this client use 127.0.0.1.')
@@ -512,8 +522,12 @@ def client(app,engine,manage=False):
                 break
             print('A database username is required. No connection attempted. Enter - to cancel.')
         auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' and user else ('admin' if not user else 'mysql')
-        tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
-        ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
+        settings = local_tls(engine,host,port)
+        if settings:
+            tls,ca = True,settings['tlsCAFile']
+        else:
+            tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
+            ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
         c = core.profile(engine,host,port,user,auth,tls,ca)
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
@@ -534,7 +548,25 @@ def client(app,engine,manage=False):
         if not password:
             return
     try:
-        session = core.connect(c,password)
+        try:
+            session = core.connect(c,password)
+        except Exception as error:
+            if engine!='mongodb' or getattr(error,'code',None)!=18:
+                raise
+            print(failure(error))
+            if app.ask('Retry with a different MongoDB login? [y/N]').lower()!='y':
+                raise
+            user = app.ask('MongoDB username (not SSH)',default=c['user'])
+            auth = app.ask('Database where the user was created',default=c['auth'])
+            if not user.strip():
+                return
+            c = core.profile(**dict(c,user=user,auth=auth))
+            password = app.ask('Database password (hidden)',secret=True)
+            if not password:
+                return
+            automatic = False
+            vault = Vault('Database login',c)
+            session = core.connect(c,password)
     except Exception as exc:
         if (engine=='mongodb' and core.loopback(c['host']) and sys.platform.startswith('linux')
                 and type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout')):

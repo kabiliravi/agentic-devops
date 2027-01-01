@@ -46,8 +46,11 @@ def inventory():
     with socket.socket() as sock:
         sock.settimeout(2)
         occupied = sock.connect_ex((host,port)) == 0
+    from mongo_tls import managed
+    tls = managed(host,port)
+    flags = ['--tls','--tlsCAFile',tls['tlsCAFile']] if tls else []
     healthy = bool(occupied and shell and query(shell,'--norc','--quiet','--host',
-                   host,'--port',str(port),'--eval',PING)[0] == 0)
+                   host,'--port',str(port),*flags,'--eval',PING)[0] == 0)
     print(f'{host}:{port}', 'ping passed' if healthy else
           'listener present, ping unverified' if occupied else 'closed')
     if info.get('ID') == 'debian' and info.get('VERSION_ID') == '13':

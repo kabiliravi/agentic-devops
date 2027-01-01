@@ -35,6 +35,9 @@ REASONS = {
     'no-changes': 'No unstaged files. Review staged changes before committing.',
     'unchanged-index': 'Git add succeeded but did not change tracked index entries.',
     'pending': 'Not run. An earlier operation is pending. Use Q to review it.',
+    'message-cancelled': 'Left the commit message form. No commit created.',
+    'review-cancelled': 'Commit declined at final review. Staged files retained.',
+    'no-path-changes': 'Checked files have no changes. Press C to see changes.',
     'cancelled': 'Cancelled before execution.',
     'network': 'Network error. Check connectivity, DNS and proxy settings.',
     'auth': 'Authentication failed. Use K to review sign-in.',
@@ -90,7 +93,7 @@ def operation(app, action):
         elif isinstance(exc, (KeyboardInterrupt, EOFError)):
             outcome, receipt['reason'] = 'unknown','interrupted'
         elif isinstance(exc, ui.Jump):
-            outcome, receipt['reason'] = 'cancelled','cancelled'
+            outcome, receipt['reason'] = 'cancelled',receipt['reason'] or 'cancelled'
         else:
             outcome = 'blocked'
             receipt['reason'] = receipt['reason'] or 'preflight'
@@ -102,6 +105,7 @@ def operation(app, action):
         label = action.upper()+' | '+outcome.upper()
         message = REASONS.get(receipt['reason'],'')
         app.last_git_result = label
+        app.last_git_reason = message
         print('\n'+label, message)
         try:
             app.last_git_log = None
@@ -177,15 +181,15 @@ def history_label(path, default):
 
 def browse(app, latest=False):
     if latest and 'last_git_log' in vars(app) and app.last_git_log is None:
-        print('The last result could not be saved. Use I to inspect older runs.')
-        return
+        print('Last result unavailable. Open run history for older runs.')
+        return 'Last result unavailable. Open run history for older runs.'
     folder = run_folder(app)
     entries = ui.ordered([(history_label(path,app.slug) if not latest else app.slug, path) for path in folder.iterdir()
                           if re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\.log', path.name)
                           and not path.is_symlink() and path.is_file()]) if ui.private(folder) else []
     if not entries:
-        print('No runs yet. Choose G to review a check.')
-        return
+        print('No Git run logs yet.')
+        return 'No Git run logs yet.'
     selected = entries[0]
     if latest:
         current = vars(app).get('last_git_log')

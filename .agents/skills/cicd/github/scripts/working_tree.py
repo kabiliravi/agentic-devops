@@ -214,7 +214,8 @@ def checked_operation(app,root,names,key):
     if key in ('D','U','M','V'):
         names = [n for n in names if status[n]!='  ']
         if not names:
-            raise ValueError('No changed paths in this selection.')
+            git.run_history.reason(app,'no-path-changes')
+            raise ValueError('Checked files have no changes. C shows changed files.')
     def run(action,note,*args,write=False,guard=None):
         return git.execute(app,action,note,[*git.GIT,'--literal-pathspecs',*args],root,url,write,guard=guard)
     if key in ('V','H'):
@@ -262,24 +263,13 @@ def checked_operation(app,root,names,key):
             raise ValueError('Some paths still have unstaged changes. Refresh and inspect the diff.')
     elif key=='M':
         ready = [n for n in names if status[n][1]==' ' and status[n][0]!=' ']
-        if len(ready)!=len(names):
-            print('Fully staged files and outstanding changes (XY):')
-            for name in names:
-                print(status[name],name)
-            print('STAGE includes current edits, including partially staged files. Review git add separately.')
-            label = (f'Enter commits {len(ready)} fully staged only | STAGE to include all {len(names)}'
-                     if ready else 'Type STAGE to stage these changes before committing')
-            choice = app.ask(label).strip().upper()
-            if choice=='STAGE':
-                checked_operation(app,root,names,'D')
-                status = inventory(root)
-                names = [n for n in names if status.get(n,'  ')!='  ']
-                if not names or any(status[n][1]!=' ' for n in names):
-                    raise ValueError('Selection changed. Review staged paths again.')
-            elif not choice and ready:
-                names = ready
-            else:
-                raise Jump('BACK')
+        skipped = [n for n in names if status[n][1]!=' ']
+        if not ready:
+            git.run_history.reason(app,'empty')
+            raise ValueError('No fully staged files checked. Press S to stage, then M to commit.')
+        names = ready
+        if skipped:
+            print('Excluded unstaged or partial paths:',*skipped,sep='\n')
         reviewed = git.index_state(root)
         if reviewed is None:
             raise ValueError('Cannot inspect the index.')
@@ -290,7 +280,7 @@ def checked_operation(app,root,names,key):
         run('index','Review only selected staged paths','diff','--cached','--stat','--',*names)
         run('whitespace','Check selected staged paths','diff','--cached','--check','--',*names)
         prompt = vars(app).get('_commit_input')
-        message = prompt(root,names) if prompt else app.edit('Commit selected files | subject and explanation').strip()
+        message = prompt(root,names,skipped) if prompt else app.edit('Commit selected files | subject and explanation').strip()
         if not message:
             raise Jump('BACK')
         run('commit','Commit selected paths only. Other staged files stay staged.',
@@ -324,13 +314,13 @@ def quick_action(app,root,current,marked,key):
         operate(app,root,names,key)
         if key in ('M','A'):
             marked.intersection_update(n for n,s in inventory(root).items() if s!='  ')
-        return str(vars(app).get('last_git_result') or 'Done')
+        return str(vars(app).get('last_git_result') or 'Done')+' | Z latest log'
     except Jump as jump:
         if jump.args!=('BACK',):
             raise
-        return str(vars(app).get('last_git_result') or 'Cancelled')+' | Check the latest run log.'
+        return str(vars(app).get('last_git_result') or 'Cancelled')+' | '+vars(app).get('last_git_reason','')+' | Z latest log'
     except (OSError,ValueError) as error:
-        return str(error)
+        return str(error)+' | Z latest log'
 
 
 def browser_bar():
@@ -343,6 +333,7 @@ def browser_bar():
                ('Fast-forward merge from origin','Y'),('List branches','I'),('Status','T'),('Manage remotes','E'),
                ('Browse local commits','J'),('Browse remote snapshot','O'),
                ('Review pending','REVIEW'),('More scopes','G')],
+        'Logs':[('Latest Git run','Z'),('Run history','LOG')],
         'View':[('Changes only','C'),('Find path','/'),('Refresh','R')],
         'Navigate':console.NAV,
         'Help':[('Keyboard guide','GUIDE')]}
@@ -538,14 +529,14 @@ class BrowserDisplay:
         original = app.ask
         inherited = 'ask' not in vars(app) and hasattr(type(app),'ask')
 
-        def ask(label,initial="",editing=False):
+        def ask(label,*,confirm=False):
             width = console.size()[0]
             history = []
             for line in editor.clean(capture.getvalue()).expandtabs(4).splitlines():
                 history.extend(textwrap.wrap(line,width=width,replace_whitespace=False))
             capture.seek(0)
             capture.truncate()
-            value = initial
+            value = ""
             cursor = len(value)
             end = len(history)
             previous = []
@@ -563,6 +554,13 @@ class BrowserDisplay:
                               if not previous or previous[i]!=text),file=self.output,end='',flush=True)
                 previous = page
                 hit = console.key()
+                if confirm and hit=='ENTER':
+                    continue
+                if confirm and hit.upper() in ('Y','N','BACK','ESC'):
+                    if hit.upper()=='Y':
+                        return 'APPLY'
+                    git.run_history.reason(app,'review-cancelled')
+                    raise Jump('BACK')
                 if hit in ('BACK','ESC'):
                     raise Jump('BACK')
                 if hit=='ENTER':
@@ -571,9 +569,6 @@ class BrowserDisplay:
                     end = max(min(size,len(history)),end-(size if hit=='PGUP' else 1))
                 elif hit in ('PGDN','DOWN'):
                     end = min(len(history),end+(size if hit=='PGDN' else 1))
-                elif editing and hit in ('LEFT','RIGHT','HOME','END'):
-                    cursor = {'LEFT':max(0,cursor-1),'RIGHT':min(len(value),cursor+1),
-                              'HOME':0,'END':len(value)}[hit]
                 elif hit=='HOME':
                     end = min(size,len(history))
                 elif hit=='END':
@@ -583,39 +578,80 @@ class BrowserDisplay:
                     cursor -= 1
                 elif hit=='DEL':
                     value = value[:cursor]+value[cursor+1:]
-                elif len(hit)==1 and hit.isprintable() and len(value)<(2000 if editing else 32):
+                elif len(hit)==1 and hit.isprintable() and not confirm and len(value)<32:
                     value = value[:cursor]+hit+value[cursor:]
                     cursor += 1
 
-        def commit_input(root,names):
-            subject = ask('Commit subject | /ai to draft',editing=True)
-            body = ''
-            if subject.lower()=='/ai':
-                print('AI uses the staged patch for this commit only. Review for secrets before sending.')
-                if ask('Type AI to open assistant review or Enter for manual entry').upper()=='AI':
-                    try:
-                        with redirect_stdout(self.output):
-                            print('\033[?25h',end='',flush=True)
-                            draft = ai_commit_draft(root,names)
-                    except (Exception,KeyboardInterrupt):
-                        draft = ''
-                    finally:
-                        print('\033[?25l'+''.join(preview),file=self.output,end='',flush=True)
-                    if draft:
-                        subject,_,body = draft.partition('\n')
-                        body = ' '.join(body.splitlines()).strip()
-                        print('Editable AI draft:\n'+draft)
+        def commit_input(root,names,excluded=()):
+            capture.seek(0)
+            capture.truncate()
+            fields = ['', '']
+            index = cursor = offset = 0
+            paths = names if names is not None else [
+                n for n,s in inventory(root).items() if s[0] not in (' ','?')]
+            rows = ['Include  '+n for n in paths]+['Unstaged  '+n for n in excluded]
+            title = f'COMMIT | {len(paths)} included | {len(excluded)} skipped (unstaged or partial)'
+            help_text = 'Tab switch fields | Enter review | /ai draft | Esc cancel'
+            note = ''
+            while True:
+                width = console.size()[0]
+                size = max(0,footer-4)
+                page = [title]+rows[offset:offset+size]
+                page += ['']*(footer-3-len(page))
+                page.append(note or help_text+(' | PgUp/PgDn files' if len(rows)>size else ''))
+                for i,label in enumerate(('Commit message','Comment (optional)')):
+                    value = fields[i]
+                    if i==index:
+                        value = value[:cursor]+'_'+value[cursor:]
+                        available = max(1,width-len(label)-5)
+                        value = value[max(0,cursor-available+1):]
+                    page.append(('> ' if i==index else '  ')+label+' | '+value)
+                print(''.join(self.line(len(self.previous)-footer+i+1,v[:width])
+                              for i,v in enumerate(page)),file=self.output,end='',flush=True)
+                hit = console.key()
+                note = ''
+                value = fields[index]
+                if hit in ('BACK','ESC'):
+                    git.run_history.reason(app,'message-cancelled')
+                    raise Jump('BACK')
+                if hit in ('TAB','UP','DOWN'):
+                    index = 1-index
+                    cursor = len(fields[index])
+                elif hit in ('PGUP','PGDN'):
+                    offset = max(0,min(len(rows)-size,offset+(size if hit=='PGDN' else -size)))
+                elif hit=='ENTER':
+                    if fields[0].strip().lower()=='/ai':
+                        fields[0] = ''
+                        try:
+                            with redirect_stdout(self.output):
+                                print('\033[?25h',end='',flush=True)
+                                draft = ai_commit_draft(root,names)
+                        except (Exception,KeyboardInterrupt):
+                            draft = ''
+                        finally:
+                            print('\033[?25l'+''.join(preview),file=self.output,end='',flush=True)
+                        if draft:
+                            fields[0],_,body = draft.partition('\n')
+                            fields[1] = ' '.join(body.splitlines()).strip() or fields[1]
+                        else:
+                            note = 'AI unavailable or cancelled. Type a message or Esc to go back.'
+                        index,cursor = 0,len(fields[0])
+                    elif not fields[0].strip():
+                        index = cursor = 0
+                        note = 'Type a commit message first, or /ai for a draft.'
                     else:
-                        print('AI draft unavailable or cancelled. Enter your own message.')
-                        subject = ''
-                else:
-                    subject = ''
-                subject = ask('Commit subject',subject,editing=True)
-            if not subject:
-                raise Jump('BACK')
-            print('Subject:',subject)
-            body = ask('Comment (optional)',body,editing=True)
-            return subject+('\n\n'+body if body else '')
+                        return '\n\n'.join(v.strip() for v in fields if v.strip())
+                elif hit in ('LEFT','RIGHT','HOME','END'):
+                    cursor = {'LEFT':max(0,cursor-1),'RIGHT':min(len(value),cursor+1),
+                              'HOME':0,'END':len(value)}[hit]
+                elif hit=='BS' and cursor:
+                    fields[index] = value[:cursor-1]+value[cursor:]
+                    cursor -= 1
+                elif hit=='DEL':
+                    fields[index] = value[:cursor]+value[cursor+1:]
+                elif len(hit)==1 and hit.isprintable() and len(value)<2000:
+                    fields[index] = value[:cursor]+hit+value[cursor:]
+                    cursor += 1
 
         try:
             app.ask = ask
@@ -704,7 +740,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 else:
                     lines.append(('>' if i==cursor else ' ')+line)
             title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-            hints = ['Enter Open','S Stage','U Unstage','M Commit','L Pull','P Push','Space Mark',
+            hints = ['Enter Open','S Stage','U Unstage','M Commit','Z Last log','L Pull','P Push','Space Mark',
                      '+ Check all','- Uncheck all','V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
             if selecting:
                 hints = ['Space Mark','+ Check all','- Uncheck all','Enter Done','/ Find','B Back']
@@ -715,8 +751,8 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 hints[-1:] = ['Q Review pending','X Exit']
             legend = '?? untracked  M modified  A added  D deleted  |  X index  Y worktree  * changed folder'
             message = notice or ('Q Review pending before writing | X Exit' if pending else
-                                 'Marked paths for file actions | Pull and push affect the branch' if marked else
-                                 'Git author = last commit. File owner may differ from the local editor.')
+                                 'M commit checked staged files | Z latest log | Ctrl+G history | Pull and push affect the branch' if marked else
+                                 'Space checks a file | M commit checked | A all staged | Z last log | Ctrl+G history')
             lines.extend([' '*width]*(height+1-len(lines)))
             lines.append(message[:width].ljust(width))
             if console.VT:
@@ -753,6 +789,19 @@ def browser_loop(app,folder,marked,selecting,focus,display):
         if selecting and k in ('ENTER','B','BACK','ESC'):
             return
         if selecting and k in ('C','G'):
+            continue
+        if not selecting and k in ('Z','LOG'):
+            try:
+                notice = git.run_history.browse(app,latest=k=='Z') or ''
+            except OSError:
+                notice = 'Cannot access Git logs for this account.'
+            except Jump as jump:
+                if jump.args!=('BACK',):
+                    raise
+            display.previous = ['']*len(display.previous)
+            continue
+        if not selecting and k=='M' and not marked:
+            notice = 'Nothing checked. Space checks a file, + checks all, A commits all staged files.'
             continue
         if not selecting and (k=='REVIEW' or (k=='Q' and pending)):
             try:

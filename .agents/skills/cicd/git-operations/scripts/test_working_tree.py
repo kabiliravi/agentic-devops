@@ -236,7 +236,7 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(tree.inventory(self.root)['test.txt'],'??')
         self.assertTrue(self.app.data['pending'])
         message = tree.quick_action(self.app,self.root,'other',{'test.txt'},'D')
-        self.assertEqual(message,'STAGE | SUCCESS')
+        self.assertEqual(message,'STAGE | SUCCESS | Z latest log')
         self.assertFalse(self.app.data['pending'])
         self.assertEqual(tree.inventory(self.root),{'test.txt':'A ','other':'??'})
 
@@ -324,7 +324,7 @@ class WorkTests(unittest.TestCase):
             with patch.object(tree.console,'VT',False), patch.object(tree.console,'preferences',return_value={}), \
                     patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
                     patch.object(tree.git,'call',side_effect=local_transport), \
-                    patch.object(tree.console,'key',side_effect=['M','L','A','T','P','L','X']),patch('sys.stdout',output):
+                    patch.object(tree.console,'key',side_effect=[' ','M','L','A','T','P','L','X']),patch('sys.stdout',output):
                 tree.browse(self.app,str(self.root))
             self.assertEqual(self.git('show','--format=','--name-only','HEAD~').strip(),'a')
             self.assertEqual(self.git('show','--format=','--name-only','HEAD').strip(),'b')
@@ -429,13 +429,14 @@ class WorkTests(unittest.TestCase):
         (self.root/'DEPLOYMENT.md').write_bytes(b'new\n')
         (self.root/'test.txt').write_bytes(b'test\n')
         self.git('add','test.txt')
-        out = self.inline_session(['+','M','ENTER',*'test: Add case','ENTER',*'Reason for test','ENTER',*'APPLY','ENTER','X'])
-        self.assertIn('Enter commits 1 fully staged only',out)
-        self.assertIn('Commit subject',out)
+        out = self.inline_session(['+','M',*'test: Add case','TAB',*'Reason for test','ENTER','Y','X'])
+        self.assertIn('1 included | 1 skipped',out)
+        self.assertIn('Unstaged  DEPLOYMENT.md',out)
+        self.assertIn('Commit message',out)
         self.assertIn('Comment (optional)',out)
         self.assertEqual(self.git('log','-1','--format=%B').strip(),'test: Add case\n\nReason for test')
         self.assertEqual(tree.inventory(self.root)['DEPLOYMENT.md'],' M')
-        self.inline_session(['+','M',*'STAGE','ENTER',*'APPLY','ENTER',*'docs: explain','ENTER','ENTER',*'APPLY','ENTER','X'])
+        self.inline_session(['+','S',*'APPLY','ENTER','M',*'docs: explain','ENTER','Y','X'])
         self.assertFalse(self.git('status','--porcelain'))
 
     def test_inline_ai_draft_selected_and_editable(self):
@@ -444,7 +445,7 @@ class WorkTests(unittest.TestCase):
         (self.root/'b').write_text('outside_selection')
         self.git('add','a','b')
         with patch.object(skill_ai,'run',return_value='Add example\n\nDetails') as ai:
-            self.inline_session(['M',*'/ai','ENTER',*'AI','ENTER','!','ENTER','!','ENTER',*'APPLY','ENTER','X'])
+            self.inline_session([' ','M',*'/ai','ENTER','!','TAB','!','ENTER','Y','X'])
         patch_text = ai.call_args.kwargs['composition'][1]
         self.assertIn('example',patch_text)
         self.assertNotIn('private_value',patch_text)
@@ -467,8 +468,27 @@ class WorkTests(unittest.TestCase):
                 return real_call(args,folder,**kwargs)
             with patch.object(tree.git,'origin',return_value=self.app.data['repos'][0][0]), \
                     patch.object(tree.git,'call',side_effect=local_transport):
-                out = self.inline_session(['A',*'Initial','ENTER','ENTER',*'APPLY','ENTER',
+                out = self.inline_session(['A',*'Initial','ENTER','Y',
                     'P',*'APPLY','ENTER','L',*'APPLY','ENTER','X'])
             self.assertIn('PUSH | SUCCESS',out)
             self.assertIn('PULL | SUCCESS',out)
             self.assertEqual(self.git('rev-parse','HEAD'),self.git('--git-dir',str(remote),'rev-parse','main'))
+
+    def test_commit_empty_selection_and_logs(self):
+        (self.root/'note').write_text('ready')
+        self.git('add','note')
+        with patch.object(tree.git.run_history,'browse',return_value='No Git run logs yet.') as logs:
+            text = self.inline_session(['M','Z','LOG','X'])
+        self.assertIn('Nothing checked',text)
+        self.assertEqual([c.kwargs['latest'] for c in logs.call_args_list],[True,False])
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'note')
+
+    def test_commit_cancel_reasons(self):
+        (self.root/'note').write_text('ready')
+        self.git('add','note')
+        text = self.inline_session([' ','M','ENTER','BACK','M',*'draft','ENTER','ENTER','N','X'])
+        self.assertIn('Type a commit message first',text)
+        self.assertIn('Left the commit message form',text)
+        self.assertIn('Commit declined at final review',text)
+        self.assertIn('Z latest log',text)
+        self.assertEqual(self.git('diff','--cached','--name-only').strip(),'note')

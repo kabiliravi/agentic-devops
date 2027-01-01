@@ -25,6 +25,16 @@ class ReceiptTests(unittest.TestCase):
         logs.start()
         self.addCleanup(logs.stop)
 
+    def test_commit_cancel_receipt_in_viewer(self):
+        with self.assertRaises(git.Jump), history.operation(self.ui,'commit'):
+            history.reason(self.ui,'review-cancelled')
+            raise git.Jump('BACK')
+        with patch.object(history.ui,'VT',False), redirect_stdout(io.StringIO()) as output:
+            history.browse(self.ui,latest=True)
+        self.assertIn('COMMIT | CANCELLED',output.getvalue())
+        self.assertIn('Commit declined at final review',output.getvalue())
+        self.assertNotIn(URL,output.getvalue())
+
     def test_blocked_and_review(self):
         self.ui.data['pending']=['push',URL,str(self.root)]
         with patch.object(git,'call') as call, self.assertRaises(ValueError):

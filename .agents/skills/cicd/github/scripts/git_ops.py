@@ -239,7 +239,11 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
     args = git_credentials.git_command(args,url)
     show(note, args)
     if write:
-        if ui.ask('Type APPLY to execute this command') != 'APPLY':
+        if action=='commit' and vars(ui).get('_commit_input'):
+            print('Commit message and comment:',args[args.index('-m')+1],sep='\n')
+            if ui.ask('Commit now? Y commit | N cancel',confirm=True) != 'APPLY':
+                raise Jump('BACK')
+        elif ui.ask('Type APPLY to execute this command') != 'APPLY':
             raise Jump('BACK')
         if guard:
             guard()

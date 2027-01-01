@@ -84,18 +84,19 @@ copy for a fresh review. Remote snapshots stay read-only.
 
 Use **S Stage**, **U Unstage** and **V Diff** in the browser or read-only working preview.
 In the interactive browser, S, U, M, A, L and P keep the file list visible.
-Review each prompt below the list. M commits fully staged paths in your selection.
-With mixed changes, Enter uses only fully staged files. Type STAGE to include the
-remaining selected edits, including partially staged files. Review and approve staging
-separately. Cancelling the commit leaves any approved staging in place.
+**Z** opens the latest Git run. **Ctrl+G** opens run history. Both are under F10 > Logs.
+Logs record results, cancellation reasons and step exit codes without storing messages or patches.
 
-Enter a commit subject and optional comment, or type /ai at the subject prompt.
-Type AI to open the configured assistant. Inspect the proposed input for secrets
-before authorizing transmission. It uses a filtered excerpt of the selected staged
-diff (up to 12,000 characters). A uses the full index as its scope. Edit the proposed
-subject and comment with arrow keys and Backspace. Enter accepts each field.
-Review the final command and type APPLY to commit. Esc cancels.
-PgUp and PgDn scroll through the output. Type APPLY to confirm or Esc to cancel.
+**Space** checks a file. Press **M** to commit checked, fully staged files. The form
+lists included files and skips unstaged or partially staged paths. Use S first if you
+intend to stage all edits in the selection. A explicitly commits the entire index.
+
+Type in **Commit message**. Tab switches to **Comment (optional)** and back. Enter
+opens review. Press Y once to commit, N or Esc to cancel. Blank messages stay open.
+To draft with AI, type /ai in Commit message and press Enter. Check the filtered
+staged patch excerpt (up to 12,000 characters) for secrets before approving transmission.
+Edit the suggested message and comment before committing. PgUp/PgDn scroll review output.
+Other Git writes use APPLY. Cancelling a commit leaves the staged files intact.
 The browser keeps your marks and updates the status columns in place.
 Preview shortcuts target only the open file. Browser shortcuts target marked paths first,
 otherwise the highlighted file or changes under the highlighted folder. Space toggles a file or folder. Use **+ Check all** or **- Uncheck all** in either view,
@@ -119,8 +120,7 @@ Search expands matching paths. F10 > Git includes branch tools.
 F10 > Git opens history, selective
 commit, branch operations, remotes and local or remote snapshots. Use F10 > View for search or refresh.
 
-In the working folder, press **M** to commit marked paths or the highlighted file or
-folder after staging. Space marks paths. **F10 > Git > Commit all staged** (A)
+In the working folder, **M** requires checked files. **F10 > Git > Commit all staged** (A)
 uses the entire index regardless of marks. **T** shows branch and file status.
 **L** pulls the current branch by fast-forward only and requires a clean checkout.
 **P** previews outgoing commits and pushes the branch after approval. Both operate

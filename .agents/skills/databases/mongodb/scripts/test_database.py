@@ -207,8 +207,8 @@ class DatabaseTests(unittest.TestCase):
                     tools.transfer(app,c,'dummy-secret','demo',False)
                 path = next(root.rglob('*'+tools.SUFFIX[engine]))
                 self.assertEqual(path.read_bytes(),b'fixture')
-                app.ask.side_effect = (['VERIFIED'] if engine=='mongodb' else [])+[str(path),'RESTORE']
-                with patch.object(tools.subprocess,'run') as restore:
+                app.ask.side_effect = [str(path),'RESTORE']
+                with patch.object(tools,'recovery_archive',return_value=path),patch.object(tools.subprocess,'run') as restore:
                     tools.transfer(app,c,'dummy-secret','demo',True)
                     self.assertNotIn('dummy-secret',str(restore.call_args.args))
 

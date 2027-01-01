@@ -507,7 +507,7 @@ def browse(app,c,password,session):
             actions['O']='Open SQL file'
         if name:
             actions.update(M='Metadata',G='Query builder',H='AI query')
-        actions.update({'K':'Backup','T':'Restore'})
+        actions.update({'K':'Backup','T':'Restore folder/archive' if mongo else 'Restore'})
         empty = 'No visible collections. I checks roles. B returns to databases.' if mongo and name else (
             'No visible databases. I checks roles.' if mongo else 'No visible objects.')
         try:
@@ -525,6 +525,15 @@ def browse(app,c,password,session):
             name = None
             continue
         try:
+            if hit=='T' and mongo:
+                choice = app.ask('F JSON database folder (new, merge or replace) | A archive into selected database | Enter cancel').upper()
+                if choice=='F':
+                    name = files.restore_folder(app,c,password,session) or name
+                elif choice=='A' and (name or obj):
+                    transfer(app,c,password,name or obj,True)
+                elif choice=='A':
+                    notice('Select a database','Select an existing database for archive restore.')
+                continue
             if hit=='F' and mongo:
                 from db_tools import backup_all
                 backup_all(app,c,password)

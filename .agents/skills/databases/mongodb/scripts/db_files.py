@@ -99,6 +99,113 @@ def validate(docs):
     return docs
 
 
+def folder_documents(root):
+    """Read the entire collection tree before any database writes."""
+    from bson import BSON,json_util
+    from bson.regex import Regex
+    collections = {}
+    total = 0
+    for folder in sorted(root.iterdir()):
+        if (not folder.is_dir() or folder.is_symlink() or folder.resolve()!=folder or
+                not re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,119}',folder.name)
+                or folder.name.lower().startswith('system.')):
+            raise ValueError('Select one database folder containing only collection directories.')
+        docs = []
+        ids = set()
+        for path in sorted(folder.iterdir()):
+            if path.suffix.lower()!='.json' or path.is_symlink() or not path.is_file() or path.stat().st_nlink!=1:
+                raise ValueError('Each collection must contain only regular JSON files.')
+            total += path.stat().st_size
+            if total>128*1024*1024:
+                raise ValueError('JSON folder exceeds 128 MiB. Use a native archive for large restores.')
+            for doc in validate(json_util.loads(read(path))):
+                if '_id' not in doc or isinstance(doc['_id'],Regex):
+                    raise ValueError('Each backup document needs a stable scalar _id.')
+                key = BSON.encode({'_id':doc['_id']})
+                if key in ids or len(BSON.encode(doc))>16*1024*1024:
+                    raise ValueError('Duplicate _id or oversized document in '+folder.name)
+                ids.add(key)
+                docs.append(doc)
+        collections[folder.name] = docs
+    if not any(collections.values()):
+        raise ValueError('No JSON documents found. Restore cancelled.')
+    return collections
+
+
+def restore_folder(app,c,password,session):
+    from db_client import notice,receipt,safe
+    from db_tools import recovery_archive
+    from skill_progress import busy
+    raw = app.ask('Absolute database backup folder on this client (blank cancels)').strip().strip('"')
+    if not raw:
+        return
+    root = path_for(os.path.expanduser(raw),folder=True)
+    with busy('Checking collection folders and documents'):
+        collections = folder_documents(root)
+    match = re.fullmatch(r'([a-zA-Z0-9_-]{1,63})-[a-zA-Z0-9_]+-[a-zA-Z0-9_.]+-\d{14}-\d{13}',root.name)
+    name = app.ask('Destination database name (- cancels)',default=match[1] if match else '').strip()
+    if name in ('','-'):
+        return
+    if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}',name) or name.lower() in ('admin','config','local'):
+        raise ValueError('Choose an application database using letters, digits, underscores or hyphens.')
+    client = session.db
+    db = client[name]
+    def inventory():
+        # Require unrestricted listCollections on this database. Never infer absence from the browser list.
+        entries = {item['name']:(item['type'],item.get('info',{}).get('uuid')) for item in db.list_collections()}
+        if not entries and name in client.list_database_names():
+            raise ValueError('Database listed without visible collections. Verify permissions before restoring.')
+        return entries
+    previous = inventory()
+    print('Restore',safe(root),'to',safe(c['host']),c['port'],name)
+    for coll,docs in collections.items():
+        print(coll,len(docs),'documents')
+    print('Pause writes. JSON supplies documents and collection names only. No custom indexes or validators are recreated.')
+    mode = 'NEW'
+    archive = None
+    if previous:
+        print(len(previous),'existing collections or views. Merge updates supplied top-level fields by _id and keeps unrelated records.')
+        print('Replace drops the entire database including collections absent from this folder, views, indexes and validators.')
+        for key in sorted(previous):
+            print('Existing',previous[key][0],safe(key),'|','in backup' if key in collections else 'absent from backup')
+        choice = app.ask('M merge | R replace entire database | Enter cancel').upper()
+        if choice not in ('M','R'):
+            return
+        mode = 'MERGE' if choice=='M' else 'DROP'
+        if mode=='MERGE' and any(previous[k][0]!='collection' for k in collections.keys() & previous.keys()):
+            raise ValueError('Cannot merge into a view or time-series collection.')
+        archive = recovery_archive(app,c,password,name)
+        if not archive:
+            return
+    token = mode+' '+name
+    if app.ask('Type '+token+' to restore on '+c['host']+' (blank cancels)')!=token:
+        return
+    if inventory()!=previous:
+        raise ValueError('Destination collections changed. Review the database and retry.')
+    summary = []
+    try:
+        with busy('Restoring MongoDB documents'):
+            if mode=='DROP':
+                client.drop_database(name)
+            for coll,docs in collections.items():
+                if mode!='MERGE' or coll not in previous:
+                    db.create_collection(coll)
+                    if docs:
+                        db[coll].insert_many(docs,ordered=True)
+                    result = str(len(docs))+' inserted'
+                else:
+                    result = apply_documents(db[coll],docs) if docs else 'unchanged'
+                summary.append(coll+' | '+result)
+    except Exception:
+        receipt(app,'mongodb-folder-restore',False)
+        notice('Restore stopped','Partial changes may remain. Inspect '+name+' before retrying.'+
+               ('\nRecovery archive: '+str(archive) if archive else ''))
+        raise
+    receipt(app,'mongodb-folder-restore',True)
+    notice('Restored '+name,'\n'.join(summary)+('\nRecovery archive: '+str(archive) if archive else ''))
+    return name
+
+
 def apply_documents(collection, docs):
     from bson import BSON
     from bson.regex import Regex

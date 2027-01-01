@@ -264,8 +264,6 @@ def transfer(app,c,password,name,restore):
     if not exe:
         raise ValueError('Install '+tool+' on the selected client host and verify PATH.')
     if restore:
-        if not sql and not before_change(app,c):
-            return
         path = path_for(app.ask('Absolute path to trusted '+SUFFIX[engine]+' backup'))
         if not path.name.endswith(SUFFIX[engine]) or path.stat().st_nlink!=1:
             raise ValueError('Check the backup type. Linked files are refused.')
@@ -283,6 +281,8 @@ def transfer(app,c,password,name,restore):
     print(tool,c['host'],c['port'],name,path)
     print('This uses a temporary, access-restricted password file on this client. Protect backups and temporary storage.')
     if app.ask('Type '+action.upper()+' to proceed',suggest=action.upper())!=action.upper():
+        return
+    if restore and not sql and not recovery_archive(app,c,password,name):
         return
     # The native clients require an option file. Restrict its directory before writing.
     with tempfile.TemporaryDirectory(prefix='db-client-') as tmp:
@@ -338,6 +338,22 @@ def transfer(app,c,password,name,restore):
                 os.link(temp,path)
     receipt(app,action,True)
     notice(action.title()+' completed',str(path)+'\nVerify the restored records and indexes in a separate test environment.')
+    return path
+
+
+def recovery_archive(app,c,password,name):
+    import gzip
+    print('Pause writers. A backup of',name,'is required before restore. Choose a private writable directory.')
+    path = transfer(app,c,password,name,False)
+    if not path:
+        return None
+    with busy('Checking recovery archive'),gzip.open(path,'rb') as stream:
+        if not stream.read(1):
+            raise ValueError('Recovery archive is empty. Restore cancelled.')
+        while stream.read(1024*1024):
+            pass
+    print('Recovery archive checked:',path)
+    return path
 
 
 def reviewed(app,args,verb='INSTALL',data=None):

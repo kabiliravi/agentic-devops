@@ -358,7 +358,7 @@ containing its native database directory. Protect the admin dump like a
 secret. The logical dump excludes local and does not guarantee a single
 point in time under concurrent writes. Test a restore on an isolated server
 with mongorestore --gzip pointing to the timestamped database folder.
-The browser T restore takes K archives only.
+Use T then A for a single database archive created with K.
 
 Before changes, B starts a backup, VERIFIED confirms an existing backup,
 SKIP explicitly continues without one and Enter cancels. A failed backup
@@ -378,3 +378,24 @@ running the client. On SSH this is the remote account. You can also enter
 an absolute path or a path starting with ~/. The client creates missing
 directories, checks write access and prompts again if the check fails.
 Type - to cancel. Existing directory permissions stay unchanged.
+
+## Restore a JSON database folder
+
+Press **T > F** in the MongoDB database list, even if the list is empty.
+Choose the timestamped database directory on the machine running the client.
+Each subdirectory names a collection and contains Extended JSON files
+(one document or an array per file, with a unique scalar _id per document).
+Use up to 32 MiB per file and 128 MiB total. Confirm the suggested database
+name or enter a new one. Use NEW followed by the name for a fresh database.
+
+Pause writers first. For existing databases, M merges by _id, updating
+supplied top-level fields and preserving other fields and unrelated records.
+R replaces the entire database, removing all collections, views, validators
+and custom indexes. JSON folders recreate only the named collections and
+documents. Replacement needs permission to drop the database.
+
+Both choices require a fresh mongodump archive. Enter accepts the suggested
+~/mongodb-backups directory. Choose the environment and confirm BACKUP.
+The client checks gzip integrity. Test the archive on an isolated server
+before confirming MERGE or DROP followed by the exact destination name.
+Restore is not atomic. Keep the archive for recovery if a write fails.

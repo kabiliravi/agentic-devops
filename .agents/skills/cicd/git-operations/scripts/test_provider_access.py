@@ -66,6 +66,18 @@ class AccessTests(unittest.TestCase):
             self.assertIn('username=x-bitbucket-api-token-auth',out.getvalue())
             self.assertIn('password=test-secret',out.getvalue())
 
+    def test_manager_without_saved_token(self):
+        url = 'https://bitbucket.org/team/repo.git'
+        args = ['git','-c','credential.helper=','-c','credential.helper=wincred',
+                '-c','credential.useHttpPath=true','-c','http.followRedirects=false','push','origin']
+        with patch.object(cred,'vault') as vault, patch.object(cred,'windows_manager',return_value='manager-core'):
+            vault.return_value.path.exists.return_value = False
+            command = cred.git_command(args,url)
+            self.assertEqual(command,args[:4]+['credential.helper=manager-core']+args[7:])
+            self.assertEqual(cred.git_command(args,'https://example.org/team/repo'),args)
+            vault.return_value.path.exists.return_value = True
+            self.assertNotIn('credential.helper=manager-core',cred.git_command(args,url))
+
     def test_reset_other_helpers(self):
         with patch.object(Path,'exists',return_value=True):
             args = cred.git_command([*git_ops.GIT,'clone',URL],URL)

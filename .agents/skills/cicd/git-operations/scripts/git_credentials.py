@@ -61,11 +61,31 @@ def stored(host):
         raise ValueError('Cannot unlock provider token. Use K to review storage or replace it.') from None
 
 
+def windows_manager():
+    if sys.platform != 'win32':
+        return ''
+    try:
+        result = subprocess.run(['git','config','--system','--get','credential.helper'],
+                                capture_output=True,text=True,timeout=4)
+    except (OSError,subprocess.SubprocessError):
+        return ''
+    name = result.stdout.strip()
+    return name if not result.returncode and name in ('manager','manager-core') else ''
+
+
 def git_command(args, url):
     """Pass the helper location to Git. No secret in argv, environment or URL."""
     u = urlsplit(url)
-    if (u.scheme!='https' or u.netloc not in SITES or not vault(u.netloc).path.exists()
-            or not args or args[0]!='git'):
+    if u.scheme!='https' or u.netloc not in SITES or not args or args[0]!='git':
+        return args
+    if not vault(u.netloc).path.exists():
+        # Respect Git Credential Manager's normal account scope for cloud remotes.
+        # Keep the reset so arbitrary inherited helpers never receive credentials.
+        if args[1:7]==['-c','credential.helper=','-c','credential.helper=wincred',
+                       '-c','credential.useHttpPath=true']:
+            manager = windows_manager()
+            if manager:
+                return [*args[:4],'credential.helper='+manager,*args[7:]]
         return args
     helper = '!'+shlex.join([Path(sys.executable).as_posix(),'-I','-B',
                              Path(__file__).resolve().as_posix(),u.netloc])

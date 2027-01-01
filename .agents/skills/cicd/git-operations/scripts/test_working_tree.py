@@ -422,6 +422,17 @@ class WorkTests(unittest.TestCase):
         self.assertNotIn('\x1b[2J',text)
         return text
 
+    def test_browser_sign_in_without_changes(self):
+        url = 'https://bitbucket.org/team/demo.git'
+        self.git('remote','set-url','origin',url)
+        self.app.data['repos'][0][0] = url
+        with (patch('provider_access.menu',return_value=None) as menu,
+              patch.object(tree.console,'VT',False),
+              patch.object(tree.console,'preferences',return_value={}),
+              patch.object(tree.console,'key',side_effect=['C','D','X'])):
+            tree.browse(self.app,str(self.root))
+        menu.assert_called_once_with(self.app,'Bitbucket',url,str(self.root))
+
     def test_changes_confirmation_and_whitespace(self):
         (self.root/'new').write_bytes(b'trailing  \n')
         text = self.inline_session(['C','+','S','ENTER','S','n','X'])

@@ -347,7 +347,7 @@ def browser_bar():
                 ('Check all in view','+'),('Uncheck all','-'),('Up','B'),('Exit','X')],
         'Git':[('Stage','S'),('Unstage','U'),('Diff','V'),('History','H'),
                ('Commit selection','M'),('Commit all staged','A'),('Pull fast-forward','L'),
-               ('Push branch','P'),('Fetch origin','F'),('Incoming commits','K'),
+               ('Push branch','P'),('Sign-in and troubleshooting','D'),('Fetch origin','F'),('Incoming commits','K'),
                ('Fast-forward merge from origin','Y'),('List branches','I'),('Status','T'),('Manage remotes','E'),
                ('Browse local commits','J'),('Browse remote snapshot','O'),
                ('Review pending','REVIEW'),('More scopes','G')],
@@ -703,7 +703,7 @@ def browser_loop(app,folder,marked,selecting,focus,display):
                 else:
                     lines.append(('>' if i==cursor else ' ')+line)
             title = f'{root} / '+('Changes' if changes else prefix)+f' | {len(marked)} marked '+query
-            hints = ['Enter Open','S Stage','U Unstage','M Commit','Z Last log','L Pull','P Push','Space Mark',
+            hints = ['Enter Open','S Stage','U Unstage','M Commit','Z Last log','L Pull','P Push','D Sign-in','Space Mark',
                      '+ Check all','- Uncheck all','V Diff','N New file','C Changes','T Status','G Git','B Up','Q Exit']
             if selecting:
                 hints = ['Space Mark','+ Check all','- Uncheck all','Enter Done','/ Find','B Back']
@@ -782,12 +782,26 @@ def browser_loop(app,folder,marked,selecting,focus,display):
             with display.prompts(app,expanded=k not in ('S','U'),commit=k in ('M','A')):
                 notice = quick_action(app,root,path if n else '',scope,'D' if k=='S' else k)
             continue
-        if not selecting and k in ('E','J','O'):
+        if not selecting and k in ('D','E','J','O'):
             display.close()
             try:
                 if git.destination(app.data['repos'][0][1])!=root:
                     raise ValueError('Checkout changed. Reopen the repository.')
-                git.dispatch(app,k)
+                if k=='D':
+                    from forge_providers import PROVIDERS
+                    from provider_access import menu
+                    url = git.origin(root)
+                    if url!=app.data['repos'][0][0] or git.origin(root,push=True)!=url:
+                        raise ValueError('Check fetch and push URLs in Manage remotes first.')
+                    site = git.endpoint(url).hostname
+                    provider = next((p for p in PROVIDERS if p.site==site),None)
+                    if provider:
+                        menu(app,provider.name,url,str(root))
+                    else:
+                        git.login(app,url)
+                    notice = 'Sign-in closed. P reviews push, L reviews pull. No automatic retry.'
+                else:
+                    git.dispatch(app,k)
             except Jump as jump:
                 if jump.args!=('BACK',):
                     raise

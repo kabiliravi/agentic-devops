@@ -40,7 +40,7 @@ REASONS = {
     'no-path-changes': 'Checked files have no changes. Press C to see changes.',
     'cancelled': 'Cancelled before execution.',
     'network': 'Network error. Check connectivity, DNS and proxy settings.',
-    'auth': 'Authentication failed. Use K to review sign-in.',
+    'auth': 'Authentication failed. D opens sign-in in the file browser, K in the repository menu.',
     'rejected': 'Remote rejected the change. Review branch rules and divergence.',
     'dirty': 'Pull requires a clean checkout.',
     'empty': 'No staged changes to commit.',

@@ -123,7 +123,7 @@ def destination(text):
 def authentication(error):
     return any(x in error.lower() for x in ('authentication failed','invalid username','invalid credentials',
         'permission denied (publickey','could not read username','could not read password',
-        'http 401','returned error: 401','invalid token','password authentication'))
+        'cannot prompt because user interactivity has been disabled','http 401','returned error: 401','invalid token','password authentication'))
 
 
 def login(ui, url):
@@ -291,7 +291,7 @@ def _execute(ui, action, note, args, path, url, write, display, guard=None):
             print('Git authentication failed. No automatic retry.')
             ui.remember('pending',False)
             if vars(ui).get('_commit_input'):
-                raise ValueError('Authentication failed. Open K in the repository menu, then retry.')
+                raise ValueError('Authentication failed. D Sign-in > R Test remote or N Set up token. Retry after sign-in.')
             if urlsplit(url).netloc in git_credentials.SITES and url.startswith('https://'):
                 from provider_access import menu
                 from forge_providers import PROVIDERS

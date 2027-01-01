@@ -39,11 +39,11 @@ class Greeting(unittest.TestCase):
         error.errno = 2055
         with (patch.object(db_client,'Vault'),patch.object(db_client,'receipt'),
               patch.object(db_client.core,'connect',side_effect=error),
-              patch.object(mysql_check,'probe',return_value=('closed','closed')),
+              patch.object(mysql_check,'probe',side_effect=[('verified','ok'),('closed','closed')]),
               patch.object(db_client,'notice') as notice):
             db_client.client(app,'mysql')
             self.assertIn('2055',notice.call_args.args[1])
-            self.assertIn('127.0.0.1',notice.call_args.args[1])
+            self.assertIn('provider',notice.call_args.args[1])
             self.assertNotIn('dummy',notice.call_args.args[1])
 
     def test_verified_handshake(self):
@@ -64,3 +64,22 @@ class Greeting(unittest.TestCase):
             with patch.object(mysql_check.ssl,'create_default_context') as context:
                 context.return_value.wrap_socket.side_effect = error
                 self.assertEqual(mysql_check.handshake(Mock(),'example.com','')[0],expected)
+
+    def test_remote_failure_before_password(self):
+        app = Mock(data={})
+        app.ask.side_effect = ['db.example.com','3306','user','','']
+        with patch.object(db_client,'receipt'),patch.object(db_client.core,'connect') as connect,patch.object(
+                mysql_check,'probe',return_value=('issuer','untrusted')):
+            db_client.client(app,'mysql')
+            connect.assert_not_called()
+            self.assertFalse(any(call.kwargs.get('secret') for call in app.ask.call_args_list))
+
+    def test_correct_endpoint_then_ca(self):
+        app = Mock()
+        app.ask.side_effect = ['H','db.example.com','3307','C',__file__]
+        with patch.object(db_client,'receipt'),patch.object(mysql_check,'probe',side_effect=[
+                ('hostname','wrong name'),('issuer','unknown issuer'),('verified','OK')]) as check:
+            c = mysql_check.direct(app,'wrong.example','3306','user','')
+        check.assert_called_with('db.example.com',3307,__file__)
+        self.assertTrue(c['tls'])
+        self.assertEqual(c['ca'],__file__)

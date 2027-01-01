@@ -72,16 +72,17 @@ CA PEM. The test stops before login. A failed login uses the same CA setting
 for its diagnostic. For an issuer error obtain the public CA from the server
 administrator. For a name mismatch check the server certificate SAN.
 
-For a VM-local service, choose **S** at target selection. On the server use
-**T** with 127.0.0.1 and port 3306, then **B** with an authorized MySQL
-account. For direct remote connections verify the server name and trusted CA.
+## Direct MySQL and managed services
 
-To use a Windows browser with an SSH-only database, keep a local forward open
-in a separate PowerShell window. Replace the SSH account and server below.
+Choose **J** on the first menu. Use **N** if the connection explorer appears.
+Enter the provider database DNS endpoint, classic MySQL port and database username.
+For a publicly trusted certificate leave the CA field blank. For private trust
+enter the absolute path of the provider's public CA bundle in PEM format or
+choose its folder to browse certificate files. Never supply a private key.
 
-    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13306:127.0.0.1:3306 account@server
-
-Use J with 127.0.0.1 and port 13306. Match the database TLS setting used on
-the server loopback connection. Use the database account, not the SSH account.
-Stop the tunnel with Ctrl+C when finished. Only use a saved forwarded connection
-when the intended tunnel is active.
+The new connection wizard verifies TLS before requesting a password. Use
+**C** to select another CA, **H** to correct the endpoint or **R** to retry.
+A name mismatch requires a DNS name covered by the certificate or a corrected
+server certificate. Contact the provider if the chain is incomplete. Once TLS
+passes, use an account permitted from the client address. Successful connections
+are available in the explorer. **E** edits a copy of a saved connection.

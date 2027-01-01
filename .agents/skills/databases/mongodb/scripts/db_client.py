@@ -580,7 +580,10 @@ def client(app,engine,manage=False):
             c.update(tls=True,ca=settings['tlsCAFile'])
     else:
         old = old or app.data.get('database_endpoint',{})
-        print('Use the database account, separate from SSH. For a server on this client use 127.0.0.1.')
+        if engine=='mysql':
+            print('Direct MySQL | Use the provider database hostname, classic port and database account.')
+        else:
+            print('Use the database account, separate from SSH. For a server on this client use 127.0.0.1.')
         if engine=='mongodb':
             print('For DNS discovery enter mongodb+srv://cluster.example.com without credentials.')
         host = app.ask('Database hostname',default=old.get('host','127.0.0.1'))
@@ -602,12 +605,20 @@ def client(app,engine,manage=False):
             print('A database username is required. No connection attempted. Enter - to cancel.')
         auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' and user else ('admin' if not user else 'mysql')
         settings = local_tls(engine,host,port)
-        if settings:
-            tls,ca = True,settings['tlsCAFile']
+        if engine=='mysql' and not core.loopback(host):
+            from mysql_check import direct
+            prior = old.get('ca','') if old.get('host')==host and str(old.get('port'))==str(port) else ''
+            ca = app.ask('Trusted provider CA PEM file or folder (blank for system trust)',default=prior)
+            c = direct(app,host,port,user,ca)
+            if not c:
+                return
         else:
-            tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
-            ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
-        c = core.profile(engine,host,port,user,auth,tls,ca)
+            if settings:
+                tls,ca = True,settings['tlsCAFile']
+            else:
+                tls = not core.loopback(host) or app.ask('Use verified TLS on loopback? Enter = No. Y only for a TLS-enabled server [y/N]').upper()=='Y'
+                ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
+            c = core.profile(engine,host,port,user,auth,tls,ca)
     if c['engine']!=engine:
         raise ValueError('Profile engine changed. Review connection settings.')
     vault = Vault('Database login',c)

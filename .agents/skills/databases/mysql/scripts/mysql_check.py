@@ -59,7 +59,7 @@ def probe(host,port,ca=None):
             if packet[0]!=10 or offset<15 or len(packet)<offset+2:
                 return 'protocol','Unexpected greeting. Verify this is classic MySQL.'
             if not int.from_bytes(packet[offset:offset+2],'little') & 0x0800:
-                return 'plain','MySQL answered without advertising TLS. Use SSH and loopback or configure verified server TLS.'
+                return 'plain','MySQL answered without advertising TLS. Check the provider TLS endpoint and classic MySQL port.'
             if ca is not None:
                 return handshake(stream,host,ca)
             return 'tls','MySQL advertised TLS. Verification skipped for the local plaintext test.'
@@ -87,7 +87,9 @@ def check(app,host,port,ca=None):
     db_client.receipt(app,'mysql-greeting-'+code,ok)
     lines.append(message)
     if not loopback(host) and code!='verified':
-        lines.append('For a VM-local database, choose S at Select target, then B with 127.0.0.1 on the server.')
+        lines.append('Use the provider database DNS endpoint, classic port and trusted CA bundle. Check the client IP allowlist.')
+    elif code=='verified':
+        lines.append('Use a provider-issued database account permitted from this client address.')
     lines.append('No username or password sent by this test.')
     return '\n'.join(lines)
 
@@ -101,3 +103,41 @@ def run(app):
     if not loopback(host) or app.ask('Verify loopback TLS? [y/N]').lower()=='y':
         ca = app.ask('Trusted MySQL CA PEM path (blank uses system trust)')
     db_client.notice('MySQL connection check',check(app,host,port,ca))
+
+def direct(app,host,port,user,ca):
+    """Check a direct endpoint before requesting credentials. Never carry a password across hosts."""
+    from pathlib import Path
+    import db_client
+    while True:
+        ca = ca.strip().strip('"')
+        if ca and Path(ca).is_absolute() and Path(ca).is_dir():
+            folder = Path(ca)
+            options = sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ('.pem','.crt','.cer'))
+            if options:
+                _,selected = db_client.pick(app,'Choose trusted provider CA (PEM)',options)
+                if not selected:
+                    return None
+                ca = str(folder/selected)
+        try:
+            if loopback(host):
+                raise ValueError('Use the remote database DNS endpoint for this connection.')
+            config = profile('mysql',host,port,user,'mysql',True,ca)
+            print('Checking verified TLS for',host,port,'before login...',flush=True)
+            code,detail = probe(host,int(port),ca)
+        except (ValueError,OSError):
+            code,detail = 'settings','Check the database hostname, port and absolute path to the trusted CA file.'
+        db_client.receipt(app,'mysql-direct-'+code,code=='verified')
+        if code=='verified':
+            app.remember('database_endpoint',dict(host=host,port=int(port),ca=ca))
+            print(detail)
+            return config
+        print(detail)
+        choice = app.ask('C choose provider CA | H change endpoint | R retry | Enter cancel').upper()
+        if choice=='C':
+            ca = app.ask('Absolute CA PEM file or folder (blank for system trust)')
+        elif choice=='H':
+            host = app.ask('Provider database DNS name',default=host)
+            port = app.ask('Classic MySQL port',default=str(port))
+            ca = ''
+        elif choice!='R':
+            return None

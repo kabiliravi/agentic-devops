@@ -65,3 +65,33 @@ class BrowserFiles(unittest.TestCase):
         self.assertNotIn('port',driver.MongoClient.call_args.kwargs)
         with self.assertRaises(ValueError):
             core.profile('mongodb',host+'?tls=false',27017,'user','admin',True)
+
+    def test_blank_user_keeps_endpoint_without_login(self):
+        app = Mock(data={})
+        app.remember.side_effect = app.data.__setitem__
+        app.ask.side_effect = ['db.example.com','27017','','-']
+        with patch.object(core,'connect') as connect:
+            client.client(app,'mongodb')
+            connect.assert_not_called()
+        self.assertEqual(app.data,{'database_endpoint':{'host':'db.example.com','port':27017}})
+
+    def test_explorer_omits_accounts_and_selects_second(self):
+        first = core.profile('mongodb','localhost',27017,'private-user','admin',False)
+        second = dict(first,host='db.example.com',tls=True)
+        app = Mock(data={'database_connections':[first,second]})
+        rows = list(client.connection_rows([first,second]))
+        self.assertNotIn('private-user',str(rows))
+        self.assertIn('mongodb://db.example.com:27017',rows[1])
+        with patch.object(client,'pick',return_value=('ENTER',rows[1])):
+            self.assertEqual(client.explorer(app,'mongodb'),(second,False))
+
+    def test_explicit_local_mongo(self):
+        driver = Mock()
+        config = core.profile('mongodb','127.0.0.1',27017,'','admin',False)
+        with patch.dict(sys.modules,{'pymongo':driver}):
+            core.connect(config,None)
+        self.assertNotIn('username',driver.MongoClient.call_args.kwargs)
+        self.assertNotIn('password',driver.MongoClient.call_args.kwargs)
+        driver.MongoClient.return_value.list_database_names.assert_called_once()
+        with self.assertRaises(ValueError):
+            core.profile('mongodb','db.example.com',27017,'','admin',True)

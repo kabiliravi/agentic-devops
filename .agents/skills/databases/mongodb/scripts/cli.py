@@ -40,7 +40,7 @@ def main():
         try:
             title = 'MongoDB' if NAME=='mongodb' else 'MySQL'
             actions = [('B','>','Connect and browse databases | data, editor and administration'),
-                       ('K','>','Connection settings | edit or forget'),
+                       ('K','>','Connection explorer | open, add, edit or forget'),
                        ('D','+','Check or install client driver'),
                        ('M','+',title+' setup | native, Docker, Kubernetes and services'),
                        ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),

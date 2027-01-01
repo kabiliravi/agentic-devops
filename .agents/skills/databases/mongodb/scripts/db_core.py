@@ -14,9 +14,10 @@ def profile(engine,host,port,user,auth,tls,ca=''):
     srv = engine=='mongodb' and host.startswith('mongodb+srv://')
     if srv and not re.fullmatch(r'mongodb\+srv://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',host):
         raise ValueError('Use mongodb+srv://cluster.example.com without credentials or options.')
+    anonymous = engine=='mongodb' and host in LOCAL and user==''
     if (engine not in PORTS or not srv and not re.fullmatch(r'[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,252}',host)
             or not str(port).isdigit() or not 1<=int(port)<=65535
-            or not user or not user.isprintable() or not isinstance(tls,bool)
+            or (not user and not anonymous) or not user.isprintable() or not isinstance(tls,bool)
             or not re.fullmatch(r'[A-Za-z0-9_-]+',auth)):
         raise ValueError('Check host, port, user and authentication database.')
     if host not in LOCAL and not tls:
@@ -30,7 +31,7 @@ def profile(engine,host,port,user,auth,tls,ca=''):
 
 def connect(config,password):
     c = profile(**config)
-    if not password or not password.isprintable():
+    if c['user'] and (not password or not password.isprintable()):
         raise ValueError('A nonempty printable password is required.')
     opts = dict(host=c['host'],port=c['port'],password=password)
     if c['engine']=='mysql':
@@ -44,10 +45,16 @@ def connect(config,password):
         opts.pop('port')
     if c['ca']:
         opts['tlsCAFile'] = c['ca']
-    db = MongoClient(**opts,username=c['user'],authSource=c['auth'],tls=c['tls'],
+    if c['user']:
+        opts.update(username=c['user'],authSource=c['auth'])
+    else:
+        opts.pop('password')
+    db = MongoClient(**opts,tls=c['tls'],
                      serverSelectionTimeoutMS=12000,connectTimeoutMS=12000)
     try:
         db.admin.command('ping')
+        if not c['user']:
+            db.list_database_names()
     except Exception:
         db.close()
         raise

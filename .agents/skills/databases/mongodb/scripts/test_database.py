@@ -113,7 +113,8 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(vault.return_value.write.call_args.args[:2],('dev','test-password'))
             vault.return_value.read.return_value = ('dev','test-password')
             app.ask.reset_mock()
-            client.client(app,'mysql')
+            with patch.object(client,'key_frame',return_value='ENTER'):
+                client.client(app,'mysql')
             app.ask.assert_not_called()
 
     def test_tab_confirms_only_install(self):

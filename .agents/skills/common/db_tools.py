@@ -92,6 +92,8 @@ def transfer(app,c,password,name,restore):
             config.write_text(json.dumps({'password':password}),encoding='utf8')
             args = [exe,'--config='+str(config),'--host='+c['host'],'--port='+str(c['port']),
                     '--username='+c['user'],'--authenticationDatabase='+c['auth'],'--archive','--gzip']
+            if not c['user']:
+                args = [exe,args[2],args[3],'--archive','--gzip']
             if c['host'].startswith('mongodb+srv://'):
                 args[2:4] = ['--uri='+c['host']]
             if c['tls']:

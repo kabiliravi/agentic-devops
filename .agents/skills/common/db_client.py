@@ -34,6 +34,11 @@ def receipt(app,action,ok):
 
 
 def failure(exc):
+    if type(exc).__name__ in ('ServerSelectionTimeoutError','ConnectionFailure','NetworkTimeout'):
+        reason = str(exc).lower()
+        if 'certificate' in reason or 'ssl' in reason or 'tls' in reason:
+            return 'MongoDB TLS failed. Verify the server certificate, hostname, CA and TLS configuration.'
+        return 'MongoDB unreachable. Check DNS, port and listener. For a loopback-only VM use SSH then B and 127.0.0.1.'
     if isinstance(exc,ImportError):
         return 'Choose D to install client drivers on this target, then reconnect.'
     if type(exc) in (ValueError,FileNotFoundError):
@@ -413,30 +418,80 @@ def browse(app,c,password,session):
             notice('Database action stopped',failure(exc))
 
 
-def client(app,engine,manage=False):
-    old = app.data.get('database_profile') or {}
-    if old and manage:
-        choice = app.menu('Connection settings',[('E','>','Edit connection'),('F','-','Forget connection and local password'),('B','<','Back')])
-        if choice=='B':
-            return
-        if choice=='F':
-            if app.ask('Type FORGET to remove this saved connection')=='FORGET':
-                vault = Vault('Database login',old)
+def connection_rows(profiles):
+    rows = {}
+    for i, config in enumerate(profiles,1):
+        c = core.profile(**config)
+        address = endpoint(c)
+        if not address.startswith('mongodb+srv://'):
+            address = c['engine']+'://'+address
+        tls = 'yes' if c['tls'] else 'no'
+        rows[f"{i:3} | {tls:3} | {c['auth']:<12} | {address}"] = c
+    return rows
+
+
+def explorer(app,engine):
+    old = app.data.get('database_profile')
+    profiles = app.data.get('database_connections',[old] if old else [])
+    while profiles:
+        rows = connection_rows(profiles)
+        if any(c['engine']!=engine for c in rows.values()):
+            raise ValueError('Unexpected engine in saved connections.')
+        key,row = pick(app,'Connections | # | TLS | Auth DB      | Connection string',list(rows),
+                       {'N':'New','E':'Edit as new','D':'Forget'})
+        if not key:
+            return None,False
+        if key=='N':
+            return {},True
+        if not row:
+            continue
+        selected = rows[row]
+        if key!='D':
+            return selected,key=='E'
+        if app.ask('Forget this connection and saved password? [y/N]').lower()=='y':
+            vault = Vault('Database login',selected)
+            if vault.path.exists():
                 vault.check()
                 vault.path.unlink(missing_ok=True)
-                app.remember('database_profile',{})
-            return
+            profiles = [x for x in profiles if x!=selected]
+            app.remember('database_connections',profiles)
+            app.remember('database_profile',profiles[0] if profiles else {})
+            if not profiles:
+                return None,False
+    return {},True
+
+
+def client(app,engine,manage=False):
+    old,edit = explorer(app,engine)
+    if old is None:
+        return
     if manage and not drivers(app,engine,True,connecting=True):
         return
-    if old and not manage:
+    if not edit:
         c = core.profile(**old)
     else:
+        old = old or app.data.get('database_endpoint',{})
+        print('Use the database account, separate from SSH. For a server on this client use 127.0.0.1.')
         if engine=='mongodb':
             print('For DNS discovery enter mongodb+srv://cluster.example.com without credentials.')
         host = app.ask('Database hostname',default=old.get('host','127.0.0.1'))
         port = 27017 if host.startswith('mongodb+srv://') else app.ask('Port',default=str(old.get('port',core.PORTS[engine])))
-        user = app.ask('Database username',default=old.get('user',''))
-        auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' else 'mysql'
+        core.profile(engine,host,port,'check','admin',True)
+        app.remember('database_endpoint',dict(host=host,port=int(port)))
+        loopback = engine=='mongodb' and host in core.LOCAL
+        if loopback:
+            print('For a local MongoDB configured without authentication, enter /local instead of a username.')
+        while True:
+            user = app.ask('Database username (required, - cancels)',default=old.get('user','')).strip()
+            if loopback and user=='/local':
+                user = ''
+                break
+            if user=='-':
+                return
+            if user:
+                break
+            print('A database username is required. No connection attempted. Enter - to cancel.')
+        auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' and user else ('admin' if not user else 'mysql')
         tls = host not in core.LOCAL or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
         ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
         c = core.profile(engine,host,port,user,auth,tls,ca)
@@ -444,8 +499,8 @@ def client(app,engine,manage=False):
         raise ValueError('Profile engine changed. Review connection settings.')
     vault = Vault('Database login',c)
     password = None
-    allow = os.getenv('SKILL_NO_VAULT')!='1'
-    if allow and not manage and old and vault.path.exists():
+    allow = bool(c['user']) and os.getenv('SKILL_NO_VAULT')!='1'
+    if allow and not edit and vault.path.exists():
         try:
             account,password = vault.read()
             if account!=c['user']:
@@ -453,7 +508,7 @@ def client(app,engine,manage=False):
         except (ValueError,OSError,subprocess.SubprocessError):
             print('Saved login expired or unavailable. Enter the password again.')
     automatic = bool(password)
-    if not automatic:
+    if not automatic and c['user']:
         print('Sign in to',endpoint(c),'as',c['user'])
         password = app.ask('Database password (hidden)',secret=True)
         if not password:
@@ -461,8 +516,11 @@ def client(app,engine,manage=False):
     session = core.connect(c,password)
     with closing(session.db):
         receipt(app,'database-login',True)
-        if not automatic:
-            app.remember('database_profile',c)
+        previous = app.data.get('database_profile')
+        profiles = app.data.get('database_connections',[previous] if previous else [])
+        app.remember('database_connections',[c]+[x for x in profiles if x!=c])
+        app.remember('database_profile',c)
+        if not automatic and c['user']:
             if allow and app.ask('Encrypt password for automatic login on this target? [y/N]').lower()=='y':
                 until = expiration(app.ask)
                 if until:

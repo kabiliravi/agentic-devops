@@ -347,14 +347,22 @@ def relay(proc):
         kernel = ctypes.windll.kernel32
         handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
         mode = ctypes.c_ulong()
-        if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
-            kernel.SetConsoleMode(handle, mode.value | 0x0005)
+        def enable_vt():
+            return kernel.GetConsoleMode(handle, ctypes.byref(mode)) and (
+                (mode.value & 5)==5 or kernel.SetConsoleMode(handle, mode.value | 5))
 
     def output():
+        pending = b""
         while True:
             chunk = proc.stdout.read1(16384)
             if not chunk:
                 return
+            # Recheck after blocking reads. SSH can reset flags during upload.
+            if os.name == "nt" and (pending or not enable_vt()):
+                chunk = pending + chunk
+                tail = re.search(rb"\x1b(?:\[[0-?]*[ -/]*)?$",chunk)
+                pending = tail.group() if tail else b""
+                chunk = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",chunk[:len(chunk)-len(pending)])
             sys.stdout.buffer.write(chunk)
             sys.stdout.buffer.flush()
     reader = threading.Thread(target=output, daemon=True)

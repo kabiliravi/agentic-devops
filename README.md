@@ -31,7 +31,10 @@ PowerShell reserves `start` for Start-Process. Include the relative path and
 extension. Where script execution is permitted, `.\start.ps1` accepts the same switches.
 
 Open folders with Enter. Select **..** or press Esc to go up one level. The root has no parent row.
-Find MongoDB under **databases / mongodb**.
+Open **databases** and choose [MongoDB](.agents/skills/databases/mongodb/README.md)
+or [MySQL](.agents/skills/databases/mysql/README.md). D checks the driver, B connects
+and M opens server setup. Inside a database, Enter shows a paged grid, F combines
+filters, E edits a command batch, A opens administration, K backs up and T restores.
 
 The full catalog groups GitHub, Git Operations and Bitbucket under **git**.
 After selecting a target, press T for additional Git tools and preferences,
@@ -443,7 +446,8 @@ copies in sync when updating the shared module for standalone exports.
 | [python](.agents/skills/frameworks/python/SKILL.md) | frameworks | Detect the OS and set up Python 3.11+ locally or over SSH with interactive privilege selection. |
 | [bitbucket](.agents/skills/cicd/bitbucket/SKILL.md) | cicd | Explore Bitbucket Cloud REST APIs with a scoped token and link Jenkins SSH credentials to repository access keys. |
 | [jenkins](.agents/skills/cicd/jenkins/SKILL.md) | cicd | Install a local controller or connect to self-hosted and managed Jenkins to create Pipelines, trigger builds and inspect queues and agents. |
-| [mongodb](.agents/skills/databases/mongodb/SKILL.md) | databases | Install and verify MongoDB Community Server on Debian 13 amd64 or Windows. |
+| [mongodb](.agents/skills/databases/mongodb/SKILL.md) | databases | Browse collections, run JSON commands, administer, back up and deploy MongoDB. |
+| [mysql](.agents/skills/databases/mysql/SKILL.md) | databases | Browse tables, run SQL batches, administer, back up and deploy MySQL. |
 | [local-dev-env](.agents/skills/local/local-dev-env/SKILL.md) | local | Set up desktop tools, Compose, and kind/minikube environments. |
 | [virtualbox-operations](.agents/skills/onprem/virtualbox-operations/SKILL.md) | onprem | Use a [resumable role menu](.agents/skills/onprem/virtualbox-operations/README.md) for [Debian guest management across hosts](.agents/skills/onprem/virtualbox-operations/references/hosts.md), headless provisioning, health checks, backup, recovery and guarded retirement. |
 | [onprem-provisioning](.agents/skills/onprem/onprem-provisioning/SKILL.md) | onprem | Provision bare metal, PXE, and Proxmox/VMware workloads. |

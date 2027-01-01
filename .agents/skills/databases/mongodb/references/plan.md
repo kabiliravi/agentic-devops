@@ -6,7 +6,7 @@
    Debian 13 uses the 9.x series. Never substitute a Debian 12 source.
 2. Choose H. Review existing listeners, service state, configuration and backup.
    Confirm that port 27017 is for loopback development only. Avoid shared or production hosts.
-3. Choose M. For a fresh install review the [vendor installation instructions](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-debian/).
+3. Choose M then N. For a fresh install review the [vendor installation instructions](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-debian/).
    APPLY permits installation of the repository key and source and refreshes APT.
    Review the simulation before INSTALL. Package scripts may change service startup.
 4. Check `systemctl status mongod`, `systemctl is-enabled mongod`, `ss -ltn` and the H ping.
@@ -27,3 +27,33 @@ Linux package operations were tested with mocks. No live installation was perfor
 5. Confirm the ping with H. See [rollback](../SKILL.md#rollback) before undoing a change.
 
 Windows discovery and ping were exercised locally. Installation and service changes require a disposable lab test.
+
+## Development server targets
+
+**M** opens the setup menu. Check the machine, active service, port 27017, existing
+data and backup before proceeding. Use **N** for native installation locally or in
+an SSH VM. Windows uses WinGet, macOS uses Homebrew, Linux uses configured package
+repositories through APT, DNF or Zypper. Package availability depends on platform
+and vendor support. Install only from verified repositories. Never substitute a
+different database engine. Complete vendor initialization and configure authentication,
+TLS and restricted listening addresses. **S** reviews a named service operation.
+
+**D** uses the active Docker context and **O** uses Podman. Prepare an existing
+protected root password file readable by the container. Check the printed command
+and volume name before CREATE. The port is published on loopback. Verify readiness
+with the database browser. Treat the root account as initialization access only.
+
+**K** targets the displayed Kubernetes context and an existing namespace. Supply
+a pre-provisioned Secret with a password key. Restrict pod network access first.
+PREVIEW runs a server dry run. CREATE provisions a headless Service and one
+StatefulSet replica with a 10 GiB claim using the default storage class.
+Check rollout status and use an authorized tunnel or port-forward for local access.
+This configuration has no high availability and can incur storage charges.
+
+## Recovery
+
+Stop only services or containers created by this run. Inventory partial resources
+before retrying a failed deployment. Back up the data and preserve named volumes
+and claims. With explicit approval remove only the new workloads and service.
+Verify original service settings and listener state. Package removal does not
+undo writes. Restore a tested backup to an isolated target before replacing data.

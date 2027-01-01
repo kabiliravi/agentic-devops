@@ -1,0 +1,467 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Shared database navigator and query editor for local and SSH launchers."""
+from dataclasses import replace
+from contextlib import closing
+import json
+import re
+import os
+import sys
+import subprocess
+
+from runtime import ui, Jump
+from skill_vault import Vault, expiration
+import text_editor
+import db_core as core
+import run_history
+
+
+def safe(value):
+    if isinstance(value,(bytes,bytearray)):
+        return f'<{len(value)} bytes>'
+    return ''.join(c if c.isprintable() else ' ' for c in str(value))
+
+
+def notice(title,detail):
+    ui.show_help(title,str(detail))
+
+
+def receipt(app,action,ok):
+    try:
+        run_history.record(app,action,[('result','passed' if ok else 'failed')])
+    except OSError:
+        print('Could not save the local receipt.')
+
+
+def failure(exc):
+    if isinstance(exc,ImportError):
+        return 'Choose D to install client drivers on this target, then reconnect.'
+    if type(exc) in (ValueError,FileNotFoundError):
+        return safe(exc)
+    code = getattr(exc,'errno',None) or getattr(exc,'code',None)
+    hints = {1045:'Login rejected. K changes the username or password.',1049:'Unknown database. Refresh the list.',
+             1064:'SQL syntax error. Check statement delimiters and server version.',
+             1142:'Missing permission for this operation.',2003:'Connection failed. Check the port and listener.',
+             18:'Authentication failed. K reviews the authentication database and login.',
+             13:'Operation is not authorized for this account.',11000:'Duplicate key. Check unique indexes.'}
+    if code in hints:
+        return str(code)+' | '+hints[code]
+    if isinstance(exc,subprocess.CalledProcessError):
+        return 'Tool failed with exit '+str(exc.returncode)+'. Review prerequisites, permissions and partial changes before retrying.'
+    return f'{type(exc).__name__} {code or ""}. Check the endpoint, TLS, credentials, statement and permissions. Inspect server state before retrying.'
+
+
+def key_frame(title,lines,status,hints,pos,count):
+    width,_ = ui.size()
+    body = []
+    for i,line in enumerate(lines):
+        value = safe(line)
+        row = value[:width].ljust(width)
+        body.append(ui.paint(row,'30;106') if value.startswith('> ') else
+                    ui.paint(row,'97;44') if i==0 and 'Page ' in status else row)
+    frame = ui.frame_rows(safe(title),body,safe(status),hints,pos,max(1,count))
+    if ui.VT:
+        print(''.join(f'\033[{i};1H{line}\033[K' for i,line in enumerate(frame,1)),end='',flush=True)
+    else:
+        print(*frame,sep='\n')
+    hit = ui.key().upper()
+    if hit=='?':
+        notice(title,'\n'.join(hints)+'\nArrows move. PgUp and PgDn change pages. Esc goes back.')
+    if hit in ('/','F','S','K','T'):
+        print()
+    return hit
+
+
+@ui.screen()
+def pick(app,title,items,actions=None):
+    actions = actions or {}
+    query = ''
+    pos = 0
+    while True:
+        names = [n for n in items if query.casefold() in str(n).casefold()]
+        height = max(1,ui.size()[1])
+        start = pos//height*height
+        lines = [('> ' if pos==i else '  ')+safe(n) for i,n in enumerate(names[start:start+height],start)]
+        hit = key_frame(title,lines or ['No matches'],f'{len(names)} items | ? All shortcuts | Filter {query}',
+                        ['Enter Open','/ Find','B Back']+[k+' '+v for k,v in actions.items()],pos,len(names))
+        if hit in ('B','BACK','ESC','Q','X'):
+            return None,None
+        if hit in actions:
+            return hit,names[pos] if names else None
+        if hit=='/':
+            query,pos = app.ask('Partial name (blank clears)'),0
+        elif hit in ('ENTER','') and names:
+            return 'ENTER',names[pos]
+        elif names:
+            pos = ui.move(hit,pos,height,len(names))
+
+
+def refine(app,view):
+    mode = app.ask('Combine conditions with AND or OR',default=view.mode).upper()
+    tests = []
+    while True:
+        _,field = pick(app,'Filter column | B finishes',view.fields)
+        if field is None:
+            break
+        op = app.ask('Operator = != > >= < <= contains null exists',default='=')
+        value = None
+        if op not in ('null','exists'):
+            value = app.ask('Value | text by default, prefix number with # or type true/false')
+            if value.startswith('#') and re.fullmatch(r'-?\d+(?:\.\d+)?',value[1:]):
+                value = json.loads(value[1:])
+            elif value in ('true','false'):
+                value = value=='true'
+        tests.append((field,op,value))
+        if app.ask('Add another condition? [y/N]').lower()!='y':
+            break
+    return replace(view,mode=mode,conditions=tuple(tests))
+
+
+@ui.screen()
+def grid(app,title,load,view=None,edit=None,metadata=None):
+    offset = pos = left = 0
+    while True:
+        width,height = ui.size()
+        size = max(1,height-1)
+        rows = load(view,offset,size)
+        more,rows = len(rows)>size,rows[:size]
+        cols = list(dict.fromkeys(k for row in rows for k in row)) or list(view.fields if view else ())
+        pos = min(pos,max(0,len(rows)-1))
+        while True:
+            wid = max(1,min(30,(width-3)//max(1,min(len(cols),max(1,width//18)))-3))
+            count = max(1,(width-2)//(wid+3))
+            left = min(left,max(0,len(cols)-1))
+            visible = cols[left:left+count]
+            def line(values):
+                cells = [safe(v) for v in values]
+                return ' | '.join((v[:wid-1]+'?' if len(v)>wid else v).ljust(wid) for v in cells)
+            body = ['  '+line(visible)] + [
+                ('> ' if i==pos else '  ')+line(row.get(k,'') if row.get(k,'') is not None else 'NULL' for k in visible)
+                for i,row in enumerate(rows)]
+            status = f'Page {offset//size+1} | {len(rows)} rows | {len(cols)} columns | Left/Right | ? Help'
+            hints = ['Enter Detail','PgUp/PgDn','B Back']
+            if view:
+                status += f' | {len(view.conditions)} {view.mode} | Search {view.search} | Sort {view.sort}'
+                hints.extend(['/ Search','F Filter','S Sort','C Clear','E Editor','M Metadata','R Reload'])
+            hit = key_frame(title,body if rows else ['No matching rows'],status,hints,pos,len(rows))
+            if hit in ('B','ESC','BACK','Q','X'):
+                return False
+            if hit in ('ENTER','') and rows:
+                notice(title,json.dumps(rows[pos],default=str,indent=2,ensure_ascii=False))
+            elif hit in ('LEFT','RIGHT'):
+                left = max(0,left+(1 if hit=='RIGHT' else -1))
+            elif hit=='PGDN' and more:
+                offset,pos = offset+size,0
+                break
+            elif hit=='PGDN' and not view:
+                return True
+            elif hit=='PGUP':
+                offset,pos = max(0,offset-size),0
+                break
+            elif hit in ('UP','DOWN','HOME','END') and rows:
+                pos = ui.move(hit,pos,size,len(rows))
+            elif view and hit in ('S','C','F','/','R','M','E'):
+                try:
+                    if hit=='S':
+                        _,field = pick(app,'Sort column',view.fields)
+                        if field is None:
+                            continue
+                        direction = app.ask('ASC or DESC',default='ASC').upper()
+                        view = replace(view,sort=tuple(pair for pair in view.sort if pair[0]!=field)+((field,direction),))
+                    if hit=='F':
+                        view = refine(app,view)
+                    if hit=='/':
+                        view = replace(view,search=app.ask('Literal substring across columns (blank clears)'))
+                    if hit=='C':
+                        view = core.View(view.fields)
+                    if hit=='M':
+                        metadata()
+                    if hit=='E':
+                        edit()
+                except ValueError as exc:
+                    notice('Invalid filter',exc)
+                    continue
+                offset = pos = left = 0
+                break
+
+
+def results(app,title,rows):
+    if not rows:
+        notice(title,'No rows returned.')
+        return True
+    return grid(app,title+' | PgDn advances, B closes result',lambda _,offset,size:rows[offset:offset+size+1])
+
+
+def editor(app,c,password,name,obj=None,initial=None):
+    sql = c['engine']=='mysql'
+    source = initial if initial is not None else (
+        ('SELECT * FROM '+core.ident(obj)+' LIMIT 100;' if obj else 'SHOW DATABASES;') if sql else
+        json.dumps({'find':obj,'filter':{},'limit':100} if obj else {'ping':1},indent=2)+';')
+    label = f"{c['user']}@{c['host']}:{c['port']}/{name or '(server)'}"
+    while True:
+        buf = text_editor.Buffer(source,100000)
+        action = text_editor.code_view('Ctrl+S review | '+label,'query.sql' if sql else 'command.json',
+                                       buf,editable=True,new_file=True)
+        if action!='SAVE' or not buf.text.strip():
+            return
+        source = buf.text
+        print(label,'| Trusted commands only. Writes can commit immediately. Earlier commands may survive failure.')
+        if app.ask('Type RUN to execute this batch, Enter returns to editing')!='RUN':
+            continue
+        try:
+            session = core.connect(c,password)
+            with closing(session.db):
+                session.run(name,source,lambda rows:results(app,label,rows))
+            receipt(app,'database-command',True)
+        except Exception as exc:
+            if isinstance(exc,Jump):
+                raise
+            receipt(app,'database-command',False)
+            notice('Batch stopped',failure(exc))
+        if app.ask('Edit this batch again? [y/N]').lower()!='y':
+            return
+
+
+def administer(app,c,password,name,obj):
+    sql = c['engine']=='mysql'
+    templates = {
+        'Server version':'SELECT VERSION();','Connections':'SHOW PROCESSLIST;',
+        'Server status':'SHOW GLOBAL STATUS;','Server settings':'SHOW VARIABLES;',
+        'Users':'SELECT User,Host FROM mysql.user;', 'My grants':'SHOW GRANTS;',
+        'Roles and accounts':'SELECT User, Host, account_locked FROM mysql.user;',
+        'Create role':"CREATE ROLE 'review_role';",
+        'Grant read access':"GRANT SELECT ON "+core.ident(name or 'database_name')+".* TO 'review_role';",
+        'Revoke read access':"REVOKE SELECT ON "+core.ident(name or 'database_name')+".* FROM 'review_role';",
+        'Engine status':'SHOW ENGINE INNODB STATUS;', 'Replication status':'SHOW REPLICA STATUS;',
+        'Binary logs':'SHOW BINARY LOGS;', 'Open tables':'SHOW OPEN TABLES;',
+        'Active transactions':'SELECT * FROM information_schema.INNODB_TRX;',
+        'Database privileges':'SELECT * FROM information_schema.SCHEMA_PRIVILEGES;',
+        'Create database':'CREATE DATABASE '+core.ident('new_database')+';',
+        'Storage by database':'SELECT TABLE_SCHEMA, SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES GROUP BY TABLE_SCHEMA;'
+    } if sql else {
+        'Version':{'buildInfo':1}, 'Server status':{'serverStatus':1}, 'Running operations':{'currentOp':1},
+        'Replica set status':{'replSetGetStatus':1},'Users':{'usersInfo':1},'Roles':{'rolesInfo':1},
+        'Connection status':{'connectionStatus':1},'List databases':{'listDatabases':1},
+        'Server parameters':{'getParameter':1,'featureCompatibilityVersion':1},
+        'Network statistics':{'hostInfo':1},'Startup settings':{'getCmdLineOpts':1}}
+    if not sql and not name:
+        templates['Create database with first collection'] = None
+    if name:
+        if sql:
+            templates.update({'Views':'SHOW FULL TABLES WHERE Table_type="VIEW";','Stored procedures':'SHOW PROCEDURE STATUS;',
+                              'Triggers':'SHOW TRIGGERS;','Events':'SHOW EVENTS;','Create table':'CREATE TABLE new_table (id BIGINT PRIMARY KEY);',
+                              'Drop database':'DROP DATABASE '+core.ident(name)+';'})
+        else:
+            templates.update({'Database statistics':{'dbStats':1},'Create collection':{'create':'new_collection'},
+                              'Grant role':{'grantRolesToUser':'username','roles':[{'role':'read','db':name}]},
+                              'Revoke role':{'revokeRolesFromUser':'username','roles':[{'role':'read','db':name}]},
+                              'Drop database':{'dropDatabase':1}})
+    if obj:
+        if sql:
+            q = core.ident(obj)
+            templates.update({k:v+q+';' for k,v in [('Schema','SHOW CREATE TABLE '),('Indexes','SHOW INDEX FROM '),
+                ('Check','CHECK TABLE '),('Analyze','ANALYZE TABLE '),('Optimize','OPTIMIZE TABLE '),
+                ('Truncate','TRUNCATE TABLE '),('Drop table','DROP TABLE ')]})
+            templates['Insert row'] = 'INSERT INTO '+q+' (field_name) VALUES (NULL);'
+            templates['Update matching rows'] = 'UPDATE '+q+' SET field_name = NULL WHERE 1 = 0;'
+            templates['Delete matching rows'] = 'DELETE FROM '+q+' WHERE 1 = 0;'
+            templates['Query plan'] = 'EXPLAIN SELECT * FROM '+q+' LIMIT 100;'
+            templates['Create index'] = 'CREATE INDEX idx_field ON '+q+' (field_name);'
+        else:
+            templates.update({'Collection statistics':{'collStats':obj},'Validate':{'validate':obj},
+                              'Create index':{'createIndexes':obj,'indexes':[{'key':{'field':1},'name':'field_1'}]},
+                              'Insert document':{'insert':obj,'documents':[{'field':'example'}]},
+                              'Update document':{'update':obj,'updates':[{'q':{'_id':None},'u':{'$set':{'field':'example'}}}]},
+                              'Delete document':{'delete':obj,'deletes':[{'q':{'_id':None},'limit':1}]},
+                              'Query plan':{'explain':{'find':obj,'filter':{}}},
+                              'Drop index':{'dropIndexes':obj,'index':'index_name'},
+                              'Drop collection':{'drop':obj}})
+    _,choice = pick(app,'Administration | review in editor',list(templates))
+    if choice:
+        value = templates[choice]
+        if value is None:
+            name = app.ask('New database name')
+            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]{0,62}',name):
+                raise ValueError('Use a short database name without special characters.')
+            value = {'create':'new_collection'}
+        editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2)+';')
+
+
+def browse(app,c,password,session):
+    from db_tools import transfer
+    name = None
+    label = f"{c['engine']} | {c['user']}@{c['host']}:{c['port']}"
+    while True:
+        actions = {'E':'Editor','A':'Admin','R':'Refresh'}
+        if name:
+            actions.update({'M':'Metadata','K':'Backup','T':'Restore'})
+        else:
+            actions.update({'K':'Backup','T':'Restore'})
+        hit,obj = pick(app,label+' / '+(name or 'Databases'),session.objects(name) if name else session.databases(),actions)
+        if not hit:
+            if not name:
+                return
+            name = None
+            continue
+        try:
+            if hit=='ENTER' and not name:
+                name = obj
+                continue
+            if not name and hit in ('K','T'):
+                if obj:
+                    transfer(app,c,password,obj,hit=='T')
+                else:
+                    notice('Select a database','Create or select the destination database before restore.')
+                continue
+            if not name:
+                obj = None
+            def meta():
+                rows = session.metadata(name,obj)
+                if c['engine']=='mongodb':
+                    rows = [{'sampled fields':session.fields(name,obj)},*rows]
+                results(app,'Metadata / '+obj,rows)
+            if hit=='ENTER':
+                fields = session.fields(name,obj)
+                grid(app,label+' / '+name+'/'+obj,
+                     lambda v,o,n:session.page(name,obj,v,o,n),core.View(fields),
+                     lambda:editor(app,c,password,name,obj),meta)
+            elif hit=='M' and obj:
+                meta()
+            elif hit=='E':
+                editor(app,c,password,name,obj)
+            elif hit=='A':
+                administer(app,c,password,name,obj)
+            elif hit in ('K','T'):
+                transfer(app,c,password,name,hit=='T')
+        except Jump as jump:
+            if jump.args!=('BACK',):
+                raise
+        except Exception as exc:
+            receipt(app,{'K':'backup','T':'restore'}.get(hit,'database-action'),False)
+            notice('Database action stopped',failure(exc))
+
+
+def client(app,engine,manage=False):
+    old = app.data.get('database_profile') or {}
+    if old and manage:
+        choice = app.menu('Connection settings',[('E','>','Edit connection'),('F','-','Forget connection and local password'),('B','<','Back')])
+        if choice=='B':
+            return
+        if choice=='F':
+            if app.ask('Type FORGET to remove this saved connection')=='FORGET':
+                vault = Vault('Database login',old)
+                vault.check()
+                vault.path.unlink(missing_ok=True)
+                app.remember('database_profile',{})
+            return
+    if manage:
+        drivers(app,engine)
+    if old and not manage:
+        c = core.profile(**old)
+    else:
+        host = app.ask('Database hostname',default=old.get('host','127.0.0.1'))
+        port = app.ask('Port',default=str(old.get('port',core.PORTS[engine])))
+        user = app.ask('Database username',default=old.get('user',''))
+        auth = app.ask('Authentication database',default=old.get('auth','admin')) if engine=='mongodb' else 'mysql'
+        tls = host not in core.LOCAL or app.ask('Use verified TLS on loopback? [y/N]').upper()=='Y'
+        ca = app.ask('Absolute CA certificate path (blank for system trust)',default=old.get('ca','')) if tls else ''
+        c = core.profile(engine,host,port,user,auth,tls,ca)
+    if c['engine']!=engine:
+        raise ValueError('Profile engine changed. Review connection settings.')
+    vault = Vault('Database login',c)
+    password = None
+    allow = os.getenv('SKILL_NO_VAULT')!='1'
+    if allow and not manage and old and vault.path.exists():
+        try:
+            account,password = vault.read()
+            if account!=c['user']:
+                password = None
+        except (ValueError,OSError,subprocess.SubprocessError):
+            print('Saved login expired or unavailable. Enter the password again.')
+    automatic = bool(password)
+    if not automatic:
+        print('Sign in to',c['host'],c['port'],'as',c['user'])
+        password = app.ask('Database password (hidden)',secret=True)
+        if not password:
+            return
+    session = core.connect(c,password)
+    with closing(session.db):
+        receipt(app,'database-login',True)
+        if not automatic:
+            app.remember('database_profile',c)
+            if allow and app.ask('Encrypt password for automatic login on this target? [y/N]').lower()=='y':
+                until = expiration(app.ask)
+                if until:
+                    try:
+                        vault.write(c['user'],password,until)
+                    except (ValueError,OSError,subprocess.SubprocessError):
+                        notice('No password saved','Encryption unavailable. This connection remains open for this session.')
+            elif allow and vault.path.exists() and app.ask('Forget existing automatic login for this connection? [y/N]').lower()=='y':
+                vault.check()
+                vault.path.unlink(missing_ok=True)
+        browse(app,c,password,session)
+
+
+
+def drivers(app,engine,install=False):
+    from pathlib import Path
+    import importlib
+    import tempfile
+    import os
+    import db_tools
+    root = Path.home()/'.local/share/skill-db'/f'{engine}-{sys.version_info.major}.{sys.version_info.minor}'
+    if root.is_dir():
+        if not ui.private(root):
+            raise ValueError('Unsafe driver folder. Check owner and permissions.')
+        if str(root) not in sys.path:
+            sys.path.insert(0,str(root))
+    try:
+        driver = importlib.import_module('mysql.connector' if engine=='mysql' else 'pymongo')
+        if engine=='mysql' and tuple(int(x) for x in driver.__version__.split('.')[:2])<(9,2):
+            raise ValueError('MySQL Connector/Python 9.2+ required for batch editing.')
+        if install:
+            notice('Driver ready',driver.__name__+' '+driver.__version__)
+        return True
+    except ImportError:
+        if not install:
+            raise
+    if root.exists():
+        raise ValueError('Check the existing driver folder before reinstalling.')
+    root.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if root.parent.resolve()!=root.parent:
+        raise ValueError('Linked driver folders are unsupported.')
+    with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+        stage = Path(tmp)/'packages'
+        print('Install the client driver under',root,'using the configured Python package index.')
+        if db_tools.reviewed(app,[sys.executable,'-m','pip','install','--only-binary=:all:',
+                                  '--target',str(stage),db_tools.DRIVERS[engine]]):
+            db_tools.protect(stage)
+            os.rename(stage,root)
+            importlib.invalidate_caches()
+            drivers(app,engine)
+            notice('Driver installed','Choose B to connect and browse.')
+            return True
+    return False
+
+
+def dispatch(app,engine,action):
+    from db_tools import setup
+    try:
+        if action=='D':
+            drivers(app,engine,True)
+        elif action=='M':
+            setup(app,engine)
+            if ui.VT:
+                input('Press Enter to return > ')
+        else:
+            if action=='B':
+                try:
+                    drivers(app,engine)
+                except ImportError:
+                    if not drivers(app,engine,True):
+                        return
+            client(app,engine,action=='K')
+    except Jump:
+        raise
+    except Exception as exc:
+        receipt(app,{'M':'server-setup','D':'driver-install'}.get(action,'database-login'),False)
+        notice('Database action stopped',failure(exc)+'\nK reviews the saved connection. D checks the client driver.')

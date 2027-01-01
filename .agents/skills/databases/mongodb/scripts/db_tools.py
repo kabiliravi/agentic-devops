@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Reviewed native tools for database setup, lifecycle and backup."""
+from datetime import datetime,timezone
+from pathlib import Path
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from db_core import PORTS
+
+DRIVERS = {'mysql':'mysql-connector-python>=9.2,<10','mongodb':'pymongo>=4.8,<5'}
+IMAGES = {'mysql':'mysql:8.4','mongodb':'mongo:8.0'}
+SUFFIX = {'mysql':'.sql','mongodb':'.archive.gz'}
+
+
+def path_for(value,folder=False):
+    path = Path(value)
+    if not path.is_absolute() or path.resolve()!=path or path.is_symlink() or not (
+            path.is_dir() if folder else path.is_file() and path.stat().st_size>0):
+        raise ValueError('Use an existing absolute path without links, on the selected target.')
+    return path
+
+
+def destination(root,engine,name,environment,now=None):
+    if not all(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}',v) for v in (name,environment)):
+        raise ValueError('Use letters, digits, underscores and hyphens for database and environment.')
+    stamp = (now or datetime.now(timezone.utc)).strftime('%Y%m%dT%H%M%SZ')
+    return root/(name+'-'+environment+'-'+stamp+SUFFIX[engine])
+
+
+def protect(path):
+    if os.name!='nt':
+        path.chmod(0o700 if path.is_dir() else 0o600)
+        return
+    import csv
+    system = Path(os.environ['SystemRoot'])/'System32'
+    info = subprocess.check_output([str(system/'whoami.exe'),'/user','/fo','csv','/nh'])
+    sid = next(csv.reader([info.decode('ascii','replace').strip()]))[-1]
+    if not re.fullmatch(r'S-1-[0-9-]+',sid):
+        raise ValueError('Cannot determine the current Windows account.')
+    access = '(OI)(CI)F' if path.is_dir() else 'F'
+    subprocess.run([str(system/'icacls.exe'),str(path),'/inheritance:r','/grant:r','*'+sid+':'+access],
+                   capture_output=True,check=True)
+
+
+def transfer(app,c,password,name,restore):
+    from db_client import notice,receipt
+    engine = c['engine']
+    sql = engine=='mysql'
+    action = 'restore' if restore else 'backup'
+    tool = ('mysql' if restore else 'mysqldump') if sql else ('mongorestore' if restore else 'mongodump')
+    exe = shutil.which(tool)
+    if not exe:
+        raise ValueError('Install '+tool+' on the selected client host and verify PATH.')
+    if restore:
+        path = path_for(app.ask('Absolute path to trusted '+SUFFIX[engine]+' backup'))
+        if not path.name.endswith(SUFFIX[engine]) or path.stat().st_nlink!=1:
+            raise ValueError('Check the backup type. Linked files are refused.')
+        destination(path.parent,engine,name,'check')
+        if not sql and not path.name.startswith(name+'-'):
+            raise ValueError('Choose an archive for this database.')
+        print('Trusted backups only. Restore can execute SQL, overwrite data or partially apply. Back up first.')
+    else:
+        root = path_for(app.ask('Absolute backup directory on this target'),True)
+        path = destination(root,engine,name,app.ask('Environment (dev, qa, staging or prod)'))
+        if path.exists():
+            raise ValueError('Backup exists. Choose another name or wait one second.')
+    print(tool,c['host'],c['port'],name,path)
+    print('This uses a temporary, access-restricted password file on this client. Protect backups and temporary storage.')
+    if app.ask('Type '+action.upper()+' to proceed')!=action.upper():
+        return
+    # The native clients require an option file. Restrict its directory before writing.
+    with tempfile.TemporaryDirectory(prefix='db-client-') as tmp:
+        private = Path(tmp)
+        protect(private)
+        config = private/'options'
+        if sql:
+            config.write_text('[client]\npassword='+json.dumps(password,ensure_ascii=False)+'\n',encoding='utf8')
+            args = [exe,'--defaults-file='+str(config),'--protocol=TCP','--host='+c['host'],
+                    '--port='+str(c['port']),'--user='+c['user'],
+                    '--ssl-mode='+('VERIFY_IDENTITY' if c['tls'] else 'DISABLED')]
+            if c['ca']:
+                args.append('--ssl-ca='+c['ca'])
+            args += (['--binary-mode','--local-infile=0','--one-database'] if restore else
+                     ['--single-transaction','--routines','--events','--triggers','--hex-blob','--no-tablespaces','--set-gtid-purged=OFF'])
+            args.append(name)
+        else:
+            config.write_text(json.dumps({'password':password}),encoding='utf8')
+            args = [exe,'--config='+str(config),'--host='+c['host'],'--port='+str(c['port']),
+                    '--username='+c['user'],'--authenticationDatabase='+c['auth'],'--archive','--gzip']
+            if c['tls']:
+                args.append('--ssl')
+            if c['ca']:
+                args.append('--sslCAFile='+c['ca'])
+            args += ['--stopOnError','--nsInclude='+name+'.*'] if restore else ['--db='+name]
+        if restore:
+            with path.open('rb') as source:
+                subprocess.run(args,stdin=source,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
+        else:
+            with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+                temp = Path(stage)/'dump'
+                protect(Path(stage))
+                with temp.open('xb') as out:
+                    subprocess.run(args,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.DEVNULL,check=True)
+                if not temp.stat().st_size:
+                    raise ValueError('Tool produced no backup.')
+                protect(temp)
+                os.link(temp,path)
+    receipt(app,action,True)
+    notice(action.title()+' completed',str(path)+'\nVerify the restored records and indexes in a separate test environment.')
+
+
+def reviewed(app,args,verb='INSTALL',data=None):
+    from db_client import receipt
+    if not shutil.which(args[0]):
+        raise ValueError('Missing executable on selected target: '+args[0])
+    print(platform.node(),subprocess.list2cmdline(args))
+    if data:
+        print(data)
+    if app.ask('Type '+verb+' to proceed')!=verb:
+        return False
+    subprocess.run(args,check=True,input=data,text=True)
+    receipt(app,'database-'+verb.lower(),True)
+    return True
+
+
+def native(engine):
+    mysql = engine=='mysql'
+    if sys.platform=='win32':
+        return ['winget','install','--exact','--id','Oracle.MySQL' if mysql else 'MongoDB.Server']
+    if sys.platform=='darwin':
+        return ['brew','install','mysql' if mysql else 'mongodb/brew/mongodb-community@8.0']
+    if sys.platform.startswith('linux'):
+        prefix = [] if os.geteuid()==0 else ['sudo']
+        if shutil.which('apt-get'):
+            return prefix+['apt-get','install','--no-remove','mysql-server' if mysql else 'mongodb-org']
+        if shutil.which('dnf'):
+            return prefix+['dnf','install','mysql-server' if mysql else 'mongodb-org']
+        if shutil.which('zypper'):
+            return prefix+['zypper','install','mysql-community-server' if mysql else 'mongodb-org']
+    raise ValueError('No supported package manager. Use a Docker or Kubernetes target.')
+
+
+def options(engine):
+    if engine=='mysql':
+        return 'MYSQL_ROOT_PASSWORD','/var/lib/mysql',[]
+    return 'MONGO_INITDB_ROOT_PASSWORD','/data/db',[{'name':'MONGO_INITDB_ROOT_USERNAME','value':'root'}]
+
+
+def resource(value):
+    if not re.fullmatch('[a-z][a-z0-9-]{0,48}[a-z0-9]|[a-z]',value):
+        raise ValueError('Use a short lowercase resource name with letters, digits and internal hyphens.')
+    return value
+
+
+def manifest(engine,name,namespace,secret):
+    name,namespace,secret = map(resource,(name,namespace,secret))
+    key,mount,env = options(engine)
+    env.append({'name':key,'valueFrom':{'secretKeyRef':{'name':secret,'key':'password'}}})
+    labels = {'app.kubernetes.io/instance':name}
+    meta = dict(name=name,namespace=namespace)
+    service = dict(apiVersion='v1',kind='Service',metadata=meta,
+        spec=dict(clusterIP='None',selector=labels,ports=[dict(port=PORTS[engine])]))
+    container = dict(name=engine,image=IMAGES[engine],env=env,
+                     volumeMounts=[dict(name='data',mountPath=mount)])
+    claim = dict(metadata=dict(name='data'),spec=dict(accessModes=['ReadWriteOnce'],
+                 resources=dict(requests=dict(storage='10Gi'))))
+    state = dict(apiVersion='apps/v1',kind='StatefulSet',metadata=meta,
+        spec=dict(serviceName=name,replicas=1,selector=dict(matchLabels=labels),
+                  template=dict(metadata=dict(labels=labels),spec=dict(automountServiceAccountToken=False,containers=[container])),
+                  volumeClaimTemplates=[claim]))
+    return json.dumps(dict(apiVersion='v1',kind='List',items=[service,state]),indent=2)
+
+
+def setup(app,engine):
+    from db_client import notice
+    action = app.menu(engine+' / Server setup',[
+        ('N','+','Native OS | selected machine or SSH VM'),('D','+','Docker | local port and named volume'),
+        ('O','+','Podman | loopback and named volume'),('K','+','Kubernetes | single replica and persistent volume'),('S','>','Service status, start, stop or restart'),('B','<','Back')])
+    if action=='B':
+        return
+    if action=='N':
+        if engine=='mongodb' and (sys.platform=='win32' or sys.platform.startswith('linux') and
+                platform.freedesktop_os_release().get('VERSION_ID')=='13' and platform.freedesktop_os_release().get('ID')=='debian'):
+            from preflight import setup as mongo_setup
+            mongo_setup(app)
+            return
+        print('Development host only. Verify trusted vendor repositories, existing data, backups and service defaults first.')
+        if reviewed(app,native(engine)):
+            notice('Package command completed','Complete vendor initialization, restrict network access, then check service status and sign in.')
+    elif action=='S':
+        service = 'mongod' if engine=='mongodb' else 'mysql'
+        if sys.platform=='win32':
+            service = 'MongoDB' if engine=='mongodb' else 'MySQL84'
+        if sys.platform=='darwin':
+            service = 'mongodb-community@8.0' if engine=='mongodb' else 'mysql'
+        service = app.ask('Installed service name',default=service)
+        if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9@_.-]*',service):
+            raise ValueError('Invalid service name.')
+        verb = app.ask('status, start, stop or restart',default='status')
+        if verb not in ('status','start','stop','restart'):
+            raise ValueError('Choose one of the listed operations.')
+        if sys.platform=='win32':
+            args = ['powershell.exe','-NoProfile','-Command',('Get' if verb=='status' else verb.title())+'-Service -Name '+service]
+        elif sys.platform=='darwin':
+            args = ['brew','services','info' if verb=='status' else verb,service]
+        else:
+            args = (['sudo'] if verb!='status' and os.geteuid() else [])+['systemctl','--no-pager',verb,service]
+        reviewed(app,args,verb.upper())
+    elif action in ('D','O'):
+        name = resource(app.ask('New container and volume prefix',default=engine+'-dev'))
+        docker = ['podman']
+        if action=='D':
+            ctx = subprocess.check_output(['docker','context','show'],text=True).strip()
+            docker = ['docker','--context',ctx]
+        secret = path_for(app.ask('Absolute path to protected root password file on container host'))
+        if ',' in str(secret) or not str(secret).isprintable() or (os.name!='nt' and secret.stat().st_mode & 0o077):
+            raise ValueError('Use a private password file without commas in its path.')
+        port = int(app.ask('Loopback host port',default=str(PORTS[engine])))
+        if not 1<=port<=65535:
+            raise ValueError('Invalid port.')
+        key,mount,env = options(engine)
+        if name+'-data' in subprocess.check_output(docker+['volume','ls','-q'],text=True).splitlines():
+            raise ValueError('Volume exists. Select a fresh name to avoid reusing existing data.')
+        args = docker+['run','-d','--name',name,'-p',f'127.0.0.1:{port}:{PORTS[engine]}',
+                '-v',name+'-data:'+mount,'--mount','type=bind,src='+str(secret)+',dst=/run/secrets/db,readonly',
+                '-e',key+'_FILE=/run/secrets/db']
+        for entry in env:
+            args.extend(['-e',entry['name']+'='+entry['value']])
+        print('Check container host and disk capacity. Verify readiness using the browser.')
+        if reviewed(app,args+[IMAGES[engine]],'CREATE'):
+            subprocess.run(docker+['ps','--filter','name='+name],check=True)
+    elif action=='K':
+        ctx = subprocess.check_output(['kubectl','config','current-context'],text=True).strip()
+        ns = resource(app.ask('Existing Kubernetes namespace'))
+        name = resource(app.ask('New StatefulSet name',default=engine+'-dev'))
+        secret = resource(app.ask('Existing Secret name with password key'))
+        data = manifest(engine,name,ns,secret)
+        kubectl = ['kubectl','--context',ctx,'-n',ns]
+        print('Review cluster',ctx,ns,'| 10 GiB PVC may incur charges. Restrict cluster access before deployment.')
+        if subprocess.check_output(kubectl+['get','pvc','data-'+name+'-0','--ignore-not-found','-o','name']).strip():
+            raise ValueError('Existing persistent claim. Choose a fresh name.')
+        if reviewed(app,kubectl+['create','--dry-run=server','-f','-'],'PREVIEW',data):
+            if reviewed(app,kubectl+['create','-f','-'],'CREATE',data):
+                subprocess.run(kubectl+['rollout','status','statefulset/'+name,'--timeout=180s'],check=True)

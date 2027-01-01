@@ -1,54 +1,43 @@
 ---
 name: mongodb
-description: "Install and verify MongoDB Community Server on Debian 13 x86-64 or Windows for development"
+description: "Browse MongoDB databases, run reviewed MongoDB JSON batches, inspect metadata, back up and restore data, or set up a development server."
 ---
 
-# mongodb
+# MongoDB
 
 ## When to use
 
-Use for one trusted Windows x64 or Debian 13 amd64 development host. Exclude clusters and production.
+Use for an authorized MongoDB connection or a reviewed development installation.
 
 ## Prerequisites
 
-Python 3.10+ and trusted executables. Linux setup requires systemd, APT, AVX and root or sudo. Windows uses WinGet and administrator access. Use mongosh or legacy mongo for ping.
+Python 3.10+, a trusted PATH and PyMongo 4.8+ for data access. Check mongodump and mongorestore for backups.
+Use verified TLS for remote database access. Check the [setup plan](references/plan.md).
 
 ## Inputs to gather
 
-Confirm host, role, target version and intended changes.
+Review the client host, database endpoint, port, user, target environment and intended scope.
+Ask for passwords only in the hidden terminal prompt.
 
 ## Steps
 
-Review [the plan](references/plan.md) and run `python scripts/cli.py` from this skill with Python 3.10+.
-Choose S for Linux SSH, W for Windows SSH or L for local. WinGet setup may require an interactive desktop.
-Use H for inventory and M to review reuse, service start or installation. Read the
-[plan](references/plan.md) before typing APPLY. Repeat after refreshing PATH for shell setup.
+Run `python -B scripts/cli.py`. Follow the [walkthrough](README.md#walk-through-the-task).
+B opens databases and collections. M opens server setup in the main menu.
+Use read-only access first. Review every requested write and confirm the target before RUN.
+Back up before restore or destructive changes. Do not send data or credentials to AI.
 
 ## Verification
 
-Run H again. Require a successful ping and confirm the process owning port 27017,
-server version and data directory match the intended host. I opens history and L the latest report.
+Check the service, database list, metadata and a known record. Review I for history.
+Verify backups using an isolated test restore and compare indexes and record counts.
 
 ## Rollback
 
-With approval stop only a newly started service with `sudo systemctl stop mongod` on Debian or `sc.exe stop MongoDB` on Windows. Follow the [Debian rollback steps](references/plan.md).
-Uninstall only newly installed packages through Windows Apps. Preserve data and configuration.
-Verify the original listener and service state. Uninstall cannot reverse data writes.
+Cancel before execution or restore a tested backup after reviewing partial changes.
+Preserve existing server data and volumes. K manages local sign-in and expiration.
 
 ## Safety notes
 
-Verify backups and loopback binding first. Never include credentials in command arguments.
-Require explicit confirmation before destructive or production-affecting actions.
-Avoid production changes with this development workflow.
-
-## Login expiry
-
-When offered, **SAVE** keeps a verified API or AI login in the current user's
-encrypted vault. Enter accepts one month, **Y** selects one year maximum,
-**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
-of that date. Rotate or revoke credentials separately at the provider.
-
-For a trusted direct SSH host, opt in with **Y** after confirming the account.
-On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
-**F** at the password menu forgets it across skills. Use normal SSH for first
-contact, aliases or MFA. Verify the host key separately.
+Use structured filters for untrusted input. The command editor can modify or delete data.
+Require explicit approval for destructive changes. Check permissions, current costs,
+network isolation and backup coverage. Keep production changes outside the setup wizard.

@@ -1,31 +1,80 @@
-# MongoDB Community Server
+# MongoDB client and server setup
 
-Run `./start.bat` on Windows or `sh start.sh` in Git Bash. Choose L locally or S for Linux SSH, then H for inventory.
-On Debian 13 amd64, M checks the service, shell and port. On a clean host,
-APPLY configures signed APT metadata and INSTALL approves the reviewed packages.
-Use H again to verify the ping. Sudo can ask for its own password.
-See the [setup plan](references/plan.md) and [recovery steps](SKILL.md#rollback).
+Open **databases / mongodb** from the skills catalog or launch this directory with
+`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Select L locally or use
+a trusted SSH target. The client, saved profile and backup directory belong to the
+selected machine. Its loopback address points to that machine.
 
-- `MongoDB setup` - Review the detected host and proposed change. Cancel by leaving APPLY blank. Recheck pending changes before retrying.
-- `Check host and prerequisites` - Inspect service, server version and loopback ping. Review the listener if verification fails.
-- `Check versions on trusted PATH` - Check runtime versions. Correct PATH and retry.
-- `Review plan` - Read prerequisites and rollback guidance. B returns.
-- `Guided check` - Review the probe before running it. B cancels.
-- `Run history` - Select a local report. Q closes the reader.
-- `Latest run log` - View the most recent check. Q returns.
+## Walk through the task
 
-Use ? for context help, @ for optional assistance and X to return.
+1. Choose **D** to check PyMongo 4.8+. Review the pip command before INSTALL. It uses a private per-user directory and requires Python 3.10+, pip, a trusted package index and compatible wheels.
+2. Choose **B** and enter the database host, port (default 27017), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
+3. After successful authentication choose Y to allow encrypted auto-login. The last connection settings including username are saved in the user profile. Password reuse requires the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** edits the current connection or forgets it. An expired password needs re-entry.
+4. Select a database, then one of its collections. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.
+5. Use **A** for administration templates or **E** for an editable command batch. Check your account and destination. Use a read-only account for exploration.
+6. Use **K** in the browser to back up. Verify a restore with **T** on an isolated test server before making destructive changes. Check **I** for history or **L** for the latest receipt.
 
-## Login expiry
+## Grid and filters
 
-When offered, **SAVE** keeps a verified API or AI login in the current user's
-encrypted vault. Enter accepts one month, **Y** selects one year maximum,
-**C** opens a calendar, or type **YYYY-MM-DD**. Local reuse ends at the start
-of that date. Rotate or revoke credentials separately at the provider.
+| Key | Action |
+| --- | --- |
+| Up / Down, PgUp / PgDn | Select a row or load the previous or next page |
+| Left / Right, Enter | Move across columns or inspect one full record |
+| / | Find a partial name in a list, or a literal substring across grid columns |
+| F | Choose AND or OR and add one or more column conditions |
+| S | Add a sort column and choose ASC or DESC |
+| C / R | Clear filters and sorting, or refresh |
+| E / M | Edit a batch or inspect metadata |
 
-For a trusted direct SSH host, opt in with **Y** after confirming the account.
-On return, Enter reuses the login, **O** uses normal SSH, **N** replaces it and
-**F** at the password menu forgets it across skills. Use normal SSH for first
-contact, aliases or MFA. Verify the host key separately.
+For example, add `status = open` AND `score >= #10` with the field picker.
+Use # for a number, true or false for booleans and unprefixed text for strings.
+Choose contains for a literal substring. MongoDB substring search matches strings.
+Structured filters accept scalar values and fixed operators. MySQL uses prepared
+statements and quoted metadata identifiers. MongoDB uses typed filters and escaped
+literal patterns. Use unique sort keys for stable pagination while data is changing.
 
-Open **databases / mongodb**. On Windows, a passed ping with a stopped service can indicate a different MongoDB instance. Identify the listener before starting another service. Press Enter after reading the setup result.
+## Command editor
+
+Use MongoDB command documents in JSON or Extended JSON. Separate documents with semicolons. Shell JavaScript and relational SQL are unsupported. The filter picker samples top-level field names from the first 50 documents. Metadata shows sampled fields and indexes. For nested fields use the editor. Use administrative commands from the server view for admin scope.
+
+```
+{"ping":1};
+{"listCollections":1};
+```
+
+Use the shared syntax-colored editor with F10, undo, search and replacement.
+**Ctrl+S** finishes editing. **RUN** explicitly executes the reviewed batch.
+Blank returns to editing. **Ctrl+X** leaves. Only execute trusted commands.
+The editor has the privileges of the database account. Never paste secrets or
+concatenate untrusted input into a batch. Server audit logs may retain statements.
+
+## Backups and recovery
+
+Install mongodump and mongorestore on the client host. Select an existing private absolute directory
+and an environment such as qa. A successful backup produces a UTC filename like
+`orders-qa-20270101T153045Z.archive.gz`. Use a filesystem supporting hard links.
+No existing backup is replaced. Protect backups with encrypted storage.
+The tools receive the password in a temporary, access-restricted option file.
+The file is removed on normal exit. Protect the target's temporary storage.
+
+Restore only a trusted backup to its intended database on a verified target.
+SQL files can execute arbitrary statements. MongoDB restores matching namespaces
+without dropping existing collections. Failed imports can leave partial writes.
+Compare records, indexes, application checks and backup integrity before cutover.
+
+## Setup and help
+
+- `Connect and browse databases` - B connects on this machine. Use K to correct a saved host or login.
+- `Connection settings` - Edit the last profile or type FORGET to remove its local password.
+- `Check or install client driver` - D checks the Python adapter. It does not install the server.
+- `MongoDB setup` - M opens the native, container, Kubernetes and service actions. Read the [plan](references/plan.md) first.
+- `Check host and prerequisites` - H shows host and tool discovery. Confirm versions and active listeners.
+- `Check versions on trusted PATH` - C reads versions from supported tools.
+- `Review plan` - P explains setup, verification and rollback.
+- `Guided check` - G offers a reviewed prerequisite check.
+- `Run history` - I lists result receipts. No commands, passwords or records are saved in these receipts.
+- `Latest run log` - L opens the most recent receipt. Q closes the reader.
+
+Use **@** for optional assistance. Share only sanitized descriptions. See [skill instructions](SKILL.md).
+
+On Windows a stopped service alongside a passing ping can indicate a second server. Verify the listener before starting another instance. Debian 13 native setup uses a separate signed APT workflow.

@@ -1,24 +1,27 @@
-"""Inspect and set up MongoDB on the selected host."""
-from preflight import inspect_host, setup, REQUIRED, discover, versions
+"""Database client and reviewed server setup on the selected host."""
+from preflight import discover, versions
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import run_history
 from runtime import UI, Jump, open_setup, ui as terminal
 
 NAME = Path(__file__).resolve().parents[1].name
-SETUP = {key: skill for key, skill, tools in (
-    ('D', 'docker-setup', {'docker'}),
-    ('J', 'java', {'java', 'javac', 'jar'}),
-    ('Y', 'python', {'python', 'python3', 'pip', 'pip3'}))
-    if NAME != skill and tools.intersection(REQUIRED)}
-
+SETUP = {'Y':'python'}
 
 
 def check(ui):
     missing = discover()
-    state = inspect_host()
-    run_history.record(ui, 'mongodb', [('ping', 'passed' if state[4] else 'failed')])
+    if NAME=='mongodb':
+        from preflight import inspect_host
+        state = inspect_host()
+        run_history.record(ui, 'mongodb', [('ping', 'passed' if state[4] else 'failed')])
+    else:
+        checks = [(name,'found' if shutil.which(name) else 'missing')
+                  for name in ('mysql','mysqld','mysqldump')]
+        run_history.record(ui, 'mysql', checks)
+        print('Native binaries are optional for browsing. Use D for the Python driver.')
     return missing
 
 
@@ -27,11 +30,17 @@ def main():
     ui.custom_history = True
     while True:
         try:
-            actions = [('M','+', 'MongoDB setup | inspect, then review changes'), ('H','🔍','Check host and prerequisites'), ('C','?', 'Check versions on trusted PATH'), ('P','📋','Review plan')]
+            title = 'MongoDB' if NAME=='mongodb' else 'MySQL'
+            actions = [('B','>','Connect and browse databases | data, editor and administration'),
+                       ('K','>','Connection settings | edit or forget'),
+                       ('D','+','Check or install client driver'),
+                       ('M','+',title+' setup | native, Docker, Kubernetes and services'),
+                       ('H','?','Check host and prerequisites'),('C','?','Check versions on trusted PATH'),
+                       ('P','>','Review plan')]
             actions.extend(run_history.ACTIONS)
             actions.extend((key, '>', name + ' setup via SSH or locally') for key, name in SETUP.items())
-            action = ui.workflow(NAME, actions, transient=('M',))
-            if run_history.handle(ui, action, 'Inspect server version, service and ping loopback', check):
+            action = ui.workflow(NAME, actions, transient=('B','K','D','M'))
+            if run_history.handle(ui, action, 'Review host prerequisites and installed tools', check):
                 continue
             if action in SETUP:
                 open_setup(SETUP[action])
@@ -39,19 +48,18 @@ def main():
             if action == 'C':
                 versions()
                 ui.event('version_check')
-                continue
-            if action == 'M':
-                setup(ui)
                 if terminal.VT:
-                    input('Press Enter to return to MongoDB > ')
+                    input('Press Enter to return > ')
+                continue
+            if action in ('B','K','D','M'):
+                import db_client
+                db_client.dispatch(ui,NAME,action)
                 continue
             missing = check(ui) if action == 'H' else []
             if action == 'H' and terminal.VT:
-                input('Press Enter to return to MongoDB > ')
+                input('Press Enter to return > ')
             if missing and action == "H":
                 print('Review the plan and host role before installing missing tools.')
-                if 'docker' in missing and NAME != 'docker-setup':
-                    print('Use D on the intended host to open Docker setup.')
                 continue
             if action == 'P':
                 print((Path(__file__).resolve().parents[1] / 'references/plan.md').read_text('utf8'))
@@ -59,7 +67,7 @@ def main():
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(error)
             if terminal.VT:
-                input('Press Enter to return to MongoDB > ')
+                input('Press Enter to return > ')
         except Jump:
             continue
 

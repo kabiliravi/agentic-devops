@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Database adapters. Generated queries accept data, never query fragments."""
+import json
+import re
+from contextlib import closing
+from dataclasses import dataclass
+
+PORTS = {'mysql':3306,'mongodb':27017}
+OPS = {'=':'$eq','!=':'$ne','>':'$gt','>=':'$gte','<':'$lt','<=':'$lte'}
+LOCAL = ('127.0.0.1','localhost','::1')
+
+
+def profile(engine,host,port,user,auth,tls,ca=''):
+    if (engine not in PORTS or not re.fullmatch(r'[A-Za-z0-9_:][A-Za-z0-9_.:-]{0,252}',host)
+            or not str(port).isdigit() or not 1<=int(port)<=65535
+            or not user or not user.isprintable() or not isinstance(tls,bool)
+            or not re.fullmatch(r'[A-Za-z0-9_-]+',auth)):
+        raise ValueError('Check host, port, user and authentication database.')
+    if host not in LOCAL and not tls:
+        raise ValueError('Remote hosts require verified TLS. A trusted loopback tunnel is also supported.')
+    if ca:
+        from pathlib import Path
+        if not Path(ca).is_absolute() or not Path(ca).is_file():
+            raise ValueError('Use an absolute path to an existing CA file.')
+    return dict(engine=engine,host=host,port=int(port),user=user,auth=auth,tls=tls,ca=ca)
+
+
+def connect(config,password):
+    c = profile(**config)
+    if not password or not password.isprintable():
+        raise ValueError('A nonempty printable password is required.')
+    opts = dict(host=c['host'],port=c['port'],password=password)
+    if c['engine']=='mysql':
+        import mysql.connector
+        db = mysql.connector.connect(**opts,user=c['user'],autocommit=True,
+            connection_timeout=12,allow_local_infile=False,ssl_disabled=not c['tls'],
+            ssl_verify_cert=c['tls'],ssl_verify_identity=c['tls'],ssl_ca=c['ca'] or None)
+        return MySQL(db)
+    from pymongo import MongoClient
+    if c['ca']:
+        opts['tlsCAFile'] = c['ca']
+    db = MongoClient(**opts,username=c['user'],authSource=c['auth'],tls=c['tls'],
+                     serverSelectionTimeoutMS=12000,connectTimeoutMS=12000)
+    try:
+        db.admin.command('ping')
+    except Exception:
+        db.close()
+        raise
+    return Mongo(db)
+
+
+def ident(value):
+    if not isinstance(value,str) or not value or not value.isprintable():
+        raise ValueError('Unsupported identifier.')
+    return '\x60'+value.replace('\x60','\x60\x60')+'\x60'
+
+
+@dataclass(frozen=True)
+class View:
+    fields: tuple
+    conditions: tuple = ()
+    mode: str = 'AND'
+    search: str = ''
+    sort: tuple = ()
+
+    def __post_init__(self):
+        if self.mode not in ('AND','OR') or not isinstance(self.search,str):
+            raise ValueError('Expected AND or OR.')
+        for field,op,value in self.conditions:
+            if field not in self.fields or op not in (*OPS,'contains','null','exists'):
+                raise ValueError('Select a listed column and operator.')
+            if type(value) not in (str,float,int,bool,type(None)):
+                raise ValueError('Only scalar comparisons are accepted.')
+        for field,direction in self.sort:
+            if field not in self.fields or direction not in ('ASC','DESC'):
+                raise ValueError('Choose listed sort columns and ASC or DESC.')
+
+    def sql(self):
+        clauses,params = [],[]
+        for field,op,value in self.conditions:
+            col = ident(field)
+            if op in ('null','exists'):
+                clauses.append(col+(' IS NULL' if op=='null' else ' IS NOT NULL'))
+            elif op=='contains':
+                clauses.append('LOCATE(?, CAST('+col+' AS CHAR)) > 0')
+                params.append(str(value))
+            else:
+                clauses.append(col+' '+op+' ?')
+                params.append(value)
+        parts = ['('+(' '+self.mode+' ').join(clauses)+')'] if clauses else []
+        if self.search and self.fields:
+            parts.append('('+' OR '.join('LOCATE(?, CAST('+ident(f)+' AS CHAR)) > 0' for f in self.fields)+')')
+            params.extend([self.search]*len(self.fields))
+        where = ' WHERE '+' AND '.join(parts) if parts else ''
+        order = ' ORDER BY '+', '.join(ident(f)+' '+d for f,d in self.sort) if self.sort else ''
+        return where+order,params
+
+    def mongo(self):
+        if any(not f or f.startswith('$') or '.' in f or '\0' in f for f in self.fields):
+            raise ValueError('Use top-level fields without dots or operator prefixes.')
+        clauses = []
+        for field,op,value in self.conditions:
+            if op=='contains':
+                check = {'$regex':re.escape(str(value)),'$options':'i'}
+            elif op in ('null','exists'):
+                check = {'$type':10} if op=='null' else {'$exists':True}
+            else:
+                check = {OPS[op]:value}
+            clauses.append({field:check})
+        parts = [{'$'+self.mode.lower():clauses}] if clauses else []
+        if self.search and self.fields:
+            parts.append({'$or':[{f:{'$regex':re.escape(self.search),'$options':'i'}} for f in self.fields]})
+        return {'$and':parts} if parts else {}
+
+
+def mongo_batch(text):
+    from bson import json_util
+    commands = []
+    while text.strip():
+        text = text.lstrip()
+        obj,end = json.JSONDecoder().raw_decode(text)
+        if not isinstance(obj,dict) or not obj:
+            raise ValueError('Each MongoDB command must be a JSON object.')
+        commands.append(json_util.loads(text[:end]))
+        text = text[end:].lstrip()
+        if text and not text.startswith(';'):
+            raise ValueError('Separate commands with a semicolon.')
+        text = text[1:]
+    return commands
+
+
+class MySQL:
+    def __init__(self,db):
+        self.db = db
+
+    def rows(self,query,params=()):
+        with closing(self.db.cursor(prepared=True)) as cur:
+            cur.execute(query,tuple(params))
+            return [dict(zip(cur.column_names,row)) for row in cur.fetchall()]
+
+    def databases(self):
+        return [r['SCHEMA_NAME'] for r in self.rows('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME')]
+
+    def objects(self,name):
+        return [r['TABLE_NAME'] for r in self.rows('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME',[name])]
+
+    def metadata(self,name,obj):
+        return self.rows('SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_KEY,COLUMN_DEFAULT,EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION',[name,obj])
+
+    def fields(self,name,obj):
+        meta = self.metadata(name,obj)
+        self.primary = tuple(r['COLUMN_NAME'] for r in meta if r['COLUMN_KEY']=='PRI')
+        return tuple(r['COLUMN_NAME'] for r in meta)
+
+    def page(self,name,obj,view,offset,size):
+        suffix,params = view.sql()
+        keys = [ident(k) for k in getattr(self,'primary',()) if k in view.fields and k not in dict(view.sort)]
+        if keys:
+            suffix += (', ' if view.sort else ' ORDER BY ')+', '.join(keys)
+        table = ident(name)+'.'+ident(obj)
+        return self.rows('SELECT * FROM '+table+suffix+' LIMIT ? OFFSET ?',params+[size+1,offset])
+
+    def run(self,name,text,show):
+        if name:
+            self.db.database = name
+        # Keep the command connection isolated. Its caller closes the connection
+        # even when a reader exits with unread pages.
+        cur = self.db.cursor()
+        try:
+            cur.execute(text)
+            while True:
+                if cur.with_rows:
+                    keys = cur.column_names
+                    while True:
+                        chunk = cur.fetchmany(100)
+                        if not chunk:
+                            break
+                        # Leaving this result skips its remaining pages, not later statements.
+                        if not show([dict(zip(keys,row)) for row in chunk]):
+                            while cur.fetchmany(100):
+                                pass
+                            break
+                else:
+                    show([{'Affected rows':cur.rowcount}])
+                if not cur.nextset():
+                    break
+        finally:
+            cur.close()
+
+
+class Mongo:
+    def __init__(self,db):
+        self.db = db
+
+    def databases(self):
+        return sorted(self.db.list_database_names())
+
+    def objects(self,name):
+        return sorted(self.db[name].list_collection_names())
+
+    def metadata(self,name,obj):
+        return list(self.db[name][obj].list_indexes())
+
+    def fields(self,name,obj):
+        names = dict.fromkeys(k for row in self.db[name][obj].find().limit(50) for k in row)
+        return tuple(k for k in names if k and k.isprintable() and not k.startswith('$') and '.' not in k) or ('_id',)
+
+    def page(self,name,obj,view,offset,size):
+        order = [(key,1 if direction=='ASC' else -1) for key,direction in view.sort]
+        if '_id' not in dict(order):
+            order.append(('_id',1))
+        return list(self.db[name][obj].find(view.mongo()).sort(order).skip(offset).limit(size+1).max_time_ms(30000))
+
+    def run(self,name,text,show):
+        for command in mongo_batch(text):
+            result = self.db[name or 'admin'].command(command)
+            cursor = result.get('cursor')
+            if not cursor:
+                show([result])
+                continue
+            batch = cursor.get('firstBatch',[])
+            while True:
+                if not show(batch) or not cursor.get('id'):
+                    break
+                collection = cursor['ns'].split('.',1)[1]
+                cursor = self.db[name or 'admin'].command({'getMore':cursor['id'],'collection':collection,'batchSize':100})['cursor']
+                batch = cursor.get('nextBatch',[])

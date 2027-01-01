@@ -1,0 +1,78 @@
+# MySQL client and server setup
+
+Open **databases / mysql** from the skills catalog or launch this directory with
+`./start.bat` on Windows or `sh start.sh` on Linux or macOS. Select L locally or use
+a trusted SSH target. The client, saved profile and backup directory belong to the
+selected machine. Its loopback address points to that machine.
+
+## Walk through the task
+
+1. Choose **D** to check MySQL Connector/Python 9.2+. Review the pip command before INSTALL. It uses a private per-user directory and requires Python 3.10+, pip, a trusted package index and compatible wheels.
+2. Choose **B** and enter the database host, port (default 3306), user and hidden password. For MongoDB also supply the authentication database. Remote connections require verified TLS. Specify a trusted CA file when necessary.
+3. After successful authentication choose Y to allow encrypted auto-login. The last connection settings including username are saved in the user profile. Password reuse requires the OS vault. Enter defaults to one month. Y chooses a year, C opens the calendar, or type YYYY-MM-DD. **K** edits the current connection or forgets it. An expired password needs re-entry.
+4. Select a database, then one of its tables and views. Press Enter to view rows. **M** inside the browser shows metadata. **B** goes up. **?** lists shortcuts.
+5. Use **A** for administration templates or **E** for an editable command batch. Check your account and destination. Use a read-only account for exploration.
+6. Use **K** in the browser to back up. Verify a restore with **T** on an isolated test server before making destructive changes. Check **I** for history or **L** for the latest receipt.
+
+## Grid and filters
+
+| Key | Action |
+| --- | --- |
+| Up / Down, PgUp / PgDn | Select a row or load the previous or next page |
+| Left / Right, Enter | Move across columns or inspect one full record |
+| / | Find a partial name in a list, or a literal substring across grid columns |
+| F | Choose AND or OR and add one or more column conditions |
+| S | Add a sort column and choose ASC or DESC |
+| C / R | Clear filters and sorting, or refresh |
+| E / M | Edit a batch or inspect metadata |
+
+For example, add `status = open` AND `score >= #10` with the field picker.
+Use # for a number, true or false for booleans and unprefixed text for strings.
+Choose contains for a literal substring. MongoDB substring search matches strings.
+Structured filters accept scalar values and fixed operators. MySQL uses prepared
+statements and quoted metadata identifiers. MongoDB uses typed filters and escaped
+literal patterns. Use unique sort keys for stable pagination while data is changing.
+
+## Command editor
+
+Use native SQL. The connector handles semicolons in strings. SQL batches use a separate connection with autocommit enabled. Use explicit transactions where supported. A failed statement can leave earlier changes committed. Use the metadata grid for column definitions and Administration for indexes and schema.
+
+```
+SELECT DATABASE();
+SELECT CURRENT_TIMESTAMP;
+```
+
+Use the shared syntax-colored editor with F10, undo, search and replacement.
+**Ctrl+S** finishes editing. **RUN** explicitly executes the reviewed batch.
+Blank returns to editing. **Ctrl+X** leaves. Only execute trusted commands.
+The editor has the privileges of the database account. Never paste secrets or
+concatenate untrusted input into a batch. Server audit logs may retain statements.
+
+## Backups and recovery
+
+Install mysqldump and mysql on the client host. Select an existing private absolute directory
+and an environment such as qa. A successful backup produces a UTC filename like
+`orders-qa-20270101T153045Z.sql`. Use a filesystem supporting hard links.
+No existing backup is replaced. Protect backups with encrypted storage.
+The tools receive the password in a temporary, access-restricted option file.
+The file is removed on normal exit. Protect the target's temporary storage.
+
+Restore only a trusted backup to its intended database on a verified target.
+SQL files can execute arbitrary statements. MongoDB restores matching namespaces
+without dropping existing collections. Failed imports can leave partial writes.
+Compare records, indexes, application checks and backup integrity before cutover.
+
+## Setup and help
+
+- `Connect and browse databases` - B connects on this machine. Use K to correct a saved host or login.
+- `Connection settings` - Edit the last profile or type FORGET to remove its local password.
+- `Check or install client driver` - D checks the Python adapter. It does not install the server.
+- `MySQL setup` - M opens the native, container, Kubernetes and service actions. Read the [plan](references/plan.md) first.
+- `Check host and prerequisites` - H shows host and tool discovery. Confirm versions and active listeners.
+- `Check versions on trusted PATH` - C reads versions from supported tools.
+- `Review plan` - P explains setup, verification and rollback.
+- `Guided check` - G offers a reviewed prerequisite check.
+- `Run history` - I lists result receipts. No commands, passwords or records are saved in these receipts.
+- `Latest run log` - L opens the most recent receipt. Q closes the reader.
+
+Use **@** for optional assistance. Share only sanitized descriptions. See [skill instructions](SKILL.md).

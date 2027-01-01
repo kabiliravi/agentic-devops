@@ -157,24 +157,29 @@ def manage(app,c,session,name):
     results(app,action,[{'Result':'Applied. Inspect grants to verify.'}] if write else rows)
 
 
-def check_native(options):
+def check_native(options,host="127.0.0.1",port=27017):
     parsed = options['parsed']
     net = parsed.get('net',{})
     if (parsed.get('config')!='/etc/mongod.conf' or parsed.get('replication') or parsed.get('sharding')
-            or net.get('bindIp') not in ('127.0.0.1','localhost') or net.get('port',27017)!=27017
+            or net.get('bindIp') not in (host,'localhost') or net.get('port',27017)!=port
             or parsed.get('security') or net.get('tls')):
-        raise ValueError('Only a standalone loopback mongod with default port and /etc/mongod.conf is supported.')
+        raise ValueError('Only a standalone loopback mongod with matching /etc/mongod.conf settings is supported.')
 
 
 def secure(app,engine):
     from db_client import drivers,notice,receipt
+    from db_listener import auth_endpoint,diagnostic
+    host,port = auth_endpoint(engine)
     if engine=='mysql':
         exe = shutil.which('mysql_secure_installation')
         if not exe:
             raise ValueError('Install the MySQL server utilities including mysql_secure_installation on this server.')
         print('Local MySQL hardening. Review root authentication, anonymous accounts, remote root and test database removal.')
         if app.ask('Run '+exe+' interactively? [y/N]').lower()=='y':
-            subprocess.run([exe,'--no-defaults','--host=localhost'],check=True)
+            args = [exe,'--no-defaults','--host=localhost']
+            if app.ask(f'Use TCP {host}:{port} instead of the local socket? [y/N]').lower()=='y':
+                args = [exe,'--no-defaults','--host='+host,'--port='+str(port)]
+            subprocess.run(args,check=True)
             receipt(app,'mysql-hardening',True)
             notice('Utility completed','Connect with B and inspect accounts and grants with U.')
         return
@@ -183,7 +188,7 @@ def secure(app,engine):
     from pymongo import MongoClient
     from pymongo.errors import OperationFailure,PyMongoError
     def local(**kwargs):
-        return MongoClient('127.0.0.1',27017,serverSelectionTimeoutMS=4000,**kwargs)
+        return MongoClient(host,port,directConnection=True,serverSelectionTimeoutMS=4000,**kwargs)
     with local() as client:
         try:
             options = client.admin.command('getCmdLineOpts')
@@ -192,9 +197,11 @@ def secure(app,engine):
                 raise
             notice('Anonymous administration denied','Sign in with B using a database administrator, then choose U for accounts and roles.')
             return
+        except PyMongoError as exc:
+            raise ValueError(diagnostic(engine,host,port)) from exc
         if not sys.platform.startswith('linux'):
             raise ValueError('Automatic restart requires native Linux systemd. Use the MongoDB access control guide for this platform.')
-        check_native(options)
+        check_native(options,host,port)
         path = Path('/etc/mongod.conf')
         if path.is_symlink() or path.stat().st_uid!=0 or path.stat().st_mode & 0o022:
             raise ValueError('Expected a root-owned protected /etc/mongod.conf.')

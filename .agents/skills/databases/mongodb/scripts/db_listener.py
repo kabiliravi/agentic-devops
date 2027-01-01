@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Native Linux database TCP listener review and changes."""
+import ipaddress
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import time
+
+from db_core import PORTS
+
+SERVICES = {'mongodb':'mongod.service','mysql':'mysql.service'}
+CONFIGS = {'mongodb':('/etc/mongod.conf',),
+           'mysql':('/etc/mysql/mysql.conf.d/mysqld.cnf','/etc/my.cnf','/etc/mysql/my.cnf')}
+
+
+def config(engine):
+    for filename in CONFIGS[engine]:
+        path = Path(filename)
+        if path.is_file() and path.resolve()==path:
+            return path
+    raise ValueError('No standard native configuration found. Check service installation and configuration path.')
+
+
+def port_number(value):
+    if not re.fullmatch('[0-9]{1,5}',str(value)) or not 1<=int(value)<=65535:
+        raise ValueError('TCP port must be 1 through 65535.')
+    return int(value)
+
+
+def addresses(value):
+    result = []
+    for raw in value.split(','):
+        try:
+            addr = ipaddress.IPv4Address(raw.strip())
+        except ValueError as exc:
+            raise ValueError('Enter comma-separated IPv4 addresses assigned to this server.') from exc
+        if addr.is_unspecified or addr.is_multicast or addr.is_reserved or addr.is_link_local:
+            raise ValueError('Choose specific local IPv4 addresses, no wildcard or multicast.')
+        if str(addr) not in result:
+            result.append(str(addr))
+    return ','.join(result)
+
+
+def settings(engine,text):
+    mongo = engine=='mongodb'
+    section = 'net' if mongo else 'mysqld'
+    active = ''
+    start = None
+    found = {}
+    indent = '  ' if mongo else ''
+    for i,line in enumerate(text.splitlines(),1):
+        code = line.split('#',1)[0].rstrip()
+        if not code or code.startswith(';'):
+            continue
+        header = re.fullmatch(r'([\w-]+):',code) if mongo else re.fullmatch(r'\s*\[([^]]+)\]',code)
+        if header:
+            active = header[1]
+            if active==section:
+                if start:
+                    raise ValueError('Multiple listener sections. Review manually.')
+                start = i
+            continue
+        if mongo and not code[0].isspace():
+            active = ''
+        if active!=section:
+            continue
+        if mongo and re.match(r'\s*bindIpAll\s*:',code) or not mongo and re.match(r'\s*skip[-_]networking\b',code):
+            raise ValueError('Resolve bindIpAll or skip-networking before changing the listener.')
+        match = re.fullmatch(r'( +)(bindIp|port)\s*:\s*(.*)' if mongo else
+                             r'(\s*)(bind[-_]address|port)\s*=\s*(.*)',code)
+        if match:
+            key = 'port' if match[2]=='port' else 'bind'
+            if key in found:
+                raise ValueError('Duplicate listener setting. Review manually.')
+            if mongo:
+                indent = match[1]
+            found[key] = (i,match[3].strip().strip('"\''))
+    if not start:
+        raise ValueError('Missing standard '+section+' section. Review the active configuration.')
+    return found,start,indent
+
+
+def endpoint(engine,text):
+    found,_,_ = settings(engine,text)
+    host = found.get('bind',(0,'127.0.0.1' if engine=='mongodb' else '*'))[1]
+    return host,port_number(found.get('port',(0,PORTS[engine]))[1])
+
+
+def edits(engine,text,host,port):
+    found,start,indent = settings(engine,text)
+    host,port = addresses(host),port_number(port)
+    mongo = engine=='mongodb'
+    result = []
+    for key,value in [('bind',('bindIp: ' if mongo else 'bind-address = ')+host),
+                      ('port',('port: ' if mongo else 'port = ')+str(port))]:
+        number = found[key][0] if key in found else start
+        result += ['-e',str(number)+('c' if key in found else 'a')+'\\'+indent+value]
+    return result
+
+
+def status(engine):
+    try:
+        proc = subprocess.run(['/usr/bin/systemctl','is-active',SERVICES[engine]],
+                              capture_output=True,text=True,timeout=5)
+        return proc.stdout.strip() or 'unknown'
+    except (OSError,subprocess.TimeoutExpired):
+        return 'unknown'
+
+
+def auth_endpoint(engine):
+    if not sys.platform.startswith('linux'):
+        return '127.0.0.1',PORTS[engine]
+    try:
+        hosts,port = endpoint(engine,config(engine).read_text('utf8'))
+    except (OSError,ValueError):
+        print('Could not read native listener configuration. Checking default loopback endpoint.')
+        hosts,port = '127.0.0.1',PORTS[engine]
+    candidates = [s.strip() for s in hosts.split(',')]
+    host = next((h for h in candidates if re.fullmatch(r'127(?:\.\d{1,3}){3}',h)),'127.0.0.1')
+    host = str(ipaddress.IPv4Address(host))
+    print('Checking',SERVICES[engine],host,port,flush=True)
+    return host,port
+
+
+def diagnostic(engine,host,port):
+    unit = SERVICES[engine]
+    return (f'Cannot reach {host}:{port} on {socket.gethostname()}. {unit} is {status(engine)}. '
+            'M then L reviews the listener. M then S checks or starts the service. '
+            f'On the server review journalctl -u {unit} -n 30 and ss -ltn.')
+
+
+def verify(engine,host,port,sudo):
+    unit = SERVICES[engine]
+    pid = int(subprocess.check_output(['/usr/bin/systemctl','show',unit,'-p','MainPID','--value']))
+    if pid<=0:
+        return False
+    output = subprocess.check_output(sudo+['/usr/bin/ss','-H','-ltnp','sport','=',str(port)],text=True)
+    bound = {line.split()[3] for line in output.splitlines() if f'pid={pid},' in line}
+    return bound=={ip+':'+str(port) for ip in host.split(',')}
+
+
+def listener(app,engine):
+    from db_client import notice,receipt
+    if not sys.platform.startswith('linux'):
+        raise ValueError('Listener editing requires a native Linux systemd server. Choose its SSH target.')
+    unit = SERVICES[engine]
+    path = config(engine)
+    original = path.read_text('utf8')
+    old,old_port = endpoint(engine,original)
+    state = status(engine)
+    print(socket.gethostname(),unit,state,path,'configured bind',old,'port',old_port)
+    if Path('/usr/bin/ss').is_file():
+        subprocess.run(['/usr/bin/ss','-ltn','sport','=',str(old_port)])
+    else:
+        raise ValueError('Install iproute2 to verify listening sockets before editing.')
+    if state not in ('active','inactive','failed'):
+        raise ValueError(diagnostic(engine,old,old_port))
+    if path.stat().st_uid or path.stat().st_mode & 0o022:
+        raise ValueError('Expected a protected root-owned configuration.')
+    if app.ask('Edit bind addresses and TCP port? [y/N]').lower()!='y':
+        return
+    host = addresses(app.ask('Server IPv4 addresses separated by commas',default='127.0.0.1' if old in ('localhost','*','0.0.0.0') else old))
+    port = port_number(app.ask('TCP port',default=str(old_port)))
+    if (host,port)==(old,old_port):
+        print('No change.')
+        return
+    if any(not ipaddress.ip_address(ip).is_loopback for ip in host.split(',')):
+        if engine=='mongodb' and not re.search(r'(?m)^security:\s*\n +authorization:\s*enabled\s*(?:#.*)?$',original):
+            raise ValueError('Enable MongoDB authorization using M then A before adding a network address.')
+        if engine=='mysql' and re.search(r'(?mi)^\s*skip[-_]grant[-_]tables\b',original):
+            raise ValueError('Restore MySQL grant checking before enabling network access.')
+        print('Network clients require verified TLS. Restrict the firewall to trusted clients. No firewall changes are made.')
+        if app.ask('Authentication, TLS and firewall restrictions verified? [y/N]').lower()!='y':
+            return
+    for ip in host.split(','):
+        with socket.socket() as sock:
+            try:
+                sock.bind((ip,port if port!=old_port or state!='active' else 0))
+            except OSError as exc:
+                raise ValueError(f'Cannot bind {ip}:{port}. Check interface assignment, permissions and port use.') from exc
+    args = edits(engine,original,host,port)
+    sudo = ['/usr/bin/sudo'] if os.geteuid() else []
+    suffix = '.before-listener-'+str(time.time_ns())
+    backup = str(path)+suffix
+    if state!='active':
+        print('Applying will start the currently stopped service.')
+    print(f'{unit} {old}:{old_port} -> {host}:{port}. Restart disconnects clients. Backup {backup}')
+    if app.ask('Save configuration and restart? [y/N]').lower()!='y':
+        return
+    if path.resolve()!=path or path.read_text('utf8')!=original:
+        raise ValueError('Configuration changed. Review again.')
+    subprocess.run(sudo+['/usr/bin/sed','-i'+suffix,*args,str(path)],check=True)
+    restart = sudo+['/usr/bin/systemctl','restart',unit]
+    try:
+        subprocess.run(restart,check=True,timeout=120)
+        if not verify(engine,host,port,sudo):
+            raise ValueError('Service socket mismatch.')
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        receipt(app,'listener-change',False)
+        raise ValueError('Restart or listener verification failed. Review systemctl status '+unit+
+                         '. Restore the previous configuration from '+backup+' to '+str(path)+' and restart after review.') from exc
+    receipt(app,'listener-change',True)
+    notice('Listener verified',f'{unit} is listening on {host}:{port}. Use K then E to update saved profiles.')

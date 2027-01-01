@@ -41,12 +41,14 @@ def inventory():
     print('mongod.service', state, '| server', binary or 'not on PATH', '| shell', shell or 'missing')
     if binary:
         print(query(binary,'--version')[1].splitlines()[:1])
+    from db_listener import auth_endpoint
+    host,port = auth_endpoint('mongodb')
     with socket.socket() as sock:
         sock.settimeout(2)
-        occupied = sock.connect_ex(('127.0.0.1',27017)) == 0
+        occupied = sock.connect_ex((host,port)) == 0
     healthy = bool(occupied and shell and query(shell,'--norc','--quiet','--host',
-                   '127.0.0.1','--port','27017','--eval',PING)[0] == 0)
-    print('127.0.0.1:27017', 'ping passed' if healthy else
+                   host,'--port',str(port),'--eval',PING)[0] == 0)
+    print(f'{host}:{port}', 'ping passed' if healthy else
           'listener present, ping unverified' if occupied else 'closed')
     if info.get('ID') == 'debian' and info.get('VERSION_ID') == '13':
         print('Debian 13 installation target: MongoDB Community 9.0 amd64 via signed APT.')
@@ -61,7 +63,7 @@ def plan(state):
     if service == 'unknown':
         raise ValueError('Check systemd access on this host before making changes.')
     if occupied and not binary and not active:
-        raise ValueError('Identify the existing port 27017 listener before installing anything.')
+        raise ValueError('Identify the existing configured listener before installing anything.')
     if not shell and (binary or active):
         return 'shell'
     if occupied or active:

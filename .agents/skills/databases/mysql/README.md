@@ -103,3 +103,15 @@ filter presets and exports all matching rows as JSON. Imports accept up to 32 Mi
 scalar rows with writable columns. Matching primary keys update supplied fields.
 Other rows insert. Supply every composite key field or omit the entire key for generated
 IDs. Use transactional tables and back up first. Dates and decimals export as strings.
+
+## Listener and port
+
+On the native Linux systemd server select **M** then **L**. Review the configured
+IPv4 addresses, TCP port, service state and listening sockets. Use **M** then **S**
+for service controls. A confirmed edit makes a timestamped configuration backup,
+starts or restarts the service and verifies its listening sockets against the service PID.
+If verification fails, review the service journal and restore the reported backup
+after checking it. Use **K** then **E** to update saved client settings.
+Keep loopback for SSH browsing. Before adding a network address, configure access
+control, verified TLS and firewall restrictions. Wildcard addresses are rejected.
+MySQL uses the mysqld section of a standard native configuration. This changes classic TCP, leaving the X Protocol alone.

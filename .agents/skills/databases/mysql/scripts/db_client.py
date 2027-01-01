@@ -624,4 +624,7 @@ def dispatch(app,engine,action):
         raise
     except Exception as exc:
         receipt(app,{'M':'server-setup','D':'driver-install'}.get(action,'database-login'),False)
+        if action=='M':
+            notice('Server setup stopped',failure(exc)+'\nM > L listener | M > S service status')
+            return
         notice('Database action stopped',failure(exc)+'\nK reviews the saved connection. D checks the client driver.')

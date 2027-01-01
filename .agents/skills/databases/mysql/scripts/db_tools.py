@@ -227,12 +227,16 @@ def manifest(engine,name,namespace,secret):
 def setup(app,engine):
     from db_client import notice
     action = app.menu(engine+' / Server setup',[
+        ('L','>','Listener | inspect or change bind addresses and TCP port'),
         ('A','+','Authentication wizard | existing native server'),
         ('N','+','Native OS | selected machine or SSH VM'),('D','+','Docker | local port and named volume'),
         ('O','+','Podman | loopback and named volume'),('K','+','Kubernetes | single replica and persistent volume'),('S','>','Service status, start, stop or restart'),('B','<','Back')])
     if action=='B':
         return
     from db_access import secure
+    if action=='L':
+        from db_listener import listener
+        return listener(app,engine)
     if action=='A':
         return secure(app,engine)
     def offer():

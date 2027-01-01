@@ -53,7 +53,7 @@ Check the target, keep a recovery administrator and inspect grants after each ch
 Passwords are entered at hidden prompts. Rotate any saved login after password changes.
 
 For an existing standalone Linux mongod choose **M**, then **A** on the server.
-The wizard checks the local systemd service, loopback binding, default port and /etc/mongod.conf.
+The wizard checks the local systemd service, loopback binding, configured port and /etc/mongod.conf.
 It creates the first userAdminAnyDatabase administrator or verifies an existing administrator.
 After confirmation it saves a configuration backup, enables authorization, restarts mongod
 and checks both login and denial of anonymous user listing. Schedule downtime, back up
@@ -63,3 +63,15 @@ Use provider tools for managed clusters and platform-specific setup for other de
 MongoDB grants privileges through roles. Create a role, grant resource actions, then
 assign it to a user or another role. Grant readWrite on the application database to a
 separate application user when needed.
+
+## Listener and port
+
+On the native Linux systemd server select **M** then **L**. Review the configured
+IPv4 addresses, TCP port, service state and listening sockets. Use **M** then **S**
+for service controls. A confirmed edit makes a timestamped configuration backup,
+starts or restarts the service and verifies its listening sockets against the service PID.
+If verification fails, review the service journal and restore the reported backup
+after checking it. Use **K** then **E** to update saved client settings.
+Keep loopback for SSH browsing. Before adding a network address, configure access
+control, verified TLS and firewall restrictions. Wildcard addresses are rejected.
+MongoDB uses /etc/mongod.conf. Enable authentication on loopback first.

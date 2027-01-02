@@ -16,6 +16,32 @@ class MenuNavigation(unittest.TestCase):
         self.menu.trace = False
         self.rows = [("A", ">", "First"), ("B", ">", "Second")]
 
+    def test_cycle_partial_and_edit(self):
+        with patch.object(ui,'key',side_effect=['a','TAB','TAB','LEFT','DEL','X','ENTER']):
+            self.assertEqual(self.menu.ask('Pick',suggest=['Alpha','Alps','Beta']), 'AlpX')
+        with patch.object(ui,'key',side_effect=['TAB','TAB','ENTER']):
+            self.assertEqual(self.menu.ask('M merge | R replace | Enter cancel'), 'R')
+        with patch.object(ui,'key',side_effect=['n','e','TAB','ENTER']):
+            self.assertEqual(self.menu.ask('Type NEW demo to restore',suggest='NEW demo'), 'NEW demo')
+        with patch.object(ui,'key',side_effect=['z','TAB','ENTER']):
+            self.assertEqual(self.menu.ask('Pick',suggest=['Alpha','Beta']), 'z')
+
+    def test_complete_gap_or_preserve_tail(self):
+        for tail,expected in [('c','abc'),('x','ax')]:
+            with patch.object(ui,'key',side_effect=['a',tail,'LEFT','TAB','ENTER']):
+                self.assertEqual(self.menu.ask('Value',default='abc'),expected)
+
+    def test_folder_matches(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)/'backup'
+            folder.mkdir()
+            (Path(directory)/'back.txt').touch()
+            keys = [*str(folder)[:-2],'TAB','ENTER']
+            with patch.object(ui,'key',side_effect=keys):
+                self.assertEqual(self.menu.ask('Absolute backup folder'),str(folder))
+
     def test_single_line_editing(self):
         keys = [*'test-0','LEFT','DEL','1','HOME','RIGHT','BS','t','END','2','ENTER']
         with patch.object(ui,'key',side_effect=keys):

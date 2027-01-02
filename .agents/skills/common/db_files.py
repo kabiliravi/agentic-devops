@@ -195,7 +195,7 @@ def restore_folder(app,c,password,session):
         if not archive:
             return
     token = mode+' '+name
-    if app.ask('Type '+token+' to restore on '+c['host']+' (blank cancels)')!=token:
+    if app.ask('Type '+token+' to restore on '+c['host']+' (blank cancels)',suggest=token)!=token:
         return
     if inventory()!=previous:
         raise ValueError('Destination collections changed. Review the database and retry.')

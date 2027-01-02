@@ -713,7 +713,7 @@ def apply_batch(app,c,session,target,commands,mode):
         lines.append(str(index)+'. '+(cmd if sql else db+'\n'+json.dumps(cmd,indent=2,ensure_ascii=False)))
     notice('Review access changes | Q to decide','\n\n'.join(lines))
     token = ('ADMIN ' if mode=='super' else 'APPLY ')+target
-    if app.ask('Type '+safe(token)+' to approve these grants')!=token:
+    if app.ask('Type '+safe(token)+' to approve these grants',suggest=token)!=token:
         return
     completed = 0
     try:

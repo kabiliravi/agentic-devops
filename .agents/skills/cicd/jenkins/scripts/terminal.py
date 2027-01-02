@@ -126,9 +126,11 @@ def command(action):
 
 
 def ask(label, *, secret=False, single=False, record=False, completion=None):
-    if completion and not (secret or single or record) and completion.isprintable():
-        if LIVE and sys.stdout.isatty():
-            label = "Tab completes | " + label
+    if not (secret or single or record):
+        from ui import prompt_options
+        completion = prompt_options(label, completion or '', '')
+        if completion and LIVE and sys.stdout.isatty():
+            label = ("Tab cycles | " if len(completion)>1 else "Tab completes | ") + label
     else:
         completion = None
     if record and pending:

@@ -43,6 +43,7 @@ class FolderRestore(unittest.TestCase):
         with patch.object(db_tools,'recovery_archive') as backup:
             self.assertEqual(self.restore('NEW demo'),'demo')
             backup.assert_not_called()
+        self.assertEqual(self.app.ask.call_args.kwargs['suggest'],'NEW demo')
         self.assertEqual(self.app.ask.call_args_list[1].kwargs['default'],'demo')
         self.db.create_collection.assert_called_once_with('forms')
         self.db['forms'].insert_many.assert_called_once_with([{'_id':1,'title':'data'}],ordered=True)

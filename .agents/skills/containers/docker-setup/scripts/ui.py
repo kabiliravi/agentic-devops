@@ -205,7 +205,36 @@ def menu_key(title, rows, read, initial='', formatter=paint, *, folder=None):
         selected = move(pressed, selected, height, len(rows))
 
 
-def input_line(prompt, read, completion='', value='', secret=False, interrupts=()):
+def path_matches(prefix, folders=False):
+    """Only enumerate an explicitly typed absolute local directory on Tab."""
+    path = prefix.lstrip('"')
+    if not os.path.isabs(path) or path.startswith(('\\\\','//')):
+        return []
+    parent, part = os.path.split(path)
+    try:
+        with os.scandir(parent) as entries:
+            return sorted((prefix[:len(prefix)-len(part)] + entry.name
+                           for entry in entries if entry.name.isprintable()
+                           and entry.name.casefold().startswith(part.casefold())
+                           and (not folders or entry.is_dir())), key=str.casefold)
+    except (OSError,ValueError):
+        return []
+
+
+def prompt_options(label, suggest, old):
+    options = [suggest] if isinstance(suggest,str) else list(suggest)
+    options.append(old)
+    if ' | ' in label:
+        for item in label.split(' | '):
+            hit = re.match(r'^\[?([A-Z0-9])\]?\s+(.+)',item)
+            if hit:
+                options.append(hit[1])
+    if label.endswith(('[y/N]','[Y/n]')):
+        options.extend(('y','n') if label.endswith('[Y/n]') else ('n','y'))
+    return tuple(dict.fromkeys(v for v in options if v and v.isprintable()))
+
+
+def input_line(prompt, read, completion='', value='', secret=False, interrupts=(), *, paths=None):
     """Edit a single line with a scrolling viewport. Never echo hidden input."""
     import unicodedata
     def width(text):
@@ -218,6 +247,8 @@ def input_line(prompt, read, completion='', value='', secret=False, interrupts=(
         prompt += '\n'
         room = cols-1
     print(prompt, end='', flush=True)
+    matches = []
+    options = (completion,) if isinstance(completion,str) else completion
     pos = len(value)
     start = previous = cursor = 0
     while True:
@@ -237,15 +268,30 @@ def input_line(prompt, read, completion='', value='', secret=False, interrupts=(
         if k == 'ENTER' or k in interrupts:
             print()
             return value, k
+        if k != 'TAB':
+            matches = []
         if k in ('LEFT','RIGHT'):
             pos = min(len(value), max(0, pos + (1 if k=='RIGHT' else -1)))
         elif k in ('HOME','UP'):
             pos = 0
         elif k in ('END','DOWN'):
             pos = len(value)
-        elif k == 'TAB' and completion and not secret and completion.startswith(value):
-            value = completion
-            pos = len(value)
+        elif k == 'TAB' and not secret:
+            if not matches:
+                prefix = value[:pos]
+                matches = [v for v in options if v and v.casefold().startswith(prefix.casefold())]
+                if paths and prefix:
+                    matches = list(dict.fromkeys(matches + path_matches(prefix, paths=='folder')))
+                suffix = value[pos:]
+                if suffix:
+                    # A completion may fill a gap, but must never discard the tail.
+                    matches = [v[:-len(suffix)] + suffix for v in matches
+                               if len(v)>=len(value) and v.casefold().endswith(suffix.casefold())]
+                index = 0
+            if matches:
+                value = matches[index]
+                pos = len(value)
+                index = (index+1) % len(matches)
         elif k == 'BS' and pos:
             value = value[:pos-1] + value[pos:]
             pos -= 1
@@ -409,20 +455,20 @@ class UI(Defaults):
         old = str(self.data.get(field, default)) if field else default
         if not old.isprintable():
             old = ''
-        completion = ""
+        completion = ()
+        paths = None
         if not secret:
-            completion = suggest or old
-            if not completion and not field:
+            if not suggest and not old and not field:
                 match = re.fullmatch(
-                    r'Type ((?:[ABCD]|PUSH|INIT|LINK|INSTALL) [A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?|SUDO|SMOKE|USE|REVIEWED|SAVE|RUN|TEST|FETCH|EXPORT|LOCAL) .+', label)
-                completion = match[1] if match else ""
-            if completion and completion.isprintable():
-                if suggest:
-                    label += f" [{suggest}]"
-                if TTY:
-                    label += ' [Tab fills, Enter confirms]'
-            else:
-                completion = ""
+                    r'Type ((?:[ABCD]|PUSH|INIT|LINK|INSTALL) [A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?|SUDO|SMOKE|USE|REVIEWED|SAVE|RUN|TEST|FETCH|EXPORT|LOCAL|GRANT|BACKUP) .+', label)
+                suggest = match[1] if match else ''
+            completion = prompt_options(label, suggest, old)
+            if re.search(r'\babsolute\b',label,re.I):
+                paths = 'folder' if re.search(r'\b(folder|directory)\b',label,re.I) and not re.search(r'\b(file|pem)\b',label,re.I) else 'file'
+            if suggest and completion and not label.startswith('Type '):
+                label += ' ['+', '.join(completion)+']'
+            if TTY and (completion or paths):
+                label += ' [Tab cycles, Enter confirms]' if len(completion)>1 or paths else ' [Tab fills, Enter confirms]'
         prompt = paint(label + (f' [{old}]' if old else '') + ' > ', '1;36')
         buf = ''
         while True:
@@ -432,7 +478,7 @@ class UI(Defaults):
                     continue
                 break
             buf, c = input_line(prompt, key, completion, buf, secret,
-                                ('LOG','API','BACK','SERVICE','MAIN'))
+                                ('LOG','API','BACK','SERVICE','MAIN'), paths=paths)
             if c != 'ENTER':
                 self.nav(c)
             elif not secret and buf == '/ai':

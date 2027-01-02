@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
-from runtime import UI
+import target  # Load this local Unix SSH receiver before runtime adds common to sys.path.
 from operations import launch, require, field, location, read, document, run, output, data, count_rows
 
+from unix_admin import ACTIONS
 import platform
 import shutil
 from pathlib import Path
@@ -29,4 +30,4 @@ def second(ui):
 
 
 if __name__ == '__main__':
-    launch(__file__, {'A': ('Check Linux disk and memory headroom', first), 'B': ('Check a systemd service', second)})
+    launch(__file__, {'A': ('Check Linux disk and memory headroom', first), 'B': ('Check a systemd service', second), **ACTIONS})

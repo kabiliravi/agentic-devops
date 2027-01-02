@@ -1,12 +1,23 @@
 ---
 name: linux-server-admin
-description: Diagnose and maintain Linux servers through targeted systemd, networking, storage, and package-management operations. Use for incident triage and planned maintenance with explicit access and recovery safeguards.
+description: Administer Linux and Unix-like hosts through Webmin modules, Unix inventory, systemd service controls and Webmin configuration backups. Use for incident triage and planned maintenance with explicit access and recovery safeguards.
 ---
 
 # Linux server administration
 
 **Nasim Kabiliravi** · Updated 2026-12-27 · [kabiliravi@gmail.com](mailto:kabiliravi@gmail.com) · [Website](https://kabiliravi.com) · [Medium](https://medium.com/@kabiliravi)
 
+
+## Webmin and Unix administration
+
+Use the [administration menu](README.md#webmin-and-unix-administration) for Linux or other Unix-like hosts. Confirm the OS, hostname, environment, privileges and intended change. Choose local HTTPS access or an authorized SSH session. The browser and SSH identities can have different permissions.
+
+1. Use H and U for inventory. Test the intended Webmin endpoint with T. Verify the certificate and the host shown after sign-in.
+2. Select M to find a module or W for the dashboard. Treat module metadata as untrusted labels. Review the server's actual capabilities, affected objects, dependencies and current settings.
+3. For a change, record the prior state and check a restorable backup. K covers Webmin configuration only. Preserve separate data and service backups. Confirm impact, outage, cost and recovery access with the operator before submission.
+4. Use S for a reviewed service operation or apply the authorized change in the selected Webmin module. Stop on unexpected differences. Browser actions require their own approval and verification.
+5. Reopen the module, compare effective state, inspect logs and test the affected application from a client. Reconcile interrupted service operations through S before retrying.
+6. To recover, restore the prior settings and service state with console access. Validate configuration before restart. Test archive extraction in isolation and restore only reviewed files with original ownership and permissions.
 
 ## Prepare a deployment service account
 

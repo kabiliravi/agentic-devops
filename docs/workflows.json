@@ -318,13 +318,13 @@
   ],
   "linux-server-admin": [
     "Linux host diagnostics",
-    "Confirm target machine",
-    "Inspect disk use",
-    "Review memory headroom",
-    "Select a systemd unit",
-    "Read unit state",
-    "Investigate failures before restart",
-    "Use timestamps and service logs to separate a resource constraint from a process failure."
+    "Confirm host and OS",
+    "Inspect resources and units",
+    "Verify Webmin HTTPS",
+    "Select module or service",
+    "Back up and review impact",
+    "Apply and check health",
+    "Keep independent console access and verify the previous settings before any service change."
   ],
   "onprem-provisioning": [
     "Host capacity planning",

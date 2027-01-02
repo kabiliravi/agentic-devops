@@ -296,7 +296,7 @@ def prompt_value(label, default="", *, confirm=False):
 # Validate the remote identity frame before sending the bundle.
 SESSION_RECEIVER = """import base64, hashlib, io, os, platform, socket, subprocess, sys, tempfile, zipfile
 from pathlib import Path
-if sys.version_info < (3,10) or platform.system() != expected:
+if sys.version_info < (3,10) or (os.name != 'posix' if expected == 'Unix' else platform.system() != expected):
     sys.exit("Check selected OS and Python 3.10+.")
 name = socket.gethostname()
 if expected == "Windows":
@@ -399,7 +399,7 @@ def relay(proc):
 
 def ssh_session(ssh, folder, *, windows=False):
     """One OpenSSH process for identity, upload and interaction. Optional user-bound encrypted login."""
-    system, exe = ("Windows", "python") if windows else ("Linux", "python3")
+    system, exe = ("Windows", "python") if windows else ("Unix" if folder.name == "linux-server-admin" else "Linux", "python3")
     with busy('Preparing remote skill'):
         raw = bundle(folder)
     body = base64.b64encode(raw)
@@ -562,6 +562,7 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
                          ('V', 'Windows SSH with a specific login key'),
                          ('B', 'Bootstrap / compatibility | multiple SSH connections')])
         if folder.name=='linux-server-admin':
+            rows = [(key, label.replace('Linux SSH', 'Unix/Linux SSH')) for key,label in rows]
             rows.append(('A','Create or verify a deployment service account on Linux'))
             rows.append(('E','Authorize or test an existing SSH key'))
         if folder.name == 'docker-setup' and 'SKILL_BIND_HINTS' in os.environ:
@@ -577,7 +578,7 @@ def select_target(entry, local, dependencies=None, launch=None, *, browser=None)
             if mode == 'L':
                 description = 'local ' + platform.node()
             else:
-                system = 'Unix' if folder.name == 'python' else 'Linux'
+                system = 'Unix' if folder.name in ('python','linux-server-admin') else 'Linux'
                 if mode in ('W', 'V'):
                     system = 'Windows'
                 elif mode == 'B':

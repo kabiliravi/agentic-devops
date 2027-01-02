@@ -6,6 +6,26 @@
 
 [Editable draw.io source](assets/workflow.drawio) | [Skill instructions](SKILL.md)
 
+## Webmin and Unix administration
+
+Start this skill with `start.bat` or `bash start.sh`. Choose **L** on a workstation to use HTTPS directly. Choose **S** or **K** at target selection to run on an authorized Unix host with Python 3.10+ over SSH. The existing account and key setup options remain Linux-specific.
+
+| Action menu | What it does |
+| --- | --- |
+| **H** | Show host identity, Webmin paths, listener settings and available tools. |
+| **U** | Search inventory reports for accounts, group IDs, processes, storage, memory, networking, packages, timers and Webmin commands. Reports depend on installed Unix tools. |
+| **T** | Test the dashboard with a TLS-verified GET without signing in. |
+| **W** | Open the dashboard in a local browser. SSH sessions display the URL for the workstation. |
+| **M** | Choose **I** for installed module metadata, **S** for suggested shortcuts or **M** for a custom module ID. Search with **S** and page with **N/P**. |
+| **S** | Inspect, start, stop, restart or reload a systemd service. Enable and disable affect startup. Other managers have limited Webmin service support. |
+| **K** | Create and read back a private configuration archive under `~/webmin-backups` or another private folder on the selected host. |
+
+For example, choose **L**, **M**, **S**, search for **Scheduled jobs**, select the result and enter the approved HTTPS address. Use the public DNS name and proxy prefix when relevant. If a shortcut is unavailable, use **W** and check the signed-in account's module list. Webmin handles authentication and all specialized forms, including DNS, firewalls, servers, file management, hardware and clusters. This requires an existing [Webmin installation](https://webmin.com/download/). The [Webmin CLI](https://webmin.com/docs/reference/webmin-command-line/) is optional. Never put credentials in a URL.
+
+Service changes use root or already authorized noninteractive sudo. Keep independent console access. Review the exact service and confirm a recovery plan. A successful state check still needs an application health test. If interrupted, return to **S** and inspect the actual state before clearing the marker. Undo startup changes separately from runtime changes.
+
+Archives contain sensitive data in unencrypted form. Use encrypted storage outside Git, protect the private folder and test recovery separately. Links and special files stop archiving. This excludes databases and application data. Browser changes happen outside CLI history. Check Webmin's action log and verify the result there.
+
 ## Guided review and run history
 
 At the action menu press **7** to review an action. Choose **H** for help,

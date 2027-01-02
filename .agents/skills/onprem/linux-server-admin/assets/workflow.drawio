@@ -23,7 +23,7 @@
         <mxCell id="label0" vertex="1" parent="1" value="01   /   START" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#305899;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="51" y="178" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body0" vertex="1" parent="1" value="Confirm target machine" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body0" vertex="1" parent="1" value="Confirm host and OS" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="51" y="215" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="node1" vertex="1" parent="1" value="" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=#FFFFFF;fontColor=#132B46;fontSize=16;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
@@ -35,7 +35,7 @@
         <mxCell id="label1" vertex="1" parent="1" value="02   /   CHECK" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#305899;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="525" y="178" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body1" vertex="1" parent="1" value="Inspect disk use" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body1" vertex="1" parent="1" value="Inspect resources and units" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="525" y="215" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge1" parent="1" edge="1" source="node0" target="node1" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
@@ -50,7 +50,7 @@
         <mxCell id="label2" vertex="1" parent="1" value="03   /   PREPARE" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#305899;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="178" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body2" vertex="1" parent="1" value="Review memory headroom" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body2" vertex="1" parent="1" value="Verify Webmin HTTPS" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="215" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge2" parent="1" edge="1" source="node1" target="node2" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
@@ -65,7 +65,7 @@
         <mxCell id="label3" vertex="1" parent="1" value="04   /   PROCESS" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#714CA5;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="419" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body3" vertex="1" parent="1" value="Select a systemd unit" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body3" vertex="1" parent="1" value="Select module or service" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="999" y="456" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge3" parent="1" edge="1" source="node2" target="node3" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
@@ -80,7 +80,7 @@
         <mxCell id="label4" vertex="1" parent="1" value="05   /   VERIFY" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#006D6A;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="525" y="419" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body4" vertex="1" parent="1" value="Read unit state" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body4" vertex="1" parent="1" value="Back up and review impact" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="525" y="456" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge4" parent="1" edge="1" source="node3" target="node4" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
@@ -95,13 +95,13 @@
         <mxCell id="label5" vertex="1" parent="1" value="06   /   REVIEW" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#006D6A;fontSize=18;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="51" y="419" width="380" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="body5" vertex="1" parent="1" value="Investigate failures before restart" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="body5" vertex="1" parent="1" value="Apply and check health" style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=none;fontColor=#132B46;fontSize=25;fontStyle=1;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="51" y="456" width="380" height="106" as="geometry" />
         </mxCell>
         <mxCell id="edge5" parent="1" edge="1" source="node4" target="node5" style="strokeColor=#52697D;strokeWidth=4;endArrow=block;endSize=10;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="review" vertex="1" parent="1" value="Use timestamps and service logs to separate a resource constraint from a process failure." style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=#DBF1EF;fontColor=#006D6A;fontSize=21;fontStyle=0;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
+        <mxCell id="review" vertex="1" parent="1" value="Keep independent console access and verify the previous settings before any service change." style="rounded=0;whiteSpace=wrap;html=0;strokeColor=none;fillColor=#DBF1EF;fontColor=#006D6A;fontSize=21;fontStyle=0;fontFamily=Arial;align=left;verticalAlign=middle;spacingLeft=14;">
           <mxGeometry x="44" y="616" width="1352" height="83" as="geometry" />
         </mxCell>
       </root>

@@ -274,9 +274,11 @@ and copy the steps manually, **G** to specify an option for guided execution
 with individual approvals, or **B** to continue chatting. Check the workspace
 and execution host before approving anything.
 
-In full-screen viewers and editors, drag the mouse in a supported terminal
-or use Shift+arrows. Alternatively press **F6** and move with the arrows.
-**F7** copies selected text to the system clipboard. **F8** copies everything.
+Viewers and editors leave mouse selection to the terminal by default.
+Drag and use your terminal copy shortcut (Ctrl+C in Windows Terminal).
+For keyboard selection use Shift+arrows or F6 then arrows. Ctrl+C or F7
+copies that selection. F8 copies everything. Paste into editable text with
+Ctrl+V on Windows or your terminal paste shortcut.
 
 AI questions and diagnostic excerpts open a scrollable editor in an interactive terminal.
 Type or paste text. Enter adds a line. **Ctrl+O** accepts the text into the current form.

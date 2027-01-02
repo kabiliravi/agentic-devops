@@ -416,3 +416,18 @@ If listCollections failed, no restore writes started. Use I in the database
 browser to check roles. Ask an authorized administrator for readWrite on
 the destination for a standard JSON import. Replacement also requires
 dropDatabase. Check for partial writes if an insert or update failed.
+
+## Standalone MongoDB access management
+
+Select the machine running the client, then **U** in the MongoDB main menu.
+Choose a saved connection or enter a new one. No database browser is needed.
+**I** shows the authenticated identity. **R** checks listCollections on the
+destination and offers a scoped readWrite grant to the signed-in user
+administrator. Confirm the destination and type GRANT to see backup choices.
+The wizard preserves other roles and checks the saved grant and listing.
+Replacement requires a separate dropDatabase privilege.
+
+Use **M** inside access management for other users, custom roles, inherited
+roles and privileges. For a separate administrator use Grant role, the
+database that owns the account, the target username, readWrite and the
+destination database. Use Revoke role to undo a temporary grant.

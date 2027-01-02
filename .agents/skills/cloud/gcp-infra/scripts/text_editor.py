@@ -398,7 +398,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         hint = ('E Edit  ' if buf.editable else 'W Working copy  ' if buf.working else '')+'/ Find  Tab Next  R Reader  Q Back' if buf.readonly else '^S Save  ^X Cancel  ^W Find  ^Z Undo  ^R Redo'
         if buf.git:
             hint = 'E Edit  S Stage  U Unstage  V Diff  G Git  / Find  Q Back' if buf.readonly else '^G Git  '+hint
-    hint = 'F6 Mark  F7 Copy selection  F8 Copy all  '+hint
+    hint = 'F6 Mark  Ctrl+C/F7 Copy  F8 Copy all  '+hint
     output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
     if bar:
@@ -482,7 +482,7 @@ def _edit(title,initial,limit,buf,assistant=False):
         lines = []
         while True:
             line = input('| ')
-            if assistant and line in ('/h','/r','/c','/apply','/report','/sources','/agent','/test','/select','/login','/chat','/clear','/save','/load'):
+            if assistant and line in ('/h','/r','/c','/apply','/report','/latest','/sources','/agent','/test','/select','/login','/chat','/clear','/save','/load'):
                 return line[1:].upper(), clean('\n'.join(lines)) if lines else buf.text
             if line == '/cancel':
                 return None
@@ -499,7 +499,7 @@ def _edit(title,initial,limit,buf,assistant=False):
     if assistant:
         bar.assistant = True
         bar.reply = assistant.get('reply','') if isinstance(assistant,dict) else ''
-        bar.groups = dict(bar.groups, File=[('Review request','\x0f'),('Cancel','\x18')], AI=[('Conversation','MODE_CHAT'),('Apply recommendation','MODE_APPLY'),('Save session report','MODE_REPORT'),('Sources: file or URL','MODE_SOURCES'),('Repair with agent','MODE_AGENT'),('Save conversation','MODE_SAVE'),
+        bar.groups = dict(bar.groups, File=[('Review request','\x0f'),('Cancel','\x18')], AI=[('Conversation','MODE_CHAT'),('Apply recommendation','MODE_APPLY'),('Save session report','MODE_REPORT'),('Review latest report','MODE_LATEST'),('Sources: file or URL','MODE_SOURCES'),('Repair with agent','MODE_AGENT'),('Save conversation','MODE_SAVE'),
                                          ('Load conversation','MODE_LOAD'),('Change provider or model','MODE_SELECT'),
                                          ('Manage login','MODE_LOGIN'),('New conversation','MODE_CLEAR'),('Troubleshoot','MODE_H'),('Ground in guides','MODE_R'),
                                          ('Customize script or skill','MODE_C'),('Run local test','MODE_TEST'),
@@ -544,7 +544,7 @@ def _edit(title,initial,limit,buf,assistant=False):
             while True:
                 top,left,height = draw(buf,title,top,left,bar=bar)
                 buf.message = ''
-                k = bar.dispatch(read(),read)
+                k = bar.dispatch(ui.text_key(read),read)
                 mouse = ui.pointer(k)
                 if mouse:
                     kind,x,y = mouse
@@ -577,7 +577,15 @@ def _edit(title,initial,limit,buf,assistant=False):
                     buf.anchor = buf.pos if marking else None
                     buf.message = 'Move with arrows, F7 copies' if marking else ''
                     continue
-                if k=='F7':
+                if k=='\x16' and os.name=='nt':
+                    if not getattr(buf,'readonly',False):
+                        pasted = ui.paste_system()
+                        if pasted is None:
+                            buf.message = 'No clipboard text available'
+                        elif pasted:
+                            buf.insert(pasted)
+                    continue
+                if k in ('F7','\x03'):
                     a,b = buf.bounds()
                     buf.message = ui.copy_system(buf.text[a:b]) if a!=b else 'Drag or press F6 then move to select'
                     continue
@@ -606,7 +614,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                 if k == 'F8':
                     buf.message = ui.copy_system(buf.text)
                     continue
-                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_APPLY','MODE_REPORT','MODE_SOURCES','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
+                if assistant and k in ('MODE_H','MODE_C','MODE_R','MODE_APPLY','MODE_REPORT','MODE_LATEST','MODE_SOURCES','MODE_AGENT','MODE_TEST','MODE_CHAT','MODE_SAVE','MODE_LOAD','MODE_SELECT','MODE_LOGIN','MODE_CLEAR'):
                     return k[5:], buf.text
                 if k == '\x05':
                     return _AI

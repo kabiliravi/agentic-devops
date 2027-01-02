@@ -48,10 +48,11 @@ def problem(app,title,detail,operation,exc):
 
 
 def permission_denied(app,exc,operation,target):
-    hint = 'Press I for current roles. Use U to review grants with an authorized administrator.'
+    hint = 'Press I for current roles. From the MongoDB main menu use U then R to check restore access or U then M to manage roles.'
     if isinstance(exc,files.RestoreDenied):
         operation = 'restore-'+exc.operation
         target = exc.database
+        app.restore_destination = target
         if exc.operation in ('listCollections','listDatabases'):
             hint += (' The destination check failed before any writes. Verify '+exc.operation+
                      ' access. For a normal JSON restore, request readWrite on the destination database. '
@@ -62,7 +63,7 @@ def permission_denied(app,exc,operation,target):
             hint += ' Check readWrite on the destination. Inspect for partial changes before retrying.'
     context = ('The built-in Python client uses PyMongo to restore a JSON folder (T then F). '
                'This is the actual server denial on the connected account. '
-               'Use the browser menus in your instructions. ' if isinstance(exc,files.RestoreDenied) else '')
+               'Use the standalone MongoDB skill main menu U then R for scoped restore grants and verification. No browser needed. ' if isinstance(exc,files.RestoreDenied) else '')
     receipt(app,operation.lower()+'-denied-13',False)
     notice('13 | Permission denied',operation+' on '+safe(target)+'. '+hint+
            ' Session remains open. A asks AI about this failure.',
@@ -740,7 +741,7 @@ def sql_server(app,previous='mysql'):
             return None
 
 
-def client(app,engine,manage=False):
+def client(app,engine,manage=False,*,access=False):
     old,edit = explorer(app,engine,manage)
     if old is None:
         return
@@ -943,6 +944,9 @@ def client(app,engine,manage=False):
         if legacy and automatic and stored!=old:
             prior_vault.check()
             prior_vault.path.unlink(missing_ok=True)
+        if access and engine=='mongodb':
+            from db_access import access_center
+            return access_center(app,c,session)
         browse(app,c,password,session)
 
 
@@ -1001,6 +1005,8 @@ def dispatch(app,engine,action):
         if engine=='mongodb' and action=='T':
             import mongo_check
             mongo_check.run(app)
+        elif engine=='mongodb' and action=='U':
+            client(app,engine,access=True)
         elif action=='D':
             server = sql_server(app) if engine=='mysql' else engine
             if server:

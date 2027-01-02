@@ -27,7 +27,7 @@ Jenkins keeps guided builds and build history. VirtualBox uses 7 for local role 
 In a full terminal, press **A** in the viewer to prepare an AI draft with the
 path and evidence. Use **/sources** to add text files or public HTTPS sources.
 Review the request with **Ctrl+O**, then **E** to edit or **S** to send.
-Drag in a mouse-enabled terminal or use Shift+arrows to select text. **F6** starts or clears a keyboard mark. Move with the arrows and press **F7** to copy the selection to the system clipboard. **F8** copies loaded text and **F9** copies the path when available.
+Mouse selection belongs to the terminal by default. Drag and use the terminal copy shortcut. For in-app mouse tracking set SKILL_MOUSE_CAPTURE=1 before launch. Ctrl+V pastes clipboard text into Windows editors. Use Shift+arrows for keyboard selection. **F6** starts or clears a keyboard mark. Move with the arrows and press **Ctrl+C** or **F7** to copy the selection to the system clipboard. **F8** copies loaded text and **F9** copies the path when available.
 Scroll up during streaming, use **End** to follow again and **Esc** to review
 cancellation. Check the displayed Markdown path under `~/.config/skill-cli/reports`
 on the executing host. **Save As** creates another copy.
@@ -65,6 +65,12 @@ assistant --provider openai -p "Suggest tests for the following function: ..."
 ```
 
 ### Guided session controls
+
+Use **F10 > AI > Review latest report** or submit /latest to read the most
+recent exported Markdown report for this skill. A opens an AI draft for
+review. Check excerpts and attachments for sensitive information before
+sending. Command previews identify the local OS and working directory.
+Review the purpose, argument list and expected result before approval.
 
 In an interactive terminal, use Ctrl+O to accept a workspace or follow-up
 draft. Read the outgoing request with normal line breaks. Press E to edit,

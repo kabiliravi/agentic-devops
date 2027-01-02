@@ -729,6 +729,10 @@ _tracking = False
 def mouse_tracking(enabled=True):
     """Request SGR button/drag events only while a text surface owns input."""
     global _tracking
+    # Leave Quick Edit and terminal-native mouse selection alone by default.
+    if enabled and os.getenv('SKILL_MOUSE_CAPTURE')!='1':
+        yield
+        return
     if not VT or not TTY or enabled==_tracking:
         yield
         return
@@ -986,6 +990,35 @@ class MenuBar:
         return k
 
 
+def text_key(read):
+    # Ctrl+C may arrive as SIGINT or as a literal character.
+    try:
+        return read()
+    except KeyboardInterrupt:
+        return '\x03'
+
+
+def paste_system():
+    """Read Unicode text only after an explicit Windows paste shortcut."""
+    import ctypes as ct
+    user,kernel = ct.windll.user32,ct.windll.kernel32
+    user.GetClipboardData.restype = kernel.GlobalLock.restype = ct.c_void_p
+    kernel.GlobalLock.argtypes = kernel.GlobalUnlock.argtypes = [ct.c_void_p]
+    if not user.OpenClipboard(None):
+        return None
+    try:
+        handle = user.GetClipboardData(13)
+        ptr = kernel.GlobalLock(handle) if handle else None
+        if not ptr:
+            return None
+        try:
+            return ct.wstring_at(ptr)
+        finally:
+            kernel.GlobalUnlock(handle)
+    finally:
+        user.CloseClipboard()
+
+
 def copy_system(value):
     """Copy only after an explicit shortcut. Never interpolate content into a command."""
     import subprocess
@@ -1203,13 +1236,13 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
         labels = (['F Files','U Reload'] if files else []) + ['/ Find','Tab Next','P Prev','C Case','R Regex','Q Back']
         if review:
             labels = ['S Send','E Edit draft','Esc Back','/ Find','PgUp/PgDn Scroll']
-        labels[0:0] = (['S Save As'] if document else []) +['F6 Mark','F7 Copy selection','F8 Copy all']+(['F9 Copy path'] if path else [])
+        labels[0:0] = (['S Save As'] if document else []) +['F6 Mark','Ctrl+C/F7 Copy','F8 Copy all']+(['F9 Copy path'] if path else [])
         if assistant:
             labels.insert(0,'A Ask AI')
         if document and top+h<len(lines):
             labels.insert(0,'Down Back to bottom')
         frame(title + ' | READ ONLY', body, status, labels, cursor, len(lines),bar)
-        k = bar.dispatch(getkey(),getkey).upper()
+        k = bar.dispatch(text_key(getkey),getkey).upper()
         mouse = pointer(k)
         if mouse:
             kind,x,y = mouse
@@ -1231,8 +1264,8 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
             anchor = (cursor,col) if marking else None
             message = 'Marking | move with arrows, F7 copies' if marking else ''
             continue
-        if k=='F7':
-            message = copy_system(selection_text(lines,first,last,copy_text)) if first!=last else 'Drag or press F6 then move to select'
+        if k in ('F7','\x03'):
+            message = copy_system(selection_text(lines,first,last,copy_text)) if first!=last else 'Use terminal copy for a mouse selection or F6 then arrows'
             continue
         shifted = k.startswith('SHIFT+')
         k = k.removeprefix('SHIFT+')

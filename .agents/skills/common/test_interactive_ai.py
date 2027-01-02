@@ -45,6 +45,16 @@ class Interactive(unittest.TestCase):
             self.assertEqual(editor.edit("test","abc",assistant=state),"abc")
             self.assertEqual(editor.edit("test","abc",assistant=state),"ab!c")
 
+    def test_latest_report_stays_local(self):
+        with patch.object(ai,'chat_folder',return_value=self.root/'chat'),patch.object(ui,'show_help') as view,patch.object(ai,'log_session') as ask:
+            path = ai.save_report('mongodb','restore-listCollections denied')
+            ai.save_report('mysql','other skill')
+            ai.latest_report(ui,'mongodb')
+            self.assertEqual(view.call_args.kwargs['path'],path)
+            ask.assert_not_called()
+            view.call_args.kwargs['assistant'](0)
+            self.assertEqual(ask.call_args.args[1],path)
+
     def test_report(self):
         with patch.object(ui,"shortcut_file",return_value=self.root/"config"/"shortcuts.json"):
             path = ai.save_report("test","Prompt\npassword=privatevalue\nResponse\nManual steps")

@@ -156,6 +156,39 @@ class DataAccess(unittest.TestCase):
         self.info = {'authInfo':dict(authenticatedUsers=[dict(user='admin',db='admin')],
             authenticatedUserRoles=[dict(role='userAdminAnyDatabase',db='admin')])}
 
+    def test_restore_access_only_one_database(self):
+        from unittest.mock import MagicMock
+        class Denied(Exception):
+            code = 13
+        client = MagicMock()
+        self.session.db = client
+        client.admin.command.return_value = self.info
+        target = client['demo']
+        target.list_collections.side_effect = [Denied(),MagicMock()]
+        grant = {'role':'readWrite','db':'demo'}
+        client['admin'].command.side_effect = [{},{'users':[{'roles':[grant]}]}]
+        with patch.object(db_client,'notice'),patch.object(db_client,'receipt'):
+            access.restore_access(answers('demo','GRANT','VERIFIED'),dict(self.c,auth='admin'),self.session)
+        self.assertEqual(target.list_collections.call_count,2)
+        self.assertEqual(client['admin'].command.call_args_list[0].args[0],
+                         {'grantRolesToUser':'admin','roles':[grant]})
+        client.drop_database.assert_not_called()
+
+    def test_restore_access_cancellation(self):
+        from unittest.mock import MagicMock
+        client = MagicMock()
+        self.session.db = client
+        client.admin.command.return_value = self.info
+        with patch.object(db_client,'notice'):
+            access.restore_access(answers('demo','GRANT',''),dict(self.c,auth='admin'),self.session)
+        client['admin'].command.assert_not_called()
+
+    def test_users_menu_without_browser(self):
+        with patch.object(db_client,'client') as login:
+            app = Mock()
+            db_client.dispatch(app,'mongodb','U')
+            login.assert_called_once_with(app,'mongodb',access=True)
+
     def test_scoped_and_global(self):
         for keys,role,db in [(('d','test','y'),'readWrite','test'),(('a','y'),'readWriteAnyDatabase','admin')]:
             grant = dict(role=role,db=db)

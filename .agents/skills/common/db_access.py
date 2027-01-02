@@ -29,6 +29,85 @@ def field(app,label,default=''):
     return value
 
 
+def restore_access(app,c,session):
+    """Inspect the connected account and offer an additive, database-scoped role."""
+    from db_client import notice,receipt,safe
+    client = session.db
+    info = client.admin.command('connectionStatus')['authInfo']
+    if info['authenticatedUsers']!=[{'user':c['user'],'db':c['auth']}] or not c['user']:
+        raise ValueError('Choose a connection authenticated as the intended restore user.')
+    suggested = getattr(app,'restore_destination','')
+    name = app.ask('Destination database name (- cancels)',default=suggested if isinstance(suggested,str) else '').strip()
+    if not name or name=='-':
+        return
+    if not re.fullmatch('[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}',name) or name.lower() in ('admin','local','config'):
+        raise ValueError('Choose an application database for the restore.')
+    roles = {(r['role'],r['db']) for r in info['authenticatedUserRoles']}
+    def inspect():
+        try:
+            with client[name].list_collections() as cursor:
+                count = sum(1 for _ in cursor)
+        except Exception as error:
+            if getattr(error,'code',None)!=13:
+                raise
+            return 'listCollections denied (13).'
+        return 'listCollections passed. Visible collections: '+str(count)
+    status = inspect()
+    summary = '\n'.join([f"{c['host']}:{c['port']} | {safe(c['user'])} in {safe(c['auth'])}",
+                        'Destination: '+name,status,'Current roles:']+
+                       [safe(role)+' on '+safe(db) for role,db in sorted(roles)])
+    if ('readWrite',name) in roles or roles & {('root','admin'),('readWriteAnyDatabase','admin'),('dbOwner',name)}:
+        notice('Restore access check',summary+'\nA data role already exists. Verify the endpoint and account if listing fails.')
+        return
+    notice('Restore access check',summary+'\nreadWrite allows inserting, changing and deleting application data. '
+           'It does not grant dropDatabase. Use U > M to inspect custom roles.')
+    if not roles & {('userAdminAnyDatabase','admin'),('userAdmin',name)}:
+        notice('Review grants','Use an authorized administrator and M > Grant role for the restore account. No changes made.')
+        return
+    grant = {'role':'readWrite','db':name}
+    print('Add readWrite on',name,'to',safe(c['user']),'in',safe(c['auth']),'at',c['host'],c['port'])
+    if not c.get('tls') and not core.loopback(c['host']):
+        print('Unencrypted remote connection. Use only on a trusted private network or VPN.')
+    if app.ask('Type GRANT to review backup choices and add only this role')!='GRANT':
+        return
+    if not before_change(app,c):
+        return
+    owner = client[c['auth']]
+    owner.command({'grantRolesToUser':c['user'],'roles':[grant]})
+    receipt(app,'mongodb-restore-role-granted',True)
+    print('Grant accepted. Checking saved role and collection access.')
+    verified = owner.command({'usersInfo':c['user']})['users']
+    if not any(grant in account['roles'] for account in verified):
+        raise ValueError('Grant accepted but not verified. Inspect grants before retrying.')
+    status = inspect()
+    notice('Restore role verified','readWrite on '+name+'\n'+status+
+           '\nReconnect before retrying the restore. To undo, choose M > Revoke role for the same user and database.')
+
+
+def access_center(app,c,session):
+    from db_client import my_access,problem
+    while True:
+        action = app.menu('MongoDB / Access management',[
+            ('R','?','Check JSON restore access and optionally grant readWrite on one database'),
+            ('I','?','Check authenticated user and roles'),
+            ('M','>','Manage users, custom roles, inherited roles and privileges'),
+            ('B','<','Back')])
+        if action not in ('R','I','M'):
+            return
+        try:
+            if action=='R':
+                restore_access(app,c,session)
+            elif action=='I':
+                my_access(session)
+            else:
+                manage(app,c,session,c['auth'])
+        except Exception as exc:
+            from db_client import failure,Jump
+            if isinstance(exc,Jump):
+                raise
+            problem(app,'Access operation stopped',failure(exc)+' Inspect current grants before retrying.','mongodb-access',exc)
+
+
 def mongo_data_access(app,c,session):
     """Offer an additive grant only to the authenticated local user administrator."""
     from db_client import notice,receipt,safe

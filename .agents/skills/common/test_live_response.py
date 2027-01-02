@@ -73,6 +73,20 @@ class Live(unittest.TestCase):
             ui.reader("Log",text.splitlines(),iter(["F8","Q"]).__next__)
         self.assertEqual([c.args[0] for c in cp.call_args_list],[text,text])
 
+    def test_native_mouse_and_ctrl_c(self):
+        with (patch.dict(ui.os.environ,{'SKILL_MOUSE_CAPTURE':'0'}),
+              patch.object(ui,'VT',True),patch.object(ui,'TTY',True),
+              patch.object(ui,'copy_system',return_value='Copied') as cp,
+              patch.object(sys.stdin,'isatty',return_value=True),
+              patch.object(sys.stdout,'isatty',return_value=True),
+              patch.object(editor,'keyboard',return_value=contextlib.nullcontext(
+                  iter(['HOME','F6','RIGHT','RIGHT','\x03','\x0f']).__next__))):
+            ui.reader('Log',['abcd'],iter(['F6','RIGHT','\x03','Q']).__next__)
+            self.assertEqual(editor.edit('Buffer','abcd'),'abcd')
+            self.assertNotIn('\033[?1002h',self.out.getvalue())
+            self.assertEqual([c.args[0] for c in cp.call_args_list],['a','ab'])
+            self.assertEqual(ui.text_key(Mock(side_effect=KeyboardInterrupt)),'\x03')
+
     def test_wrapped_copy(self):
         text = 'first\ncommand --flag\nlast'
         self.assertEqual(ui.selection_text(['first','command',' --flag','last'],(1,0),(2,7),text),'command --flag')

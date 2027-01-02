@@ -831,6 +831,29 @@ def save_report(slug, report):
     return path
 
 
+def latest_report(ui,slug):
+    """Offer a private local review before using the last skill report as evidence."""
+    folder = chat_folder().parent/'reports'
+    try:
+        if not ui.private(folder):
+            raise OSError
+        paths = sorted((p for p in folder.glob('*.md') if not p.is_symlink() and p.is_file()
+                        and p.stat().st_nlink==1 and p.stat().st_size<=4194304
+                        and re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{12}\.md',p.name)),
+                       key=lambda p:p.stat().st_mtime_ns,reverse=True)
+        for path in paths:
+            with path.open(encoding='utf8') as stream:
+                if stream.readline().strip()!='# AI session | '+slug:
+                    continue
+            report = chat_text(path.read_text('utf8'))
+            ui.show_help('Latest report | A ask AI, Q back',report,path=path,
+                         assistant=lambda cursor:log_session(slug,path,report.splitlines(),cursor))
+            return
+    except (OSError,UnicodeError):
+        pass
+    ui.show_help('No readable report','Check your private reports folder or use /report to save a session.')
+
+
 def export_report(ui, slug, body):
     body = chat_text(body)
     ui.show_help("Review plaintext Markdown export | Q to choose whether to save",body)
@@ -915,7 +938,7 @@ def conversation(slug, folder, evidence, attachment=None):
         value = ("APPLY","") if guided else edit(title, drafts[mode], limit=LIMIT, assistant=buffers[mode])
         if value is None:
             return
-        if isinstance(value, str) and value.strip() in ("/agent","/sources","/apply","/report"):
+        if isinstance(value, str) and value.strip() in ("/agent","/sources","/apply","/report","/latest"):
             value = (value.strip()[1:].upper(), drafts[mode])
         if isinstance(value, tuple):
             command, drafts[mode] = value
@@ -924,6 +947,9 @@ def conversation(slug, folder, evidence, attachment=None):
                     ai_sources.manage(sources,ui)
                 except ai_sources.SOURCE_ERRORS:
                     ui.show_help("Source unavailable", "Check file, URL, part or source number. Use UTF-8 text up to 4 MiB or direct public HTTPS without query parameters.")
+                continue
+            if command == "LATEST":
+                latest_report(ui,slug)
                 continue
             if command == "REPORT":
                 body = "\n\n".join(records) or transcript
@@ -1650,7 +1676,11 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
         task = ("Suggest a reviewable unified diff for the selected file, tests and rollback. "
                 "If no file was supplied, propose a specific implementation plan." if action == "C" else
                 "Explain the likely cause briefly. Give numbered steps in execution order, starting with safe checks. "
-                "For each step state where to run it, the action, expected result and when to stop. "
+                "Identify the actual execution host, OS, shell, prerequisites and authenticated identity first. "
+                "Separate manual UI actions from executable commands. Give one directly runnable command per step "
+                "where known, without prompts or embedded credentials. Ask for missing parameters instead of guessing. "
+                "For each step state the expected result, failure stop condition and verification. "
+                "Before writes require approval, backup and a rollback plan. Never assume a remote DB is local. "
                 "Label alternative plans A, B, etc. Recommend the least-privilege option first. "
                 "Separate alternatives from sequential steps. Finish with verification. Ask only for missing facts.")
         reference = ("\nOptional reference:\n" + source) if source else ""

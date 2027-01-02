@@ -41,6 +41,10 @@ def discover(report):
                 if not re.search(r'\b(?:ssh|scp)\s+-i\s+["]?\$\{?' + re.escape(var[1]) + r'\b', line):
                     continue
                 dest = re.search(r"(?<![\w.-])(" + TARGET + r")(?=[:\s])", line)
+                # The RunSys pipelines load the account from a separate Groovy file.
+                # Keep it unresolved until an operator confirms the actual login.
+                if not dest:
+                    dest = re.search(r'("[$][{]RUNSYS_DEPLOY_USER[}]"@[A-Za-z0-9][A-Za-z0-9.-]{0,252})(?=[:\s])',line)
                 if dest:
                     found[(cred[1], dest[1])] = (name, text, m.start(1)+cred.start(1))
     return found
@@ -189,6 +193,16 @@ def wizard(c, path, report, menu, guided=False):
         return
     original, target = pairs[int(choice)-1]
     name, text, offset = matches[(original,target)]
+    if target.startswith('"${RUNSYS_DEPLOY_USER}"@'):
+        from service_account import DEFAULT
+        host = target.split("@",1)[1]
+        print("Check RUNSYS_DEPLOY_USER in scripts/deploy-user.groovy at the build revision.")
+        user = ask(f"SSH account for {host} (Tab suggests {DEFAULT}, Enter cancels) > ", completion=DEFAULT)
+        if not user:
+            return
+        if not re.fullmatch(USER,user) or user=="root":
+            raise Problem("Expected the non-root deployment account.")
+        target = user+"@"+host
     key = original
     ports = set(re.findall(r"\b(?:ssh\s+[^\n]*?-p|scp\s+[^\n]*?-P)\s+(\d{1,5})\b",text))
     port = next(iter(ports)) if len(ports)==1 else manual_port

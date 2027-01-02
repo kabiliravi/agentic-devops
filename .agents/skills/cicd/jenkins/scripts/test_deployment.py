@@ -92,6 +92,19 @@ class Deployment(unittest.TestCase):
         self.report.groovy=[("file",SOURCE.replace("file(","string("),None)]
         self.assertFalse(d.discover(self.report))
 
+    def test_shared_deployment_user(self):
+        source = SOURCE.replace('root@qa.example','"${RUNSYS_DEPLOY_USER}"@qa.example')
+        self.report.groovy = [("qa.Jenkinsfile",source,None)]
+        self.assertEqual(list(d.discover(self.report)),[("qa_key",'"${RUNSYS_DEPLOY_USER}"@qa.example')])
+        with patch.object(d,"ask",return_value="") as prompt:
+            d.wizard(self.c,"job/demo/",self.report,Mock(),guided=True)
+            self.assertEqual(prompt.call_args.kwargs["completion"],"runsys-worker-sa")
+            self.connect.assert_not_called()
+        with patch.object(d,"ask",return_value="deploy-sa"):
+            menu = Mock(return_value="0")
+            d.wizard(self.c,"job/demo/",self.report,menu)
+            self.assertIn("deploy-sa@qa.example",menu.call_args.args[0])
+
     def test_key_discovery(self):
         choices,fp = d.key_choices(self.path)
         self.assertEqual((next(iter(choices)),fp),("I","fp"))

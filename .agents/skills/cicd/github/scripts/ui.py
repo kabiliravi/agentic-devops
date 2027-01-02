@@ -205,6 +205,57 @@ def menu_key(title, rows, read, initial='', formatter=paint, *, folder=None):
         selected = move(pressed, selected, height, len(rows))
 
 
+def input_line(prompt, read, completion='', value='', secret=False, interrupts=()):
+    """Edit a single line with a scrolling viewport. Never echo hidden input."""
+    import unicodedata
+    def width(text):
+        return sum(0 if unicodedata.combining(ch) else
+                   2 if unicodedata.east_asian_width(ch) in 'WF' else 1 for ch in text)
+
+    cols = max(4, shutil.get_terminal_size().columns)
+    room = cols - width(re.sub(r'\x1b\[[0-9;]*m', '', prompt)) % cols - 1
+    if room < min(12, cols-1) and not secret:
+        prompt += '\n'
+        room = cols-1
+    print(prompt, end='', flush=True)
+    pos = len(value)
+    start = previous = cursor = 0
+    while True:
+        if not secret:
+            start = min(start, pos)
+            while pos-start > room or width(value[start:pos]) > room:
+                start += 1
+            visible = value[start:start+room]
+            while width(visible) > room:
+                visible = visible[:-1]
+            size = width(visible)
+            offset = width(value[start:pos])
+            print('\b'*cursor + visible + ' '*max(0,previous-size) +
+                  '\b'*(max(previous,size)-offset), end='', flush=True)
+            previous, cursor = size, offset
+        k = read()
+        if k == 'ENTER' or k in interrupts:
+            print()
+            return value, k
+        if k in ('LEFT','RIGHT'):
+            pos = min(len(value), max(0, pos + (1 if k=='RIGHT' else -1)))
+        elif k in ('HOME','UP'):
+            pos = 0
+        elif k in ('END','DOWN'):
+            pos = len(value)
+        elif k == 'TAB' and completion and not secret and completion.startswith(value):
+            value = completion
+            pos = len(value)
+        elif k == 'BS' and pos:
+            value = value[:pos-1] + value[pos:]
+            pos -= 1
+        elif k == 'DEL':
+            value = value[:pos] + value[pos+1:]
+        elif len(k)==1 and k.isprintable():
+            value = value[:pos] + k + value[pos:]
+            pos += 1
+
+
 class Defaults:
     def __init__(self, slug):
         self.home = Path.home() / '.local' / 'state' / 'skill-cli' / slug
@@ -380,34 +431,15 @@ class UI(Defaults):
                 if self.nav(buf):
                     continue
                 break
-            print(prompt + ('' if secret else buf), end='', flush=True)
-            while True:
-                c = key()
-                if c == 'ENTER':
-                    print()
-                    if not secret and buf == '/ai':
-                        from skill_ai import help_session
-                        help_session(self.slug)
-                        buf = ''
-                        c = ''
-                    break
-                if c in ('LOG', 'API', 'BACK', 'SERVICE', 'MAIN'):
-                    print()
-                    self.nav(c)
-                    break
-                if c == 'TAB' and completion and completion.startswith(buf):
-                    print(completion[len(buf):],end='',flush=True)
-                    buf = completion
-                    continue
-                if c == 'BS' and buf:
-                    buf = buf[:-1]
-                    if not secret:
-                        print('\b \b', end='', flush=True)
-                elif len(c) == 1 and c.isprintable():
-                    buf += c
-                    if not secret:
-                        print(c, end='', flush=True)
-            if c == 'ENTER':
+            buf, c = input_line(prompt, key, completion, buf, secret,
+                                ('LOG','API','BACK','SERVICE','MAIN'))
+            if c != 'ENTER':
+                self.nav(c)
+            elif not secret and buf == '/ai':
+                from skill_ai import help_session
+                help_session(self.slug)
+                buf = ''
+            else:
                 break
         value = buf if secret else buf.strip() or old
         if field and value:

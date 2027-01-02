@@ -16,6 +16,23 @@ class MenuNavigation(unittest.TestCase):
         self.menu.trace = False
         self.rows = [("A", ">", "First"), ("B", ">", "Second")]
 
+    def test_single_line_editing(self):
+        keys = [*'test-0','LEFT','DEL','1','HOME','RIGHT','BS','t','END','2','ENTER']
+        with patch.object(ui,'key',side_effect=keys):
+            self.assertEqual(self.menu.ask('Collection'), 'test-12')
+        with patch.object(ui,'key',side_effect=['TAB','LEFT','BS','x','ENTER']):
+            self.assertEqual(self.menu.ask('Name',default='abc'), 'axc')
+
+    def test_hidden_line_editing(self):
+        with patch.object(ui,'key',side_effect=[*'private','LEFT','X','ENTER']):
+            self.assertEqual(self.menu.ask('Password',secret=True), 'privatXe')
+        self.assertNotIn('privat',self.output.getvalue())
+
+    def test_long_line_scroll(self):
+        with patch.object(ui.shutil,'get_terminal_size',return_value=os.terminal_size((16,24))):
+            keys = iter([*'abcdefghijklmnopqrstuvwxyz','UP','DEL','DOWN','!','ENTER'])
+            self.assertEqual(ui.input_line('> ',keys.__next__)[0],'bcdefghijklmnopqrstuvwxyz!')
+
     def choose(self, *keys):
         with patch.object(ui, "key", side_effect=keys):
             return self.menu.menu("Demo", self.rows)

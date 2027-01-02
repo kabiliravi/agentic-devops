@@ -284,25 +284,11 @@ def prompt_value(label, default="", *, confirm=False):
         except ImportError:
             import ui as controls
         if controls.TTY:
-            print(text+" [Tab fills] > ", end="", flush=True)
-            buf = ""
-            while True:
-                k = controls.key()
-                if k in ("BACK","MAIN","SERVICE"):
-                    print()
-                    raise ValueError("Cancelled.")
-                if k == "ENTER":
-                    print()
-                    return buf.strip() or ("" if confirm else default)
-                if k == "TAB" and default.startswith(buf):
-                    print(default[len(buf):], end="", flush=True)
-                    buf = default
-                elif k == "BS" and buf:
-                    buf = buf[:-1]
-                    print("\b \b", end="", flush=True)
-                elif len(k)==1 and k.isprintable():
-                    buf += k
-                    print(k, end="", flush=True)
+            buf, k = controls.input_line(text+" [Tab fills] > ", controls.key, default,
+                                         interrupts=("BACK","MAIN","SERVICE"))
+            if k != "ENTER":
+                raise ValueError("Cancelled.")
+            return buf.strip() or ("" if confirm else default)
     return input(text+" > ").strip() or ("" if confirm else default)
 
 

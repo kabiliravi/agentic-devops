@@ -208,3 +208,25 @@ information before sending. Q returns from the viewer.
 Database error screens with **A Ask AI** provide a troubleshooting draft
 using the operation and available error code. Opening it does not retry
 the operation or change permissions.
+
+## Interactive grants
+
+Select **U** on the skill main menu and choose a connection. **C** browses
+the catalog, **G** checks your own grants and **M** opens account and role
+management. Inside the database browser, **U** opens management directly.
+
+Use arrows or Page Up and Page Down to move. Press **/** to search names,
+scope and descriptions, **D** for details and **G** where shown for the
+target's existing grants. Use **Space** to mark several items when checkboxes
+appear. Enter accepts the marked set or the current row. B cancels.
+Use **T** where offered to enter a name hidden by server permissions.
+Review the command, press Q and explicitly confirm to apply it. Check
+Inspect grants afterward. Catalog entries describe capabilities. The server
+checks delegation rights and resource scope. Reference entries may vary by
+server version or provider.
+
+MySQL role names are accounts with a host. Accounts already used as roles
+are labeled when membership metadata is visible. Confirm the grantee host
+and review the selected role's grants. MariaDB roles use standalone names.
+Privilege selections follow the chosen database, table, column, routine or
+global scope. Set default roles separately if needed for login activation.

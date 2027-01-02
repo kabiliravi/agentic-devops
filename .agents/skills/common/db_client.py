@@ -944,7 +944,7 @@ def client(app,engine,manage=False,*,access=False):
         if legacy and automatic and stored!=old:
             prior_vault.check()
             prior_vault.path.unlink(missing_ok=True)
-        if access and engine=='mongodb':
+        if access:
             from db_access import access_center
             return access_center(app,c,session)
         browse(app,c,password,session)
@@ -1005,7 +1005,7 @@ def dispatch(app,engine,action):
         if engine=='mongodb' and action=='T':
             import mongo_check
             mongo_check.run(app)
-        elif engine=='mongodb' and action=='U':
+        elif action=='U':
             client(app,engine,access=True)
         elif action=='D':
             server = sql_server(app) if engine=='mysql' else engine

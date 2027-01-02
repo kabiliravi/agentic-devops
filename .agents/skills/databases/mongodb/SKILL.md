@@ -383,3 +383,27 @@ Use **M** inside access management for other users, custom roles, inherited
 roles and privileges. For a separate administrator use Grant role, the
 database that owns the account, the target username, readWrite and the
 destination database. Use Revoke role to undo a temporary grant.
+
+## Interactive grants
+
+Select **U** on the skill main menu and choose a connection. **C** browses
+the catalog, **G** checks your own grants and **M** opens account and role
+management. Inside the database browser, **U** opens management directly.
+
+Use arrows or Page Up and Page Down to move. Press **/** to search names,
+scope and descriptions, **D** for details and **G** where shown for the
+target's existing grants. Use **Space** to mark several items when checkboxes
+appear. Enter accepts the marked set or the current row. B cancels.
+Use **T** where offered to enter a name hidden by server permissions.
+Review the command, press Q and explicitly confirm to apply it. Check
+Inspect grants afterward. Catalog entries describe capabilities. The server
+checks delegation rights and resource scope. Reference entries may vary by
+server version or provider.
+
+For a JSON restore, choose Grant role, User, the database where the user
+authenticates, then the username. For the role database select the restore
+destination or type a new name with T. Choose readWrite for normal creation
+and merge. dropDatabase is a separate privilege for replacement. Choose
+admin as the role database for server roles such as backup. To build a
+group, create a custom role, grant it actions or inherited roles, then
+assign it to users. Built-in roles cannot be edited.

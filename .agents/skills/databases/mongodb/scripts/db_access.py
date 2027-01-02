@@ -87,25 +87,39 @@ def restore_access(app,c,session):
 def access_center(app,c,session):
     from db_client import my_access,problem
     while True:
-        action = app.menu('MongoDB / Access management',[
-            ('R','?','Check JSON restore access and optionally grant readWrite on one database'),
-            ('I','?','Check authenticated user and roles'),
-            ('M','>','Manage users, custom roles, inherited roles and privileges'),
-            ('B','<','Back')])
-        if action not in ('R','I','M'):
+        sql = c['engine']=='mysql'
+        title = 'MariaDB' if c.get('server')=='mariadb' else 'MySQL' if sql else 'MongoDB'
+        actions = [('C','?','Catalog | role descriptions and privileges'),
+                   ('G','?','My grants and delegation rights'),
+                   ('M','>','Manage users, roles, memberships and privileges'),
+                   ('B','<','Back')]
+        if not sql:
+            actions[:0] = [('R','?','Check JSON restore access and optionally grant readWrite on one database'),
+                           ('I','?','Check authenticated user and roles')]
+        action = app.menu(title+' / Access management',actions)
+        if action not in [r[0] for r in actions] or action=='B':
             return
         try:
-            if action=='R':
+            if action in ('C','G'):
+                import db_grants
+                try:
+                    if action=='G':
+                        db_grants.my_grants(app,c,session)
+                    else:
+                        db_grants.catalog(app,c,session,None if sql else c['auth'])
+                except db_grants.Cancel:
+                    pass
+            elif action=='R':
                 restore_access(app,c,session)
             elif action=='I':
                 my_access(session)
             else:
-                manage(app,c,session,c['auth'])
+                manage(app,c,session,None if sql else c['auth'])
         except Exception as exc:
             from db_client import failure,Jump
             if isinstance(exc,Jump):
                 raise
-            problem(app,'Access operation stopped',failure(exc)+' Inspect current grants before retrying.','mongodb-access',exc)
+            problem(app,'Access operation stopped',failure(exc)+' Inspect current grants before retrying.',c['engine']+'-access',exc)
 
 
 def mongo_data_access(app,c,session):
@@ -257,14 +271,36 @@ def manage(app,c,session,name):
     from db_client import pick,results,receipt,safe
     sql = c['engine']=='mysql'
     choices = ACTIONS+(['Set default roles','Lock user','Unlock user','Rename account or role'] if sql else [])
-    _,action = pick(app,'Users and roles | '+safe(c['host']),choices)
+    _,action = pick(app,'Users and roles | '+safe(c['host']),['Browse roles and privileges','My grants and delegation rights']+choices)
     if not action:
         return
-    db = None if sql else field(app,'Database owning the user or role',name or 'admin')
-    plan = mysql_plan(app,action) if sql else mongo_plan(app,action,db)
+    import db_grants
+    try:
+        if action=='My grants and delegation rights':
+            return db_grants.my_grants(app,c,session)
+        if action=='Browse roles and privileges':
+            return db_grants.catalog(app,c,session,name)
+        if action in ('Grant role','Revoke role','Grant privileges','Revoke privileges','Set default roles','Inspect grants'):
+            if sql:
+                db,plan = None,db_grants.sql_change(app,c,session,action,name)
+            else:
+                db,plan = db_grants.mongo_change(app,c,session,action,name or 'admin')
+        else:
+            db = None if sql else field(app,'Database owning the user or role',name or 'admin')
+            if sql and c.get('server')=='mariadb' and action in ('Create role','Drop role'):
+                plan = action.upper()+' '+core.ident(field(app,'Role name'))
+            elif sql and c.get('server')=='mariadb' and action in ACTIONS[:2]:
+                plan = 'SELECT User,Host,is_role,plugin FROM mysql.user' if action==ACTIONS[0] else 'SELECT User,Host,Role,Admin_option FROM mysql.roles_mapping'
+            else:
+                plan = mysql_plan(app,action) if sql else mongo_plan(app,action,db)
+    except db_grants.Cancel:
+        return
     write = action not in ACTIONS[:3]
     if write:
-        print(safe(c['host']),c['port'],safe(db or ''),action,safe(plan))
+        from db_client import notice
+        import json
+        notice('Review '+action+' | Q to decide',safe(c['host'])+' '+str(c['port'])+' '+safe(db or '')+
+               '\n'+(plan if sql else json.dumps(plan,indent=2,ensure_ascii=False)))
         if app.ask('Apply change now? Check admin recovery access first [y/N]').lower()!='y':
             return
     if write and not sql and not before_change(app,c):

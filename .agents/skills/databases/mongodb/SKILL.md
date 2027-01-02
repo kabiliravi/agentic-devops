@@ -407,3 +407,25 @@ and merge. dropDatabase is a separate privilege for replacement. Choose
 admin as the role database for server roles such as backup. To build a
 group, create a custom role, grant it actions or inherited roles, then
 assign it to users. Built-in roles cannot be edited.
+
+## Bulk access and administrator grants
+
+Open **U > A** on the skill main menu. Choose Bulk roles / privileges,
+Grant all roles, or Super admin / all privileges. Pick the user once.
+For a bulk grant add roles and privileges at each required scope. You can
+type a future database name without creating it. Server grants do not
+require selecting an application database.
+
+In checkbox grids, Space toggles a row, / filters, A selects every matching
+row across pages and U clears all marks including hidden rows. D shows
+details. Enter prepares the selection for review. B cancels. Read every
+command and confirm the displayed target. A batch can partially succeed.
+Inspect current grants before retrying a failed batch.
+
+The authentication database identifies the user. A destination database
+controls where a role such as readWrite applies. Pick Server roles for
+admin roles such as backup. Cluster actions need no destination. Individual
+privileges are grouped into a new custom role in admin. Grant all roles
+uses the chosen role database and excludes the internal __system role.
+Super admin adds root on admin while preserving other roles. For a JSON
+restore prefer readWrite on just the destination. U > R checks this access.

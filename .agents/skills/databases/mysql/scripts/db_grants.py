@@ -19,6 +19,7 @@ def choose(app,title,rows,*,many=False,manual=None,current=None):
     query = ''
     pos = 0
     marked = set()
+    explicit = False
     while True:
         visible = [i for i,r in enumerate(rows) if query.casefold() in ' '.join(map(str,r[1:4])).casefold()]
         width,height = ui.size()
@@ -36,7 +37,7 @@ def choose(app,title,rows,*,many=False,manual=None,current=None):
             body.append(prefix+('[x] ' if i in marked else '[ ] ' if many else '    ')+line(*rows[i][1:4]))
         hints = ['Enter choose','/ Search','D Details','B Cancel']
         if many:
-            hints.insert(0,'Space mark')
+            hints[:0] = ['Space toggle','A All matches','U Clear all']
         if current is not None:
             hints.insert(1,'G Current grants')
         if manual:
@@ -47,21 +48,30 @@ def choose(app,title,rows,*,many=False,manual=None,current=None):
             raise Cancel
         if hit=='/':
             query,pos = app.ask('Find name, scope or description'),0
+        elif many and hit in ('A','U'):
+            explicit = True
+            if hit=='A':
+                marked.update(visible)
+            else:
+                marked.clear()
         elif hit=='T' and manual:
             value = manual()
             if not value:
                 raise Cancel
-            return [value] if many else value
+            return list(dict.fromkeys([rows[i][0] for i in sorted(marked)]+[value])) if many else value
         elif hit=='G' and current is not None:
             notice('Current grants',current)
         elif hit in ('ENTER','') and many and marked:
             return [rows[i][0] for i in sorted(marked)]
+        elif hit in ('ENTER','') and many and explicit:
+            notice('Nothing selected','Space marks an item. A marks all matching items. B cancels.')
         elif visible:
             i = visible[pos]
             r = rows[i]
             if hit in ('ENTER',''):
                 return [r[0]] if many else r[0]
             if hit in (' ','SPACE') and many:
+                explicit = True
                 marked.symmetric_difference_update({i})
             elif hit=='D':
                 notice(safe(r[1])+' | '+safe(r[2]),safe(r[3])+('\n\n'+str(r[4]) if len(r)>4 else ''))
@@ -86,8 +96,15 @@ def names(app,title,items,default=None,description=''):
 
 
 def database(app,session,default=None,label='Choose database'):
-    return names(app,label+' | T new or hidden database',
-                 optional(session.databases),default,'Select this database')
+    def typed():
+        return app.ask('Database name (existing or future, blank cancels)').strip()
+    items = list(dict.fromkeys(([default] if default else [])+sorted(optional(session.databases) or [])))
+    rows = [(v,v,'Database','Select this database') for v in items]
+    rows.insert(1 if items else 0,('','Enter a name','New or hidden','Assign access before the database exists. This does not create it.'))
+    value = choose(app,label+' | T enter any name',rows,manual=typed) or typed()
+    if not value:
+        raise Cancel
+    return value
 
 
 DB_ROLES = {
@@ -140,13 +157,64 @@ CLUSTER = set('listDatabases serverStatus inprog killop replSetGetStatus shutdow
 COLLECTION = set('find insert update remove createCollection dropCollection createIndex dropIndex listIndexes collStats collMod validate bypassDocumentValidation changeStream convertToCapped killCursors indexStats'.split())
 
 
+ACTIONS.update({
+    'addShard':'Attach a new shard to a sharded cluster.',
+    'allCollectionStats':'Collect statistics for multiple collections.',
+    'analyze':'Analyze collection data to generate query optimizer statistics.',
+    'analyzeShardKey':'Evaluate shard key distribution and read/write patterns.',
+    'anyAction':'Matches every privilege action on the given resource. Extremely broad.',
+    'appendOplogNote':'Write a marker entry into the replication operation log.',
+    'applicationMessage':'Write application messages to the server log.',
+    'applyOps':'Apply replication operations directly. Internal maintenance only.',
+    'auditConfigure':'Change audit configuration or filters.',
+    'authSchemaUpgrade':'Upgrade stored authentication metadata.',
+    'blockReplicaSetWrites':'Block replica set writes during maintenance.',
+    'bypassDefaultMaxTimeMS':'Run operations beyond the default time limit.',
+    'bypassReplicaSetWritesBlocking':'Allow writes while replica set writes are blocked.',
+    'bypassWriteBlockingMode':'Write despite cluster-wide user write blocking.',
+    'checkMetadataConsistency':'Check sharding metadata for inconsistencies.',
+    'cleanupOrphaned':'Clean up orphaned documents on a shard.',
+    'cleanupStructuredEncryptionData':'Clean up queryable encryption metadata.',
+    'clearJumboFlag':'Allow a large chunk to be considered for migration again.',
+    'compact':'Reclaim unused storage space for a collection.',
+    'compactStructuredEncryptionData':'Compact queryable encryption metadata.',
+    'configureQueryAnalyzer':'Configure sampling for query analysis.',
+    'connPoolStats':'Inspect outbound database connection pool statistics.',
+    'connPoolSync':'Flush cached outbound database connections.',
+    'createSearchIndexes':'Create search indexes on a collection.',
+    'dbCheck':'Run a replica set data consistency check.',
+    'dbHash':'Calculate collection hashes to compare database contents.',
+    'dropConnections':'Close outgoing connections to specified hosts.',
+    'dropSearchIndex':'Remove a search index.',
+    'listSearchIndexes':'Inspect search index definitions and status.',
+    'updateSearchIndex':'Modify a search index definition.',
+    'moveChunk':'Move a chunk between shards.',
+    'splitChunk':'Split a sharded collection chunk.',
+    'removeShard':'Remove a shard and drain its data.',
+    'replSetReconfig':'Change replica set membership or configuration.',
+    'replSetStateChange':'Change the operational state of replica set members.',
+    'replSetGetConfig':'Inspect the replica set configuration.',
+    'getDefaultRWConcern':'Inspect default read and write concerns.',
+    'setDefaultRWConcern':'Set default read and write concerns.',
+    'logRotate':'Rotate the server log files.',
+    'listShards':'Inspect the cluster shard inventory.',
+    'getShardMap':'Inspect the mapping between shard names and hosts.',
+    'top':'Inspect operation time and counts per collection.',
+    'hostInfo':'Inspect server hardware and operating system information.',
+    'internal':'Perform internal server operations. Never assign to an application.'
+})
+CLUSTER.update('addShard appendOplogNote applicationMessage auditConfigure authSchemaUpgrade blockReplicaSetWrites bypassDefaultMaxTimeMS bypassReplicaSetWritesBlocking bypassWriteBlockingMode connPoolStats connPoolSync dropConnections removeShard replSetReconfig replSetStateChange replSetGetConfig getDefaultRWConcern setDefaultRWConcern logRotate listShards getShardMap top hostInfo'.split())
+COLLECTION.update('compact analyze analyzeShardKey createSearchIndexes dropSearchIndex listSearchIndexes updateSearchIndex'.split())
+INTERNAL = {'anyAction','internal','applyOps','authSchemaUpgrade'}
+
+
 def describe(action):
-    return ACTIONS.get(action,'MongoDB action: '+re.sub('([A-Z])',r' \1',action).lower()+'. Review the server role details.')
+    return ACTIONS.get(action,'Server-specific action. Check the resource and granting roles in Details before assigning.')
 
 
 def mongo_roles(session,db):
     result = optional(lambda:session.db[db].command({'rolesInfo':1,'showBuiltinRoles':True,'showPrivileges':True}))
-    if result is not None:
+    if result and result.get('roles'):
         return result['roles']
     return [dict(role=r,db=db,isBuiltin=True,offline=True) for r in list(DB_ROLES)+(list(ADMIN_ROLES) if db=='admin' else [])]
 
@@ -173,12 +241,44 @@ def mongo_target(app,c,session,db,role):
     if role:
         rows = role_rows([r for r in mongo_roles(session,db) if not r.get('isBuiltin')])
         return choose(app,'Custom role to modify | '+db,rows,manual=lambda:(app.ask('Custom role name'),db))[0]
-    reply = optional(lambda:session.db[db].command({'usersInfo':1,'showCredentials':False}))
-    users = {v['user']:', '.join(r['role']+'@'+r['db'] for r in v['roles']) for v in (reply or {}).get('users',[])}
-    if db==c['auth'] and c['user']:
-        users.setdefault(c['user'],'Connected account')
-    return choose(app,'User to modify | '+db,[(u,u,db,v or 'No assigned roles') for u,v in sorted(users.items())],
-                  manual=lambda:app.ask('Username'))
+    raise ValueError('Expected a custom role.')
+
+
+def mongo_user(app,c,session):
+    result = optional(lambda:session.db.admin.command({'usersInfo':{'forAllDBs':True},'showCredentials':False}))
+    users = {(u['user'],u['db']):', '.join(v['role']+'@'+v['db'] for v in u['roles'])
+             for u in (result or {}).get('users',[])}
+    if c.get('user'):
+        users.setdefault((c['user'],c['auth']),'Connected account')
+    def manual():
+        return app.ask('Username').strip(),app.ask('Authentication database',default=c['auth']).strip()
+    target,db = choose(app,'User | Scope identifies the login database, not the grant destination',
+                       [(key,key[0],key[1],desc or 'No direct roles') for key,desc in sorted(users.items())],manual=manual)
+    if not target or not db:
+        raise Cancel
+    return target,db
+
+
+def destination_name(app,session,default=None):
+    action = choose(app,'Database scope',[
+        ('new','Type database name','New or existing','Grants do not create the database.'),
+        ('list','Browse databases','Existing','Select from names visible to this account.')])
+    if action=='list':
+        return database(app,session,default)
+    name = app.ask('Database name (blank cancels)').strip()
+    if not name:
+        raise Cancel
+    if not re.fullmatch('[a-zA-Z0-9_-]{1,63}',name):
+        raise ValueError('Use letters, digits, underscores or hyphens for a new name.')
+    return name
+
+
+def role_source(app,session,default):
+    if choose(app,'Where does the role apply?',[
+            ('db','Database roles','New or existing','Choose readWrite or another database role.'),
+            ('server','Server roles','admin','Cluster, backup, all-database and administrator roles.')])=='server':
+        return 'admin'
+    return destination_name(app,session,default)
 
 
 def mongo_change(app,c,session,action,default):
@@ -187,8 +287,11 @@ def mongo_change(app,c,session,action,default):
     role = not membership or choose(app,'Choose a user or a custom role',[
         ('user','User','Account','Assign membership directly to an account.'),
         ('role','Role','Group','A custom role can inherit other roles.')])=='role'
-    db = database(app,session,default if role else c['auth'],'Database owning the role' if role else 'Authentication database of the user')
-    target = mongo_target(app,c,session,db,role)
+    if role:
+        db = database(app,session,default,'Database that owns the custom role')
+        target = mongo_target(app,c,session,db,role)
+    else:
+        target,db = mongo_user(app,c,session)
     if not target:
         raise Cancel
     reply = optional(lambda:session.db[db].command({'rolesInfo' if role else 'usersInfo':target,'showPrivileges':True}))
@@ -204,9 +307,9 @@ def mongo_change(app,c,session,action,default):
         if not grant and info:
             rows = role_rows([dict(role=k,db=d,isBuiltin=k in DB_ROLES or d=='admin' and k in ADMIN_ROLES) for k,d in assigned],assigned)
         else:
-            source = database(app,session,default or db,'Role database | Choose the destination for readWrite') if not role or db=='admin' else db
+            source = role_source(app,session,default) if not role or db=='admin' else db
             rows = role_rows(mongo_roles(session,source),assigned)
-            rows = [r for r in rows if not role or r[0]!=(target,db)]
+            rows = [r for r in rows if r[1]!='__system' and (not role or r[0]!=(target,db))]
         picks = choose(app,action+' | '+target+' | T for a role on a restricted server',rows,many=True,current=current,
                        manual=(lambda:(app.ask('Role name'),source)) if grant or not info else None)
         if grant:
@@ -219,13 +322,21 @@ def mongo_change(app,c,session,action,default):
             raise Cancel
         key = ('grantRolesTo' if grant else 'revokeRolesFrom')+('Role' if role else 'User')
         return db,{key:target,'roles':[dict(role=k,db=d) for k,d in picks]}
-    scope = choose(app,'Privilege scope for '+target,[(v,v,'Resource',label) for v,label in [
-        ('DATABASE','All ordinary collections in one database'),('COLLECTION','One named collection')]+
-        ([('ALL','All ordinary databases and collections'),('CLUSTER','Server-wide administration')] if db=='admin' else [])])
+    privilege = mongo_privilege(app,session,db,target,info,grant,current)
+    return db,{'grantPrivilegesToRole' if grant else 'revokePrivilegesFromRole':target,'privileges':[privilege]}
+
+
+def mongo_privilege(app,session,db,target,info,grant,current,*,preset=None):
+    scopes = [('DATABASE','One new or existing database'),('COLLECTION','One named collection')]
+    if db=='admin':
+        scopes.append(('ALL','All ordinary databases and collections'))
+        if not preset:
+            scopes.append(('CLUSTER','Server-wide administration'))
+    scope = choose(app,'Privilege scope for '+target,[(v,v,'Resource',label) for v,label in scopes])
     if scope=='CLUSTER':
         resource = {'cluster':True}
     else:
-        name = '' if scope=='ALL' else database(app,session,db) if db=='admin' else db
+        name = '' if scope=='ALL' else destination_name(app,session) if db=='admin' else db
         resource = dict(db=name,collection=names(app,'Collection',optional(lambda:session.objects(name))) if scope=='COLLECTION' else '')
     existing = {a for p in info.get('privileges',[]) if p['resource']==resource for a in p['actions']}
     allowed = CLUSTER if scope=='CLUSTER' else COLLECTION if scope=='COLLECTION' else set(ACTIONS)-CLUSTER
@@ -236,13 +347,18 @@ def mongo_change(app,c,session,action,default):
                 continue
             if scope!='COLLECTION' or res.get('collection'):
                 allowed = allowed.union(p['actions'])
+    allowed = allowed-INTERNAL
     options = allowed-existing if grant else existing if info else allowed
-    picks = choose(app,action+' | '+target,[(a,a,scope,describe(a)) for a in sorted(options)],many=True,current=current,
+    if preset and not set(preset)<=options:
+        raise ValueError('Selected actions span incompatible resources. Use A > Bulk to combine different scopes.')
+    picks = preset or choose(app,('Grant' if grant else 'Revoke')+' | '+target,[(a,a,scope,describe(a)) for a in sorted(options)],many=True,current=current,
                    manual=lambda:app.ask('MongoDB action'))
+    if grant and INTERNAL.intersection(picks):
+        raise ValueError('Internal actions are not available for application grants.')
     if not all(re.fullmatch('[A-Za-z][A-Za-z0-9]*',a) for a in picks):
         raise ValueError('Invalid action name.')
-    return db,{'grantPrivilegesToRole' if grant else 'revokePrivilegesFromRole':target,
-               'privileges':[dict(resource=resource,actions=picks)]}
+    return dict(resource=resource,actions=picks)
+
 
 
 SQL_HELP = {
@@ -288,8 +404,7 @@ def privilege_rows(session,scope):
         catalog[name] = (context,description)
     if not catalog:
         catalog = {p:('Reference',v) for p,v in SQL_HELP.items()}
-    if scope!='COLUMN':
-        catalog['ALL PRIVILEGES'] = (scope,SQL_HELP['ALL PRIVILEGES'])
+    catalog.pop('ALL PRIVILEGES',None)
     return [(p,p,scope if live else 'Reference',SQL_HELP.get(p) or desc or context,'Scope: '+scope+'\nServer context: '+str(context)+'\n'+str(desc))
             for p,(context,desc) in sorted(catalog.items(),key=lambda item:(item[0]!='SELECT',item[0]=='ALL PRIVILEGES',item[0]))
             if scope=='GLOBAL' or p in SQL_SCOPE[scope] or (p=='ALL PRIVILEGES' and scope!='COLUMN')]
@@ -324,15 +439,15 @@ def grants(session,target):
     return '\n'.join(re.split(r'(?i)\s+IDENTIFIED\s+',str(row[0]))[0] for row in data)
 
 
-def sql_change(app,c,session,action,default):
+def sql_change(app,c,session,action,default,*,selected=None,preset=None):
     from db_access import account
     maria = c.get('server')=='mariadb'
-    accounts = sql_accounts(session,maria)
+    accounts = sql_accounts(session,maria) if not selected or action.endswith('role') else []
     def manual():
         if maria and app.ask('MariaDB role instead of login account? [y/N]').lower()=='y':
             return core.ident(app.ask('Role name'))
         return account(app,'Account name')
-    target = choose(app,'Target account or role | T if account listing is restricted',accounts,manual=manual)
+    target = selected or choose(app,'Target account or role | T if account listing is restricted',accounts,manual=manual)
     existing = grants(session,target)
     grant = action.startswith('Grant')
     if action=='Inspect grants':
@@ -355,6 +470,8 @@ def sql_change(app,c,session,action,default):
                 description = 'Assigned directly | '+description
             elif edges is not None and not grant:
                 continue
+            elif not maria and grant and description!='Granted as role':
+                continue
             roles.append((value,label,scope,description))
         roles.sort(key=lambda r:('Assigned directly' not in r[3],'Granted as role' not in r[3],r[1]))
         if action=='Set default roles':
@@ -367,23 +484,32 @@ def sql_change(app,c,session,action,default):
         def role_name():
             return core.ident(app.ask('Role name')) if maria else account(app,'Role name')
         while True:
-            body = choose(app,'Choose role | '+target+' | G shows current grants',roles,current=existing,manual=role_name)
+            picked = choose(app,'Known roles | T for another role | '+target,roles,current=existing,manual=role_name,many=action!='Set default roles')
+            values = picked if isinstance(picked,list) else [picked]
             from db_client import notice
-            notice('Role grants | '+body,grants(session,body))
-            if app.ask('Use this role? [y/N]').lower()=='y':
+            notice('Review role grants','\n\n'.join(v+'\n'+grants(session,v) for v in values))
+            body = ', '.join(values)
+            if app.ask('Use these roles? [y/N]').lower()=='y':
                 break
         if action=='Set default roles':
             return 'SET DEFAULT ROLE '+body+(' FOR ' if maria else ' TO ')+target
         extra = ' WITH ADMIN OPTION' if grant and app.ask('Allow role delegation? [y/N]').lower()=='y' else ''
+        if maria and len(values)>1:
+            return target,[('GRANT '+v+' TO ' if grant else 'REVOKE '+v+' FROM ')+target+extra for v in values]
     else:
         scope = choose(app,'Privilege scope | '+target,[(k,k,'Scope',desc) for k,desc in [
-            ('DATABASE','All objects in one database'),('TABLE','One table or view'),('COLUMN','One table column'),
+            ('DATABASE','One existing or future database'),('TABLE','One table or view'),('COLUMN','One table column'),
             ('FUNCTION','One stored function'),('PROCEDURE','One stored procedure'),('GLOBAL','Entire server, including future databases')]],current=existing)
         resource = '*.*'
         if scope!='GLOBAL':
-            db = database(app,session,default)
-            if scope=='DATABASE' and any(ch in db for ch in ('%','_','\\')):
-                raise ValueError('Database grant patterns need manual review in the SQL editor.')
+            db = destination_name(app,session,default) if scope=='DATABASE' else database(app,session,default)
+            if scope=='DATABASE':
+                if '%' in db or chr(92) in db:
+                    raise ValueError('Database grant patterns need manual review in the SQL editor.')
+                if '_' in db:
+                    settings = [] if maria else query(session,"SHOW VARIABLES LIKE 'partial_revokes'")
+                    if not settings or str(settings[0][1]).upper() not in ('ON','1'):
+                        db = db.replace('_',chr(92)+'_')
             resource = core.ident(db)+'.*'
             if scope!='DATABASE':
                 if scope in ('FUNCTION','PROCEDURE'):
@@ -397,9 +523,10 @@ def sql_change(app,c,session,action,default):
                     resource = scope+' '+resource
                 if scope=='COLUMN':
                     column = core.ident(names(app,'Column',optional(lambda:session.fields(db,obj))))
-        privileges = choose(app,action+' on '+resource+' | '+target,privilege_rows(session,scope),many=True,current=existing)
-        if 'ALL PRIVILEGES' in privileges and len(privileges)>1:
-            raise ValueError('Choose ALL PRIVILEGES alone or select individual privileges.')
+        options = privilege_rows(session,scope)
+        if preset and not set(preset)<={r[0] for r in options}:
+            raise ValueError('Some selected privileges are unavailable at this scope. Choose a compatible scope.')
+        privileges = preset or choose(app,action+' on '+resource+' | '+target,options,many=True,current=existing)
         if scope=='COLUMN':
             privileges = [p+' ('+column+')' for p in privileges]
         body = ', '.join(privileges)+' ON '+resource
@@ -421,24 +548,32 @@ def catalog(app,c,session,default):
                 notice('Grants | '+target,grants(session,target))
         rows = privilege_rows(session,'GLOBAL')
     else:
-        db = database(app,session,default or 'admin')
-        roles = mongo_roles(session,db)
-        kind = choose(app,'Access catalog | '+db,[
+        kind = choose(app,'Access catalog',[
             ('roles','Roles','Database','Browse built-in roles, custom roles and their privileges.'),
             ('actions','Privilege actions','Reference','Inspect action names and descriptions.')])
+        db = 'admin' if kind=='actions' else role_source(app,session,default)
+        roles = mongo_roles(session,db)
         sources = {a:set() for a in ACTIONS}
+        scopes = {}
+
         for r in roles:
             for p in r.get('inheritedPrivileges',r.get('privileges',[])):
                 for a in p['actions']:
                     sources.setdefault(a,set()).add(r['role'])
-        rows = role_rows(roles) if kind=='roles' else [
-            (a,a,'Cluster' if a in CLUSTER else 'Action',describe(a),
+                    res = p.get('resource',{})
+                    scope = 'Cluster' if res.get('cluster') else 'Any resource' if res.get('anyResource') else 'Collection' if res.get('collection') else 'Database'
+                    scopes.setdefault(a,set()).add(scope)
+        rows = role_rows([r for r in roles if r['role']!='__system']) if kind=='roles' else [
+            (a,a,', '.join(sorted(scopes.get(a,()))) or ('Cluster' if a in CLUSTER else 'Collection' if a in COLLECTION else 'Reference'),describe(a),
              'Reported by roles: '+', '.join(sorted(owners)) if owners else 'Reference only for this database.')
-            for a,owners in sorted(sources.items())]
-    while True:
-        key = choose(app,'Access catalog | Enter for details',rows)
-        row = next(r for r in rows if r[0]==key)
-        notice(row[1]+' | '+row[2],row[3]+('\n\n'+row[4] if len(row)>4 else ''))
+            for a,owners in sorted(sources.items()) if a not in INTERNAL]
+    picks = choose(app,'Access catalog | D details, Enter prepare grant',rows,many=True)
+    if not sql and kind=='actions' and INTERNAL.intersection(picks):
+        raise ValueError('Internal actions cannot be assigned here. For administrative access choose U > A > Super administrator.')
+    if not sql and kind=='roles' and any(r=='__system' for r,d in picks):
+        raise ValueError('The internal __system role cannot be assigned here.')
+    target,commands = admin_plan(app,c,session,'catalog',catalog_kind=kind,preset=picks)
+    apply_batch(app,c,session,target,commands,'bulk')
 
 
 def my_grants(app,c,session):
@@ -463,3 +598,157 @@ def my_grants(app,c,session):
         key = choose(app,'My privileges | grantRole and revokeRole control delegation',rows)
         row = next(r for r in rows if r[0]==key)
         notice(row[1],row[2]+'\n'+row[3])
+
+
+def admin_plan(app,c,session,mode,*,catalog_kind=None,preset=None):
+    """Build a reviewed user grant. Do not execute any changes here."""
+    sql = c['engine']=='mysql'
+    if sql:
+        maria = c.get('server')=='mariadb'
+        accounts = sql_accounts(session,maria)
+        users = [r for r in accounts if not maria or r[2]!='Role']
+        from db_access import account
+        target = choose(app,'Select existing grantee | Verify the host',users,
+                      manual=lambda:account(app,'Existing account name'))
+        # Verify an exact existing grantee before attempting any broad grants.
+        query(session,'SHOW GRANTS FOR '+target)
+        if mode=='catalog':
+            return target,[(None,sql_change(app,c,session,'Grant privileges',None,selected=target,preset=preset))]
+        if mode=='super':
+            return target,[(None,'GRANT ALL PRIVILEGES ON *.* TO '+target+' WITH GRANT OPTION')]
+        if mode=='all':
+            known = [v for v,_,_,desc in accounts if v!=target and desc in ('MariaDB role','Granted as role')]
+            if not known:
+                raise ValueError('No confirmed roles visible. Use Manage > Grant role for an unassigned role.')
+            if maria:
+                return target,[(None,'GRANT '+v+' TO '+target) for v in known]
+            return target,[(None,'GRANT '+', '.join(known)+' TO '+target)]
+        commands = []
+        while True:
+            kind = choose(app,'Add to '+target,[
+                ('Grant privileges','Privileges','Select scope','Choose multiple permissions at this scope.'),
+                ('Grant role','Roles','Server','Assign one or more roles to this account.')])
+            statement = sql_change(app,c,session,kind,None,selected=target)
+            statements = statement[1] if isinstance(statement,tuple) else [statement]
+            commands.extend((None,q) for q in statements)
+            if app.ask('Add more roles or privileges for this user? [y/N]').lower()!='y':
+                return target,list(dict.fromkeys(commands))
+
+    user,auth = mongo_user(app,c,session)
+    target = user+'@'+auth
+    record = session.db[auth].command({'usersInfo':user})['users']
+    if not record:
+        raise ValueError('Choose an existing user.')
+    assigned = {(r['role'],r['db']) for r in record[0]['roles']}
+    commands = []
+    selected = []
+    if mode=='super':
+        selected = [('root','admin')]
+    elif mode=='all':
+        source = role_source(app,session,None)
+        roles = mongo_roles(session,source)
+        if any(r.get('offline') for r in roles):
+            raise ValueError('Cannot verify the role list. Inspect roles with an authorized account.')
+        selected = [(r['role'],source) for r in roles if r['role']!='__system']
+    elif catalog_kind=='roles':
+        selected = preset
+    else:
+        privileges = []
+        if catalog_kind=='actions':
+            cluster = set(CLUSTER)
+            for role in mongo_roles(session,'admin'):
+                for priv in role.get('privileges',[]):
+                    if priv['resource'].get('cluster'):
+                        cluster.update(priv['actions'])
+            server = [a for a in preset if a in cluster]
+            scoped = [a for a in preset if a not in cluster]
+            if server:
+                privileges.append(dict(resource={'cluster':True},actions=server))
+            if scoped:
+                privileges.append(mongo_privilege(app,session,'admin',target,{},True,'New custom role',preset=scoped))
+        while not catalog_kind:
+            choice = choose(app,'Bulk assignment | '+target,[
+                ('role','Select roles','Any scope','Assign one or more existing roles.'),
+                ('action','Select actions','Custom role','Bundle privileges in a new role and assign it to this user.')])
+            if choice=='role':
+                source = role_source(app,session,None)
+                rows = role_rows(mongo_roles(session,source),assigned|set(selected))
+                selected.extend(choose(app,'Roles on '+source,[r for r in rows if r[1]!='__system'],many=True))
+            else:
+                item = mongo_privilege(app,session,'admin',target,{},True,json.dumps(privileges,indent=2))
+                same = next((p for p in privileges if p['resource']==item['resource']),None)
+                if same:
+                    same['actions'] = sorted(set(same['actions']+item['actions']))
+                else:
+                    privileges.append(item)
+            if app.ask('Add more roles or privileges for this user? [y/N]').lower()!='y':
+                break
+        if privileges:
+            role = app.ask('New custom role name in admin (existing roles are never overwritten)').strip()
+            if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,62}',role):
+                raise ValueError('Enter a new role name starting with a letter.')
+            commands.append(('admin',dict(createRole=role,privileges=privileges,roles=[])))
+            selected.append((role,'admin'))
+    additions = [dict(role=r,db=d) for r,d in dict.fromkeys(selected) if (r,d) not in assigned]
+    if not additions:
+        raise ValueError('No additional roles to grant.')
+    commands.append((auth,dict(grantRolesToUser=user,roles=additions)))
+    return target,commands
+
+
+def apply_batch(app,c,session,target,commands,mode):
+    from db_client import notice,receipt,safe
+    from db_tools import before_change
+    sql = c['engine']=='mysql'
+    warning = 'Review each command. A later failure can leave earlier changes applied.'
+    if not sql and any(r['role']=='root' and r['db']=='admin' for r in commands[-1][1].get('roles',[])):
+        mode = 'super'
+    if mode=='super':
+        warning += (' Global privileges with delegation. Proxy rights and future dynamic privileges may require separate grants.'
+                    if sql else ' MongoDB root grants broad server administration and data access.')
+    if mode=='all':
+        warning += (' All confirmed visible roles only. MySQL accounts without known memberships are excluded. Activation may be required.'
+                    if sql else ' Includes powerful administrative roles if present. Internal __system is excluded.')
+    lines = [safe(c['host'])+' '+str(c['port'])+' | '+safe(target),warning]
+    for index,(db,cmd) in enumerate(commands,1):
+        lines.append(str(index)+'. '+(cmd if sql else db+'\n'+json.dumps(cmd,indent=2,ensure_ascii=False)))
+    notice('Review access changes | Q to decide','\n\n'.join(lines))
+    token = ('ADMIN ' if mode=='super' else 'APPLY ')+target
+    if app.ask('Type '+safe(token)+' to approve these grants')!=token:
+        return
+    if not sql and not before_change(app,c):
+        return
+    completed = 0
+    try:
+        for db,cmd in commands:
+            if sql:
+                with closing(session.db.cursor()) as cur:
+                    cur.execute(cmd)
+            else:
+                session.db[db].command(cmd)
+            completed += 1
+    except Exception:
+        receipt(app,'bulk-access',False)
+        notice('Access changes stopped',str(completed)+' commands completed. Inspect current grants before retrying.')
+        raise
+    receipt(app,'bulk-access',True)
+    if sql:
+        details = grants(session,target)
+    else:
+        db,cmd = commands[-1]
+        record = session.db[db].command({'usersInfo':cmd['grantRolesToUser']})['users']
+        details = json.dumps(record[0]['roles'],indent=2) if record else 'User unavailable. Inspect grants.'
+        if not record or not all(role in record[0]['roles'] for role in cmd['roles']):
+            notice('Grant verification incomplete','Check current grants before retrying.\n'+details)
+            return
+    notice('Access commands completed | '+safe(target),details)
+
+
+def bulk(app,c,session):
+    mode = choose(app,'Assign access to one user',[
+        ('bulk','Bulk roles / privileges','Selected scopes','Choose multiple grants and review them together.'),
+        ('all','Grant all roles','Visible roles','Grant confirmed roles. Review all role names before applying.'),
+        ('super','Super admin / all privileges','Server-wide','Grant MongoDB root.' if c['engine']=='mongodb'
+         else 'Grant ALL PRIVILEGES on *.* with GRANT OPTION.')])
+    target,commands = admin_plan(app,c,session,mode)
+    apply_batch(app,c,session,target,commands,mode)

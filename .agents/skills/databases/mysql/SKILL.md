@@ -244,3 +244,24 @@ are labeled when membership metadata is visible. Confirm the grantee host
 and review the selected role's grants. MariaDB roles use standalone names.
 Privilege selections follow the chosen database, table, column, routine or
 global scope. Set default roles separately if needed for login activation.
+
+## Bulk access and administrator grants
+
+Open **U > A** on the skill main menu. Choose Bulk roles / privileges,
+Grant all roles, or Super admin / all privileges. Pick the user once.
+For a bulk grant add roles and privileges at each required scope. You can
+type a future database name without creating it. Server grants do not
+require selecting an application database.
+
+In checkbox grids, Space toggles a row, / filters, A selects every matching
+row across pages and U clears all marks including hidden rows. D shows
+details. Enter prepares the selection for review. B cancels. Read every
+command and confirm the displayed target. A batch can partially succeed.
+Inspect current grants before retrying a failed batch.
+
+Choose GLOBAL for server privileges. Grant all roles uses confirmed visible
+role memberships on MySQL and role accounts on MariaDB. Use T in the role
+picker to supply an unlisted role. Role activation is separate from membership.
+Super admin grants ALL PRIVILEGES ON *.* WITH GRANT OPTION. Proxy privileges
+and later dynamic privileges can require separate grants. Confirm the host
+as well as the username before approving a server-wide change.

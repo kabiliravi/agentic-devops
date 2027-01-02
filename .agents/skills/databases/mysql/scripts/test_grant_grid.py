@@ -56,3 +56,38 @@ class SQLGrantGrid(unittest.TestCase):
               patch.object(db_client,'notice')):
             db_access.manage(app,dict(engine='mysql',host='localhost',port=3306),session,None)
         session.db.cursor.assert_not_called()
+
+    def test_global_admin_and_confirmed_roles(self):
+        session = MagicMock()
+        accounts = [("'demo'@'localhost'",'demo','localhost','Account / possible role'),
+                    ("'other'@'%'",'other','%','Locked account / possible role'),
+                    ("'role1'@'%'",'role1','%','Granted as role')]
+        with (patch.object(g,'sql_accounts',return_value=accounts),patch.object(g,'query'),
+              patch.object(g,'choose',return_value=accounts[0][0])):
+            _,commands = g.admin_plan(Mock(),dict(engine='mysql'),session,'super')
+            self.assertEqual(commands,[(None,"GRANT ALL PRIVILEGES ON *.* TO 'demo'@'localhost' WITH GRANT OPTION")])
+            _,commands = g.admin_plan(Mock(),dict(engine='mysql'),session,'all')
+            self.assertEqual(commands,[(None,"GRANT 'role1'@'%' TO 'demo'@'localhost'")])
+        session.databases.assert_not_called()
+
+    def test_bulk_future_and_global(self):
+        session,app = MagicMock(),Mock()
+        app.ask.side_effect = ['future_db','n','y','n','n']
+        target = "'demo'@'localhost'"
+        with (patch.object(g,'sql_accounts',return_value=[]),patch.object(g,'query',return_value=[]),
+              patch.object(g,'choose',side_effect=[target,'Grant privileges','DATABASE','new',['SELECT','INSERT'],
+                                                    'Grant privileges','GLOBAL',['PROCESS']])):
+            _,commands = g.admin_plan(app,dict(engine='mysql'),session,'bulk')
+        self.assertEqual(commands[0][1],'GRANT SELECT, INSERT ON '+g.core.ident('future\\_db')+'.* TO '+target)
+        self.assertEqual(commands[1][1],'GRANT PROCESS ON *.* TO '+target)
+        session.databases.assert_not_called()
+
+    def test_mariadb_multiple_roles_use_separate_statements(self):
+        app = Mock()
+        app.ask.side_effect = ['y','n']
+        target = "'demo'@'localhost'"
+        with (patch.object(g,'query',return_value=[]),patch.object(db_client,'notice'),
+              patch.object(g,'choose',side_effect=[target,['team1','team2']])):
+            user,commands = g.sql_change(app,dict(server='mariadb'),Mock(),'Grant role',None)
+        self.assertEqual(user,target)
+        self.assertEqual(commands,['GRANT team1 TO '+target,'GRANT team2 TO '+target])

@@ -89,7 +89,8 @@ def access_center(app,c,session):
     while True:
         sql = c['engine']=='mysql'
         title = 'MariaDB' if c.get('server')=='mariadb' else 'MySQL' if sql else 'MongoDB'
-        actions = [('C','?','Catalog | role descriptions and privileges'),
+        actions = [('A','>','Bulk grants | all roles or super administrator'),
+                   ('C','?','Catalog | role descriptions and privileges'),
                    ('G','?','My grants and delegation rights'),
                    ('M','>','Manage users, roles, memberships and privileges'),
                    ('B','<','Back')]
@@ -100,10 +101,12 @@ def access_center(app,c,session):
         if action not in [r[0] for r in actions] or action=='B':
             return
         try:
-            if action in ('C','G'):
+            if action in ('C','G','A'):
                 import db_grants
                 try:
-                    if action=='G':
+                    if action=='A':
+                        db_grants.bulk(app,c,session)
+                    elif action=='G':
                         db_grants.my_grants(app,c,session)
                     else:
                         db_grants.catalog(app,c,session,None if sql else c['auth'])
@@ -271,11 +274,13 @@ def manage(app,c,session,name):
     from db_client import pick,results,receipt,safe
     sql = c['engine']=='mysql'
     choices = ACTIONS+(['Set default roles','Lock user','Unlock user','Rename account or role'] if sql else [])
-    _,action = pick(app,'Users and roles | '+safe(c['host']),['Browse roles and privileges','My grants and delegation rights']+choices)
+    _,action = pick(app,'Users and roles | '+safe(c['host']),['Bulk grants and super administrator','Browse roles and privileges','My grants and delegation rights']+choices)
     if not action:
         return
     import db_grants
     try:
+        if action=='Bulk grants and super administrator':
+            return db_grants.bulk(app,c,session)
         if action=='My grants and delegation rights':
             return db_grants.my_grants(app,c,session)
         if action=='Browse roles and privileges':
@@ -283,6 +288,8 @@ def manage(app,c,session,name):
         if action in ('Grant role','Revoke role','Grant privileges','Revoke privileges','Set default roles','Inspect grants'):
             if sql:
                 db,plan = None,db_grants.sql_change(app,c,session,action,name)
+                if isinstance(plan,tuple):
+                    return db_grants.apply_batch(app,c,session,plan[0],[(None,q) for q in plan[1]],'bulk')
             else:
                 db,plan = db_grants.mongo_change(app,c,session,action,name or 'admin')
         else:

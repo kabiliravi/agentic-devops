@@ -62,7 +62,7 @@ def save(path, chunks):
 def preset(view):
     data = asdict(view)
     del data['fields']
-    return json.dumps(data, indent=2)
+    return json.dumps(data, indent=2, ensure_ascii=False)
 
 
 def restore(text, fields):
@@ -259,7 +259,7 @@ def sql_documents(session,name,obj,view):
         for row in rows[:500]:
             if offset:
                 yield ',\n'
-            yield json.dumps(row,default=encode,allow_nan=False)
+            yield json.dumps(row,default=encode,allow_nan=False,ensure_ascii=False)
             offset += 1
         if len(rows)<=500:
             break

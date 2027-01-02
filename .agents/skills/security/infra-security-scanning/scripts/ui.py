@@ -1,5 +1,7 @@
 """Portable menu, navigation, non-secret defaults and event viewer."""
 import json
+import unicodedata
+from functools import lru_cache
 from datetime import datetime, timezone
 import secrets
 from contextlib import contextmanager, nullcontext
@@ -96,7 +98,7 @@ def help_text(path):
 def show_help(title, text, read=None, inside=False, *, path=None, assistant=None):
     """Read-only viewer. Only explicit A opens an optional troubleshooting session."""
     import textwrap
-    clean = lambda s: ''.join(c if c.isprintable() else ' ' for c in s)
+    clean = lambda s: ''.join(c if printable(c) else ' ' for c in s)
     title = clean(title)
     width = max(20, size()[0]-2)
     lines = []
@@ -205,6 +207,167 @@ def menu_key(title, rows, read, initial='', formatter=paint, *, folder=None):
         selected = move(pressed, selected, height, len(rows))
 
 
+_JOINERS = '\u200c\u200d'
+_RTL = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]')
+
+
+def printable(text):
+    return text.isprintable() or all(c.isprintable() or c in _JOINERS for c in text)
+
+
+@lru_cache(maxsize=1)
+def _icu_layout():
+    """Use the OS ICU runtime without adding Python dependencies to remote skills."""
+    import ctypes as ct
+    from ctypes.util import find_library
+    try:
+        if os.name == 'nt':
+            lib = ct.CDLL('icu.dll', winmode=0x800)
+        else:
+            name = find_library('icucore' if sys.platform=='darwin' else 'icuuc')
+            if not name:
+                return None
+            lib = ct.CDLL(name)
+        suffix = ''
+        if not hasattr(lib,'ubidi_open'):
+            version = re.search(r'(?:so\.|icuuc\.)(\d+)',lib._name)
+            if not version:
+                return None
+            suffix = '_'+version[1]
+        ptr, num = ct.c_void_p, ct.c_int32
+        def bind(name, result, *args):
+            fn = getattr(lib,name+suffix)
+            fn.argtypes, fn.restype = args, result
+            return fn
+        create = bind('ubidi_open',ptr)
+        close = bind('ubidi_close',None,ptr)
+        para = bind('ubidi_setPara',None,ptr,ptr,num,ct.c_uint8,ptr,ptr)
+        mapping = bind('ubidi_getVisualMap',None,ptr,ptr,ptr)
+        level = bind('ubidi_getLevelAt',ct.c_uint8,ptr,num)
+        mirror = bind('u_charMirror',num,num)
+        shape = bind('u_shapeArabic',num,ptr,num,ptr,num,ct.c_uint32,ptr)
+    except (OSError,AttributeError):
+        return None
+
+    def layout(text, base=0):
+        # ICU indexes UTF-16 units. Map surrogate pairs back to one Python index.
+        raw = text.encode('utf-16-le' if sys.byteorder=='little' else 'utf-16-be','surrogatepass')
+        n = len(raw)//2
+        source = (ct.c_uint16*n).from_buffer_copy(raw)
+        shaped, indices, error = (ct.c_uint16*n)(), (num*n)(), num()
+        obj = create()
+        if not obj:
+            return text, range(len(text))
+        try:
+            para(obj,source,n,base,None,ct.byref(error))
+            mapping(obj,indices,ct.byref(error))
+            if error.value>0:
+                return text, range(len(text))
+            # LETTERS_SHAPE | LENGTH_FIXED_SPACES_NEAR keeps source offsets stable.
+            count = shape(source,n,shaped,n,9,ct.byref(error))
+            if count!=n or error.value>0:
+                shaped = source
+            starts = {}
+            unit = 0
+            for i,ch in enumerate(text):
+                starts[unit] = i
+                unit += 1+(ord(ch)>65535)
+            glyphs, order = [], []
+            for u in indices:
+                if u not in starts:
+                    continue
+                i = starts[u]
+                ch = text[i]
+                if ord(ch)<=65535:
+                    ch = chr(shaped[u])
+                    if ch==' ' and text[i]!=' ':
+                        ch = '\u200b'  # unused slot next to a lam-alef ligature
+                    if unicodedata.mirrored(ch) and level(obj,u)%2:
+                        ch = chr(mirror(ord(ch)))
+                order.append(i)
+                glyphs.append(ch)
+            # Keep combining marks attached to their logical base.
+            for j in range(len(order)-1):
+                if unicodedata.combining(text[order[j]]) and order[j]==order[j+1]+1:
+                    k = j+1
+                    while k+1<len(order) and unicodedata.combining(text[order[k]]) and order[k]==order[k+1]+1:
+                        k += 1
+                    order[j:k+1] = reversed(order[j:k+1])
+                    glyphs[j:k+1] = reversed(glyphs[j:k+1])
+            return ''.join(glyphs), order
+        finally:
+            close(obj)
+    return layout
+
+
+# Keep JSON delimiters, grid columns and ANSI color sequences outside RTL runs.
+_FIELDS = re.compile(r'("(?:[^"\\]|\\.)*"| \| )')
+
+
+def visual_layout(text):
+    """Return display glyphs and visual-to-source indices. Never mutate content."""
+    if not text.isascii() and _RTL.search(text) and os.environ.get('SKILL_CLI_RTL','auto').lower()!='native':
+        layout = _icu_layout()
+        if layout:
+            if '"' not in text and ' | ' not in text:
+                return layout(text)
+            parts, order = [], []
+            offset = 0
+            for part in _FIELDS.split(text):
+                if part.startswith('"') and _RTL.search(part):
+                    # First strong character determines direction inside a quoted value.
+                    inner, positions = layout(part[1:-1],0xfe)
+                    glyphs = '"'+inner+'"'
+                    indices = [0,*(j+1 for j in positions),len(part)-1]
+                elif _RTL.search(part):
+                    glyphs, indices = layout(part)
+                else:
+                    glyphs, indices = part, range(len(part))
+                parts.append(glyphs)
+                order.extend(offset+i for i in indices)
+                offset += len(part)
+            return ''.join(parts), order
+    return text, range(len(text))
+
+
+def visual(text):
+    if text.isascii() or not _RTL.search(text):
+        return text
+    def segment(part):
+        if part.startswith('\x1b'):
+            return part
+        if '\u258f' in part:
+            pos = part.index('\u258f')
+            raw = part[:pos]+part[pos+1:]
+            shown, order = visual_layout(raw)
+            at = visual_caret(raw,order,pos)
+            return shown[:at]+'|'+shown[at:]
+        return visual_layout(part)[0]
+    return ''.join(segment(part)
+                   for part in re.split(r'(\x1b\[[0-9;]*m)',text))
+
+
+def visual_caret(text, order, pos):
+    if isinstance(order,range):
+        return pos
+    if pos and unicodedata.bidirectional(text[pos-1]) in ('R','AL','NSM'):
+        return order.index(pos-1)
+    if pos<len(text):
+        return order.index(pos)+int(unicodedata.bidirectional(text[pos]) in ('R','AL'))
+    return len(text)
+
+
+class _DisplayRow(str):
+    """Already mapped to visual order before applying highlight colors."""
+
+
+def display_row(text):
+    if isinstance(text,_DisplayRow) or text.isascii() or not _RTL.search(text):
+        return text
+    result = visual(text)
+    return result + ' '*sum(c in '\u200b\u200c\u200d' or bool(unicodedata.combining(c)) for c in result)
+
+
 def path_matches(prefix, folders=False):
     """Only enumerate an explicitly typed absolute local directory on Tab."""
     path = prefix.lstrip('"')
@@ -231,14 +394,13 @@ def prompt_options(label, suggest, old):
                 options.append(hit[1])
     if label.endswith(('[y/N]','[Y/n]')):
         options.extend(('y','n') if label.endswith('[Y/n]') else ('n','y'))
-    return tuple(dict.fromkeys(v for v in options if v and v.isprintable()))
+    return tuple(dict.fromkeys(v for v in options if v and printable(v)))
 
 
 def input_line(prompt, read, completion='', value='', secret=False, interrupts=(), *, paths=None):
     """Edit a single line with a scrolling viewport. Never echo hidden input."""
-    import unicodedata
     def width(text):
-        return sum(0 if unicodedata.combining(ch) else
+        return sum(0 if ch in "\u200b\u200c\u200d" or unicodedata.combining(ch) else
                    2 if unicodedata.east_asian_width(ch) in 'WF' else 1 for ch in text)
 
     cols = max(4, shutil.get_terminal_size().columns)
@@ -246,21 +408,23 @@ def input_line(prompt, read, completion='', value='', secret=False, interrupts=(
     if room < min(12, cols-1) and not secret:
         prompt += '\n'
         room = cols-1
-    print(prompt, end='', flush=True)
+    print(visual(prompt), end='', flush=True)
     matches = []
     options = (completion,) if isinstance(completion,str) else completion
     pos = len(value)
     start = previous = cursor = 0
     while True:
         if not secret:
-            start = min(start, pos)
-            while pos-start > room or width(value[start:pos]) > room:
+            shown, order = visual_layout(value)
+            caret = visual_caret(value,order,pos)
+            start = min(start, caret)
+            while caret-start > room or width(shown[start:caret]) > room:
                 start += 1
-            visible = value[start:start+room]
+            visible = shown[start:start+room]
             while width(visible) > room:
                 visible = visible[:-1]
             size = width(visible)
-            offset = width(value[start:pos])
+            offset = width(shown[start:caret])
             print('\b'*cursor + visible + ' '*max(0,previous-size) +
                   '\b'*(max(previous,size)-offset), end='', flush=True)
             previous, cursor = size, offset
@@ -297,7 +461,7 @@ def input_line(prompt, read, completion='', value='', secret=False, interrupts=(
             pos -= 1
         elif k == 'DEL':
             value = value[:pos] + value[pos+1:]
-        elif len(k)==1 and k.isprintable():
+        elif len(k)==1 and printable(k):
             value = value[:pos] + k + value[pos:]
             pos += 1
 
@@ -453,7 +617,7 @@ class UI(Defaults):
         if secret and (field or default or not TTY):
             raise ValueError('Hidden input requires a terminal and no defaults')
         old = str(self.data.get(field, default)) if field else default
-        if not old.isprintable():
+        if not printable(old):
             old = ''
         completion = ()
         paths = None
@@ -1147,7 +1311,7 @@ def copy_system(value):
 
 
 def path_header(bar, path, width, offset):
-    text = ''.join(c if c.isprintable() else '?' for c in str(path))
+    text = ''.join(c if printable(c) else '?' for c in str(path))
     available = max(1,width-5)
     offset = max(0,min(offset,len(text)-available))
     bar.path_header = "Path " + ("<" if offset else " ") + text[offset:offset+available] + (">" if offset+available<len(text) else "")
@@ -1160,15 +1324,15 @@ def frame_rows(title, body, status, labels, position, count, bar=None, *, reserv
     if getattr(bar,"path_header",None):
         height = max(1,height-1)
     thumb = round((height-1)*position/max(1, count-1))
-    rows = ['+' + (' ' + title + ' ')[:width+1].ljust(width+1, '-') + '+']
+    rows = ['+' + (' ' + visual(title) + ' ')[:width+1].ljust(width+1, '-') + '+']
     if bar:
         if getattr(bar,"path_header",None):
             rows.insert(0,paint(bar.path_header[:width+3],'1;36'))
         rows.insert(0,paint(bar.caption(width+3),'30;106'))
     for i in range(height):
-        rows.append('|' + (body[i] if i < len(body) else ' '*width)
+        rows.append('|' + (display_row(body[i]) if i < len(body) else ' '*width)
                     + ('#' if i == thumb else ':') + '|')
-    rows += ['+' + '-'*(width+1) + '+', status[:width+3], buttons(bar.hints(labels) if bar else labels, width+3)]
+    rows += ['+' + '-'*(width+1) + '+', visual(status[:width+3]), buttons(bar.hints(labels) if bar else labels, width+3)]
     return rows
 
 
@@ -1255,6 +1419,25 @@ def search(lines, term, case, regex):
 
 
 def highlight(line, spans, left, width, selected):
+    if _RTL.search(line):
+        shown, order = visual_layout(line)
+        visible = shown[left:left+width].ljust(width)
+        bg = '30;46' if spans else '30;47' if selected else '0'
+        marked = bytearray(len(line))
+        for a,b in spans:
+            a,b = max(0,a),min(len(line),b)
+            if b>a:
+                marked[a:b] = b'1'*(b-a)
+        cells = [bool(marked[j]) for j in order[left:left+width]]
+        cells.extend([False]*(width-len(cells)))
+        chunks = []
+        start = 0
+        for end in range(1,width+1):
+            if end==width or cells[start]!=cells[end]:
+                chunks.append(paint(visible[start:end],'1;30;43' if cells[start] else bg))
+                start = end
+        padding = sum(ch in '\u200b\u200c\u200d' or bool(unicodedata.combining(ch)) for ch in visible)
+        return _DisplayRow(''.join(chunks)+' '*padding)
     visible = line[left:left+width].ljust(width)
     bg = "30;46" if spans else "30;47" if selected else "0"
     pos = 0
@@ -1330,6 +1513,9 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
             if dragging:
                 cursor = min(len(lines)-1,top+max(0,min(h-1,row)))
                 col = min(len(lines[cursor]),left+max(0,x-2))
+                _, order = visual_layout(lines[cursor])
+                if col<len(order):
+                    col = order[col]
                 if kind=='DOWN':
                     anchor = cursor,col
                     marking = False
@@ -1358,7 +1544,9 @@ def reader(title, lines, getkey, files=False, *, assistant=None, review=False,
             elif (shifted or marking) and k in ('HOME','END'):
                 col = 0 if k=='HOME' else len(lines[cursor])
                 k = ''
-            left = max(0,min(col,max(left,col-w+1)))
+            _, order = visual_layout(lines[cursor])
+            screen_col = order.index(col) if col<len(order) else col
+            left = max(0,min(screen_col,max(left,screen_col-w+1)))
         if k in ('BACK','ESC','Q','LOG','/BACK','\x07'):
             return
         if k in ('MAIN','SERVICE'):

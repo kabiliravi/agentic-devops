@@ -70,6 +70,16 @@ class Inline(unittest.TestCase):
         self.assertTrue(row['profile']['active'])
         self.assertEqual(self.edit(['F3','a','ENTER','ENTER','x','SAVE','y'],None,None),{'a':'x'})
 
+    def test_persian_json_string(self):
+        import json
+        row = {'_id':1,'l10n':{'fa':{'title':'old'}}}
+        title = '\u0641\u0631\u0645 \u0645\u06cc\u200c\u0631\u0648\u0645'
+        out = self.edit(['DOWN','ENTER','\x15',*title,'LEFT','RIGHT','SAVE','y'],row,None,True)
+        self.assertEqual(json.loads(json.dumps(out)),{'l10n':{'fa':{'title':title}}})
+        self.assertEqual(row['l10n']['fa']['title'],'old')
+        self.assertEqual(self.edit(['ENTER','\x15',*title,'SAVE','y'],
+                                   {'name':'old'},[column('name','varchar(128)')]),{'name':title})
+
     def test_mongo_datetime(self):
         row = {'_id':1,'created':datetime(2026,1,1)}
         out = self.edit(['c','RIGHT','ENTER','ENTER','s','y'],row,None)

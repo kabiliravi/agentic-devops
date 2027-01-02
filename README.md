@@ -228,6 +228,22 @@ In Jenkins guided Docker repair, **S**, **K** and resumed SSH automatically
 use one Linux session. If the server lacks Python, use standalone Docker setup
 to prepare it first. A new repair session authenticates again.
 
+## Right-to-left text in the terminal
+
+Type Persian, Arabic or Hebrew in normal reading order. The interactive viewer
+and editor use the system ICU library for display. JSON, search, undo and the
+editor's built-in copy commands use the original Unicode text. Selecting the
+rendered screen with the terminal mouse can copy display glyphs instead.
+
+If the terminal already handles bidirectional text and the line appears
+reversed, set `SKILL_CLI_RTL=native` before starting the CLI. In PowerShell
+use `$env:SKILL_CLI_RTL = 'native'`. In a POSIX shell use
+`export SKILL_CLI_RTL=native`. Unset the variable to restore the default.
+Systems without ICU rely on the terminal's own rendering.
+
+Tab completes a partial entry and cycles through matching suggestions.
+Use Left and Right to edit the text and Enter to confirm.
+
 ## Terminal coding assistant
 
 The CLI skills share an AI assistant. [Troubleshoot a Jenkins Docker build with the AI assistant](https://github.com/kabiliravi/agentic-sdlc-skill-pack/blob/main/docs/jenkins-ai-repair/README.md) shows how to review a failed build, approve a proposed change and verify the result.

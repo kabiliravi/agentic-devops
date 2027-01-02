@@ -170,11 +170,11 @@ def code_key(buf,k):
 
 def clean(text):
     text = text.replace('\r\n', '\n').replace('\r', '\n')
-    return ''.join(c for c in text if c in '\n\t' or c.isprintable())
+    return ''.join(c for c in text if c in '\n\t\u200c\u200d' or c.isprintable())
 
 
 def columns(c):
-    return 4 if c == '\t' else 0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in 'WF' else 1
+    return 4 if c == '\t' else 0 if c in '\u200b\u200c\u200d' or unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in 'WF' else 1
 
 
 class Buffer:
@@ -228,7 +228,7 @@ class Buffer:
         a, b = self.bounds()
         if key not in ('UP', 'DOWN', 'PGUP', 'PGDN'):
             self.goal = None
-        if len(key) == 1 and key.isprintable():
+        if len(key) == 1 and (key.isprintable() or key in '\u200c\u200d'):
             self.insert(key, True)
             return
         self.typing = False
@@ -337,6 +337,10 @@ def keyboard():
 
 
 def draw(buf,title,top,left,notice='',bar=None):
+    try:
+        import skill_ui as ui
+    except ImportError:
+        import ui
     cols,rows = shutil.get_terminal_size()
     w,h = max(4,cols-9),max(1,rows-5)
     pane = []
@@ -350,7 +354,9 @@ def draw(buf,title,top,left,notice='',bar=None):
     lines = buf.text.split('\n')
     y = buf.text.count('\n',0,buf.pos)
     line_start = buf.text.rfind('\n',0,buf.pos)+1
-    x = sum(map(columns,buf.text[line_start:buf.pos]))
+    current_row, indices = ui.visual_layout(lines[y])
+    caret = ui.visual_caret(lines[y],indices,buf.pos-line_start)
+    x = sum(map(columns,current_row[:caret]))
     top = max(0,min(y,max(top,y-h+1),len(lines)-h))
     left = max(0,min(x,max(left,x-w+1)))
     a,b = buf.bounds()
@@ -358,8 +364,8 @@ def draw(buf,title,top,left,notice='',bar=None):
     reset = '\x1b[0m'
     if hasattr(buf,'language'):
         title = ('READ ONLY' if buf.readonly else 'EDIT')+' | '+buf.language+' | '+title
-    output = [strip+clean(title).replace('\n',' ')[:cols-1]+reset]
-    output.extend(row[:cols-1] for row in pane)
+    output = [strip+ui.visual(clean(title)).replace('\n',' ')[:cols-1]+reset]
+    output.extend(ui.visual(row[:cols-1]) for row in pane)
     offset = sum(len(v)+1 for v in lines[:top])
     for i in range(top,top+h):
         row = lines[i] if i<len(lines) else ''
@@ -367,7 +373,8 @@ def draw(buf,title,top,left,notice='',bar=None):
         col = 0
         styles = colors(row[:left+w+1],buf.language) if hasattr(buf,'language') else []
         current = ''
-        for j,c in enumerate(row):
+        shown, order = (current_row,indices) if i==y else ui.visual_layout(row)
+        for j,c in zip(order,shown):
             width = columns(c)
             if col>=left+w:
                 break
@@ -399,7 +406,7 @@ def draw(buf,title,top,left,notice='',bar=None):
         if buf.git:
             hint = 'E Edit  S Stage  U Unstage  V Diff  G Git  / Find  Q Back' if buf.readonly else '^G Git  '+hint
     hint = 'F6 Mark  Ctrl+C/F7 Copy  F8 Copy all  '+hint
-    output.extend([status[:cols-1],strip+hint[:cols-1]+reset])
+    output.extend([ui.visual(status[:cols-1]),strip+hint[:cols-1]+reset])
     rendered = '\x1b[H\x1b[2J'+'\r\n'.join(output)+f'\x1b[{y-top+2+len(pane)+int(bar is not None)};{7+x-left}H'
     if bar:
         bar.first_text_row = 3+len(pane)
@@ -537,7 +544,7 @@ def _edit(title,initial,limit,buf,assistant=False):
                     text = text[:-1]
                 elif isinstance(k,tuple):
                     text += clean(k[1] or '').split('\n')[0][:256]
-                elif len(k)==1 and k.isprintable():
+                elif len(k)==1 and ui.printable(k):
                     text += k
         try:
             sys.stdout.write('\x1b[?25h'+('\x1b[?2004h' if os.name!='nt' else ''))
@@ -556,12 +563,14 @@ def _edit(title,initial,limit,buf,assistant=False):
                         index = min(len(lines)-1,top+min(height-1,max(0,row)))
                         offset = sum(len(line)+1 for line in lines[:index])
                         cell = 0
-                        for char in lines[index]:
+                        shown, order = ui.visual_layout(lines[index])
+                        start = offset
+                        for char in shown:
                             cell += columns(char)
                             if cell>left+max(0,x-7):
                                 break
                             offset += 1
-                        buf.pos = offset
+                        buf.pos = start+order[offset-start] if offset-start<len(order) else offset
                         buf.goal = None
                         buf.typing = False
                         if kind=='DOWN':

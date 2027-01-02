@@ -27,7 +27,7 @@ def masked(value):
 
 
 def clean(value):
-    return ''.join(ch if ch.isprintable() else ' ' for ch in str(value))
+    return ''.join(ch if ui.printable(ch) else ' ' for ch in str(value))
 
 
 def kind(meta,value):
@@ -345,7 +345,8 @@ def edit(session,name,obj,meta,row,context,app=None):
             v = get(values,p)
             if p==path and mode in ('type','new','find'):
                 text = '*'*len(buf) if hidden and mode=='type' else buf
-                return text[:cursor]+'|'+text[cursor:]
+                marker = '\u258f' if ui._RTL.search(text) else '|'
+                return text[:cursor]+marker+text[cursor:]
             if k not in values:
                 return auto.get(k,'<required>' if required(k) else '<default>' if sql else '<unset>')
             return display(v,types.get(p,kind(specs.get(k,{}),v)),any(secret(s) for s in p))
@@ -492,7 +493,7 @@ def edit(session,name,obj,meta,row,context,app=None):
                         buf,cursor = '',0
                     else:
                         add = (event[1] or '') if isinstance(event,tuple) else event if len(event)==1 else ''
-                        if add.isprintable() and len(buf)+len(add)<=65536:
+                        if ui.printable(add) and len(buf)+len(add)<=65536:
                             buf,cursor = buf[:cursor]+add+buf[cursor:],cursor+len(add)
                     if mode=='find' and old!=buf:
                         options,choice = find(buf),0
@@ -557,7 +558,7 @@ def edit(session,name,obj,meta,row,context,app=None):
             elif hit in ('ENTER','F2'):
                 if typ=='json' and not insert:
                     raise ValueError('Press V to edit individual nested values')
-                if not hidden and isinstance(value,str) and not value.isprintable() and value:
+                if not hidden and isinstance(value,str) and not ui.printable(value) and value:
                     raise ValueError('Use the query editor for multiline values')
                 if hidden and value is not None:
                     message = 'Hidden value | type a replacement or Esc to keep original'

@@ -116,7 +116,7 @@ def build(sql,name,obj,view,columns,limit):
             command['projection']['_id'] = 0
     if view.sort:
         command['sort'] = {k:1 if d=='ASC' else -1 for k,d in view.sort}
-    return json.dumps(command,indent=2)+';'
+    return json.dumps(command,indent=2,ensure_ascii=False)+';'
 
 
 def builder(app,sql,name,obj,view):

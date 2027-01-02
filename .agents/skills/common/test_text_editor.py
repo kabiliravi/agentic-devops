@@ -9,6 +9,39 @@ import text_editor as editor
 
 
 class EditorTests(TestCase):
+    def test_rtl_display_and_logical_json(self):
+        import json
+        title = '\u0641\u0631\u0645 \u0645\u062f\u062f\u06a9\u0627\u0631'
+        value = title+' \u0645\u06cc\u200c\u0631\u0648\u0645 123 ABC'
+        buf = editor.Buffer('{"title": "')
+        for key in value+'"}':
+            buf.press(key)
+        original = buf.text
+        with redirect_stdout(io.StringIO()) as out:
+            editor.draw(buf,'JSON',0,0)
+        self.assertEqual(json.loads(buf.text),{'title':value})
+        self.assertEqual(buf.text,original)
+        self.assertIn('123',out.getvalue())
+        self.assertIn('ABC',out.getvalue())
+        with patch.dict(os.environ,SKILL_CLI_RTL='native'):
+            self.assertEqual(skill_ui.visual(original),original)
+        if not skill_ui._icu_layout():
+            self.skipTest('System ICU unavailable')
+        with patch.dict(os.environ,SKILL_CLI_RTL='auto'):
+            shaped,order = skill_ui.visual_layout(title)
+            self.assertEqual(order,list(reversed(range(len(title)))))
+            self.assertNotEqual(shaped,title[::-1])
+            self.assertEqual(skill_ui.visual_caret(title,order,len(title)),0)
+            self.assertEqual(skill_ui.visual_caret(title,order,0),len(title))
+            self.assertEqual(skill_ui.visual('\u05d0\u05d1 | \u05d2\u05d3'),'\u05d1\u05d0 | \u05d3\u05d2')
+            line = '["\u05d0\u05d1", "\u05d2\u05d3", "ID 123"]'
+            with patch.object(skill_ui,'COLOR',False):
+                self.assertEqual(skill_ui.highlight(line,[(2,4)],0,len(line),True),
+                                 '["\u05d1\u05d0", "\u05d3\u05d2", "ID 123"]')
+            keys = iter([*value,'LEFT','RIGHT','ENTER'])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(skill_ui.input_line('> ',keys.__next__)[0],value)
+
     def test_navigation(self):
         buf = editor.Buffer("12345\nx\nabcde")
         buf.press("UP")

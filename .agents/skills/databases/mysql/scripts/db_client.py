@@ -24,7 +24,7 @@ from db_tools import before_change
 def safe(value):
     if isinstance(value,(bytes,bytearray)):
         return f'<{len(value)} bytes>'
-    return ''.join(c if c.isprintable() else ' ' for c in str(value))
+    return ''.join(c if ui.printable(c) else ' ' for c in str(value))
 
 
 def notice(title,detail,*,diagnosis=None):
@@ -346,7 +346,7 @@ def editor(app,c,password,name,obj=None,initial=None):
     sql = c['engine']=='mysql'
     source = initial if initial is not None else (
         ('SELECT * FROM '+core.ident(obj)+' LIMIT 100;' if obj else 'SHOW DATABASES;') if sql else
-        json.dumps({'find':obj,'filter':{},'limit':100} if obj else {'ping':1},indent=2)+';')
+        json.dumps({'find':obj,'filter':{},'limit':100} if obj else {'ping':1},indent=2,ensure_ascii=False)+';')
     label = f"{c['user']}@{endpoint(c)}/{name or '(server)'}"
     previous = None
     while True:
@@ -482,7 +482,7 @@ def administer(app,c,password,name,obj):
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,63}',name):
                 raise ValueError('Use a short database name without special characters.')
             value = {'create':app.ask('First collection name',default='new_collection')}
-        editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2)+';')
+        editor(app,c,password,name,obj,value if sql else json.dumps(value,indent=2,ensure_ascii=False)+';')
 
 
 def create_mongo(app,session,name,existing,c=None):

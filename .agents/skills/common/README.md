@@ -64,6 +64,20 @@ assistant resume --provider openai
 assistant --provider openai -p "Suggest tests for the following function: ..."
 ```
 
+### Guided session controls
+
+In an interactive terminal, use Ctrl+O to accept a workspace or follow-up
+draft. Read the outgoing request with normal line breaks. Press E to edit,
+Ctrl+O to return to review, S to send, or Esc to cancel. Read action
+previews separately and type YES only to approve the displayed action.
+Q closes a result and returns to the workflow. Use /history for earlier
+steps or /exit to return to the conversation.
+
+Guided mode reuses the current provider login for the matching resource
+until expiry. When prompted, enter the named provider's key only in the
+hidden credential field. Leave it blank to cancel. Keep keys out of drafts,
+model questions, logs and command arguments.
+
 In the AI editor choose **F10 > AI > Repair with agent** or submit `/agent`. Select a local project directory, including either skill repository itself. The agent receives sanitized excerpts of the log, chat and draft as reference, uses the selected provider profile when available, and waits for your instructions. Review the context before sending. Type YES only for actions you understand. Use `/save` to checkpoint manually and `/exit` to return the session report to the conversation. Restart the CLI after editing its own source.
 
 For example, ask the agent to inspect the Jenkinsfile, identify the Docker daemon target, propose a minimal change and run the relevant tests. Commands start on the local machine. A remote fix requires a configured connection, permission and approval. A repository edit alone cannot provision a remote host. A copied skill also supports `python scripts/skill_ai.py --agent --help`.

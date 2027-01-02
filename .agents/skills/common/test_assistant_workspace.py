@@ -96,6 +96,7 @@ class Defaults(unittest.TestCase):
                 ai,"request",return_value="done") as send, patch("builtins.input",side_effect=AssertionError):
             result = ai.run("demo",self.path.parent,prepared=("H","go",""))
             self.assertEqual(result[0],"done")
+            self.assertEqual(ai.session_login(("O","")),("OpenAI","fixture-token"))
             self.assertEqual(send.call_args.args[1:4],("O","gpt-6.3-astra","fixture-token"))
             picker.assert_not_called()
             self.assertTrue(menu.call_args_list[0].kwargs["review"])

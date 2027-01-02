@@ -103,7 +103,7 @@ class Live(unittest.TestCase):
         for mode in ('M','G','B'):
             with (patch.object(ui,'VT',True),patch.object(ui,'menu_key',return_value=mode),
                   patch.object(ui,'reader') as reader,patch('builtins.input',return_value='Option B'),
-                  patch.object(editor,'edit',side_effect=['question',None]),
+                  patch.object(editor,'edit',side_effect=['question','Option B',None] if mode=='G' else ['question',None]),
                   patch.object(ai,'run',return_value=('1. Check\n2. Verify','turn')),
                   patch('assistant.handoff',return_value='') as agent):
                 ai.conversation('demo',self.root,'issue')

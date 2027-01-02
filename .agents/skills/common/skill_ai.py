@@ -275,6 +275,14 @@ _sessions = {}
 _session_expiry = {}
 
 
+def session_login(target):
+    from datetime import date
+    if target in _session_expiry and date.today() >= _session_expiry[target]:
+        _sessions.pop(target,None)
+        _session_expiry.pop(target,None)
+    return _sessions.get(target)
+
+
 def active_profile():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return {}
@@ -869,7 +877,11 @@ def recommendation_choice(ui,reply):
         else:
             print(reply)
     elif choice=='G':
-        plan = input('Which option or steps? Enter a label or description, blank cancels > ').strip()
+        if ui.VT:
+            from text_editor import edit
+            plan = (edit('Guided | Which option or steps? Ctrl+O continue, Esc cancel',limit=500) or '').strip()
+        else:
+            plan = input('Which option or steps? Enter a label or description, blank cancels > ').strip()
         if plan:
             return plan[:500]
     return ''
@@ -1512,7 +1524,7 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
     if target in _session_expiry and date.today() >= _session_expiry[target]:
         _sessions.pop(target,None)
         _session_expiry.pop(target,None)
-    cached = _sessions.get(target) if auto and not anonymous else None
+    cached = session_login(target) if auto and not anonymous else None
     saved = None if anonymous else (cached or vault.choose())
     if cli_login:
         token = CLI_LOGIN
@@ -1701,9 +1713,12 @@ def run(slug, folder, *, evidence="", composition=None, prepared=None, configure
                 print("UNVERIFIED | Missing or unknown citations. Check the documents before relying on this reply.")
         if not anonymous:
             vault.verified(name, token)
-            if not saved and sys.stdin.isatty() and sys.stdout.isatty():
+            if not cached and sys.stdin.isatty() and sys.stdout.isatty():
                 _sessions[target] = (name,token)
-                if isinstance(vault.expires,date): _session_expiry[target] = vault.expires
+                if isinstance(vault.expires,date):
+                    _session_expiry[target] = vault.expires
+                else:
+                    _session_expiry.pop(target,None)
         approved = clean(question.replace(token, "[redacted]")) if prompt == original else prompt
         turn = "You | " + approved + "\n\n" + name + " / " + model + "\n" + reply + "\n"
         if prepared and ui.VT:

@@ -59,8 +59,48 @@ def read(path):
     return p.read_bytes().decode("utf8")
 
 
+def show(title,text):
+    ui = ai.help_ui()
+    if ui.VT:
+        ui.show_help(title,ai.chat_text(text))
+    else:
+        print(ai.chat_text(text))
+
+
+def compose(title,initial='',limit=24000):
+    from text_editor import edit
+    return edit(title+' | Ctrl+O accept, Esc cancel',initial,limit=limit)
+
+
 def approve(label):
+    ui = ai.help_ui()
+    if ui.VT:
+        with ui.screen():
+            ui.reader('Review action | Q to decide',ai.chat_text(label).splitlines() or [''],ui.key)
+            return compose('Approve this action? Type YES or cancel',limit=3)=='YES'
     return input(ai.clean(label) + "\nType YES to approve > ") == "YES"
+
+
+def review_send(provider,model,prompt):
+    ui = ai.help_ui()
+    title = 'Send to '+provider+' '+model
+    if not ui.VT:
+        return prompt if approve(title+'\n'+prompt) else None
+    with ui.screen():
+        while True:
+            choice = ui.reader(title+' | S send, E edit, Esc cancel',prompt.split('\n'),ui.key,review=True)
+            if choice=='S':
+                return prompt
+            if choice!='E':
+                return None
+            revised = compose('Edit outgoing request',prompt,48000)
+            if revised is None or not revised.strip():
+                return None
+            prompt = ai.chat_text(revised)
+
+
+def recent(events):
+    return '\n\n'.join(role.upper()+'\n'+content for role,content in events)[-24000:]
 
 
 def edit(path, new, old=None):
@@ -122,10 +162,13 @@ def execute(tool, a, server):
     if tool == "write_file":
         return edit(path, a["text"])
     if tool == "ask_user":
+        if ai.help_ui().VT:
+            show('Assistant question | Q to answer',a['question'])
+            return compose('Answer | Never enter secrets') or 'User declined to answer'
         return input("Model question (never enter secrets) " + json.dumps(a["question"]) + " > ")
     if tool == "save_memory":
         return a["text"]
-    if not approve("Allow local action " + json.dumps([tool,a]) +
+    if not approve("Allow local action " + tool + "\n" + json.dumps(a,indent=2,ensure_ascii=False) +
                    (" via " + json.dumps(server) if tool=="mcp_call" else "")):
         return "Denied"
     if tool == "list_files":
@@ -241,15 +284,19 @@ def reply(provider, model, prompt, interactive, runtime):
     if key in ("codex","claude"):
         return native(key, model, prompt)
     model = model or ai.PROVIDERS[key][4]
-    resource = runtime.get(("resource",key)) or os.getenv("ASSISTANT_RESOURCE", "11434" if key=="L" else "")
+    resource = runtime.get(("resource",key),os.getenv("ASSISTANT_RESOURCE", "11434" if key=="L" else ""))
     if key == "L":
         if not model:
             raise ValueError
-        return local(model,prompt,resource,interactive)
-    token = runtime.get(("key",key)) or {"H":ai.CLI_LOGIN}.get(key) or os.getenv("ASSISTANT_"+key+"_KEY")
+        return local(model,prompt,resource,interactive and not ai.help_ui().VT)
+    cached = ai.session_login((key,resource)) if runtime.get("profile")==key else None
+    token = (cached[1] if cached else None) or runtime.get(("key",key)) or {"H":ai.CLI_LOGIN}.get(key) or os.getenv("ASSISTANT_"+key+"_KEY")
     if not token and interactive:
         if ("key",key) not in runtime:
-            runtime["key",key] = getpass.getpass("Session API key > ")
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("error",getpass.GetPassWarning)
+                runtime["key",key] = getpass.getpass(ai.PROVIDERS[key][0]+" API key (hidden for this session, Enter cancels) > ").strip()
         token = runtime["key",key]
     if not model or not token:
         raise ValueError
@@ -257,15 +304,26 @@ def reply(provider, model, prompt, interactive, runtime):
         runtime[key] = ai.interpreter(key) if interactive else sys.executable
     if not runtime[key]:
         raise ValueError
-    return ai.request(runtime[key], key, model, token, prompt, resource, stream=interactive and bool(ai.PROVIDERS[key][3]))
+    fullscreen = interactive and ai.help_ui().VT
+    from skill_progress import busy
+    with busy(runtime.get("progress","Waiting for "+provider)) if fullscreen else contextlib.nullcontext():
+        return ai.request(runtime[key], key, model, token, prompt, resource,
+                          stream=interactive and not fullscreen and bool(ai.PROVIDERS[key][3]))
 
 
 def handoff(context, profile, *, initial=""):
     """Start a reviewed repair session without changing the caller's working directory permanently."""
     from types import SimpleNamespace
     try:
-        print("Local workspace:", Path.cwd(), "| Commands run as your OS user.")
-        folder = input("Project path (Enter keeps current, /cancel returns) > ").strip().strip('"')
+        ui = ai.help_ui()
+        if ui.VT:
+            folder = compose("Local workspace | Commands run as your OS user",str(Path.cwd()),4096)
+            if folder is None:
+                return ""
+        else:
+            print("Local workspace:", Path.cwd(), "| Commands run as your OS user.")
+            folder = input("Project path (Enter keeps current, /cancel returns) > ")
+        folder = folder.strip().strip('"')
         if folder == "/cancel":
             return ""
         root = Path(folder or ".").expanduser().resolve(strict=True)
@@ -280,12 +338,11 @@ def handoff(context, profile, *, initial=""):
         if key:
             resource = profile.get("resource","")
             runtime["resource",key] = resource
-            cached = ai._sessions.get((key,resource))
-            if cached:
-                runtime["key",key] = cached[1]
+            runtime["profile"] = key
         events = [["reference only", ai.chat_text(context)]]
         opts.initial = initial
-        print("Review each proposed action. Use /exit to return the results to chat." if initial else
+        if not ui.VT:
+            print("Review each proposed action. Use /exit to return the results to chat." if initial else
               "Enter your repair request. Use /save for an encrypted checkpoint, /exit to return.")
         with contextlib.chdir(root):
             loop(opts, events, runtime)
@@ -293,7 +350,7 @@ def handoff(context, profile, *, initial=""):
     except (KeyboardInterrupt, EOFError):
         return ""
     except ERRORS:
-        print("Cannot open agent. Check the workspace and provider settings.")
+        show("Guided session stopped","Cannot open agent. Check the workspace and provider settings.")
         return ""
 
 
@@ -304,7 +361,8 @@ def loop(opts, events=None, runtime=None):
         runtime = {}
     if events is None:
         events = checkpoint() if opts.action=="resume" else []
-    if interactive:
+    fullscreen = interactive and ai.help_ui().VT
+    if interactive and not fullscreen:
         print("Workspace", Path.cwd(), "| /provider NAME, /model ID, /history, /save, /exit")
         if events:
             print(ai.clean(str(events[-1])))
@@ -320,7 +378,12 @@ def loop(opts, events=None, runtime=None):
                 print("Encrypted autosave unavailable. Session remains in memory.",file=sys.stderr)
     first = getattr(opts,"initial","")
     while True:
-        value = first or (input(provider + "/" + (model or "default") + " > ") if interactive else opts.prompt)
+        if fullscreen and not first:
+            value = compose(provider+'/'+(model or 'default')+' | '+str(Path.cwd())+' | /history, /exit')
+            if value is None:
+                return 0
+        else:
+            value = first or (input(provider + "/" + (model or "default") + " > ") if interactive else opts.prompt)
         first = ""
         if interactive and value.startswith("/"):
             cmd, _, arg = value.partition(" ")
@@ -331,12 +394,11 @@ def loop(opts, events=None, runtime=None):
             elif cmd == "/model":
                 model = arg
             elif cmd == "/history":
-                for role, content in events:
-                    print(role, content)
+                show('Guided session history','\n\n'.join(role+'\n'+text for role,text in events))
             elif cmd == "/save":
                 checkpoint(events)
             else:
-                print("Providers:", ", ".join(ROUTES))
+                show("Providers",", ".join(ROUTES))
             continue
         if not value.strip():
             if interactive:
@@ -344,19 +406,26 @@ def loop(opts, events=None, runtime=None):
             return 2
         record("user", value)
         for step in range(12):
-            prompt = guide + "\nRecent events (oldest first):\n" + json.dumps(events,ensure_ascii=False)[-24000:]
-            if interactive and not approve("Send to " + provider + " " + model + "\n" + prompt):
-                break
-            print(f"[{provider} - step {step+1}]",file=sys.stderr,flush=True)
+            prompt = ai.chat_text(guide + "\nRecent events (oldest first):\n" + recent(events))
+            if interactive:
+                prompt = review_send(provider,model,prompt)
+                if not prompt:
+                    break
+            if not fullscreen:
+                print(f"[{provider} - step {step+1}]",file=sys.stderr,flush=True)
             try:
+                runtime["progress"] = f"{provider} | Step {step+1}"
                 answer = reply(provider,model,prompt,interactive,runtime)
             except ERRORS:
                 answer = None
             if not answer:
-                print("No response. Check provider setup, model and credentials.",file=sys.stderr)
+                if fullscreen:
+                    show("Assistant stopped","No response. Check provider setup, model and credentials.")
+                else:
+                    print("No response. Check provider setup, model and credentials.",file=sys.stderr)
                 if interactive:
                     for item in list(runtime):
-                        if not isinstance(item,tuple) or item[0] != "resource":
+                        if item!="profile" and (not isinstance(item,tuple) or item[0] != "resource"):
                             del runtime[item]
                     break
                 return 1
@@ -369,7 +438,10 @@ def loop(opts, events=None, runtime=None):
             except ValueError:
                 proposal = None
             if not interactive or not isinstance(proposal,dict) or "tool" not in proposal:
-                print(ai.chat_text(answer))
+                if fullscreen:
+                    show("Assistant | Q to write a follow-up",answer)
+                else:
+                    print(ai.chat_text(answer))
                 if not interactive:
                     return 0
                 break
@@ -380,10 +452,10 @@ def loop(opts, events=None, runtime=None):
             except Exception:
                 result = "Action failed or refused. Check arguments, workspace and permissions."
             result = ai.chat_text(result[:6000])
-            print(result)
+            show("Step "+str(step+1)+" result | Q to continue",result)
             record("tool",result)
         else:
-            print("Step limit reached. Review /history before continuing.")
+            show("Step limit reached","Review /history before continuing.")
 
 
 def main(argv=None):

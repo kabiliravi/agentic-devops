@@ -18,6 +18,47 @@ class AssistantTests(unittest.TestCase):
         stack.enter_context(contextlib.chdir(tmp.name))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
+    def test_review_edit_and_cancel(self):
+        ui = agent.ai.help_ui()
+        with (patch.object(ui,'VT',True),patch.object(ui,'screen'),
+              patch.object(ui,'reader',side_effect=['E','S',None]) as view,
+              patch('text_editor.edit',return_value='edited') as edit):
+            self.assertEqual(agent.review_send('openai','model','first\nsecond'),'edited')
+            self.assertEqual(edit.call_args.args[1],'first\nsecond')
+            self.assertEqual(view.call_args.args[1],['edited'])
+            self.assertIsNone(agent.review_send('openai','model','cancel'))
+
+    def test_session_reuse_and_expiry(self):
+        from datetime import date
+        target = ('O','')
+        runtime = {'profile':'O',('resource','O'):'','O':'python'}
+        with (patch.dict(agent.ai._sessions,{target:('OpenAI','cached-secret')},clear=True),
+              patch.dict(agent.ai._session_expiry,{},clear=True),
+              patch.dict(agent.os.environ,{'ASSISTANT_O_KEY':''}),
+              patch.object(agent.ai,'request',return_value='answer') as send,
+              patch.object(agent.getpass,'getpass',return_value='') as hidden):
+            agent.reply('openai','model','go',True,runtime)
+            self.assertEqual(send.call_args.args[3],'cached-secret')
+            hidden.assert_not_called()
+            agent.ai._session_expiry[target] = date.today()
+            with self.assertRaises(ValueError):
+                agent.reply('openai','model','go',True,runtime)
+            self.assertIn('OpenAI API key',hidden.call_args.args[0])
+            send.assert_called_once()
+
+    def test_guided_fullscreen(self):
+        ui = agent.ai.help_ui()
+        with (patch.object(ui,'VT',True),patch.object(ui,'screen'),
+              patch.object(ui,'reader',return_value='S') as review,
+              patch.object(ui,'show_help') as show,
+              patch.object(agent,'reply',return_value='answer'),
+              patch('text_editor.edit',side_effect=['.','/exit']),
+              patch('builtins.input',side_effect=AssertionError)):
+            agent.handoff('first\nsecond',{'provider':'O','model':'demo'},initial='check')
+            self.assertIn('first',review.call_args.args[1])
+            self.assertIn('second',review.call_args.args[1])
+            self.assertEqual(show.call_args.args[1],'answer')
+
     def test_scope(self):
         for name in ("../outside", ".git/config", ".env.local", "token.txt"):
             with self.assertRaises(ValueError):

@@ -68,9 +68,7 @@ def restore_access(app,c,session):
     print('Add readWrite on',name,'to',safe(c['user']),'in',safe(c['auth']),'at',c['host'],c['port'])
     if not c.get('tls') and not core.loopback(c['host']):
         print('Unencrypted remote connection. Use only on a trusted private network or VPN.')
-    if app.ask('Type GRANT to review backup choices and add only this role')!='GRANT':
-        return
-    if not before_change(app,c):
+    if app.ask('Type GRANT to add only this role')!='GRANT':
         return
     owner = client[c['auth']]
     owner.command({'grantRolesToUser':c['user'],'roles':[grant]})
@@ -160,8 +158,6 @@ def mongo_data_access(app,c,session):
     grant = dict(role=role,db=db)
     print('Add',role,'on',db,'to',safe(c['user']),'in admin. Existing roles stay assigned.')
     if app.ask('Grant this data access? [y/N]').lower()!='y':
-        return
-    if not before_change(app,c):
         return
     admin.command({'grantRolesToUser':c['user'],'roles':[grant]})
     receipt(app,'mongodb-data-grant',True)
@@ -310,7 +306,7 @@ def manage(app,c,session,name):
                '\n'+(plan if sql else json.dumps(plan,indent=2,ensure_ascii=False)))
         if app.ask('Apply change now? Check admin recovery access first [y/N]').lower()!='y':
             return
-    if write and not sql and not before_change(app,c):
+    if write and not sql and action in ('Drop user','Drop role') and not before_change(app,c):
         return
     secret = password(app) if action in ('Create user','Set password') else None
     if sql:
@@ -377,8 +373,6 @@ def secure(app,engine):
                 raise
             print('Anonymous administration denied. Existing users need their MongoDB login. This cannot reset a password.')
             if app.ask('New standalone server with no users or roles? Try first local administrator setup [y/N]').lower()=='y':
-                if not before_change(app):
-                    return
                 user = field(app,'New administrator username')
                 secret = password(app)
                 try:

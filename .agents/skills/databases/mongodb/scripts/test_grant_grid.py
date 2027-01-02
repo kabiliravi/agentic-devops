@@ -97,14 +97,14 @@ class GrantGrid(unittest.TestCase):
         self.assertEqual(commands,[('admin',{'grantRolesToUser':'alice','roles':[dict(role='root',db='admin')]})])
         session.databases.assert_not_called()
         session.db['admin'].command.reset_mock()
-        with patch.object(db_client,'notice'),patch('db_tools.before_change',return_value=False) as backup:
+        with patch.object(db_client,'notice'),patch.object(db_client,'receipt'),patch('db_tools.before_change',return_value=False) as backup:
             app.ask.return_value = 'yes'
             g.apply_batch(app,c,session,target,commands,'super')
             backup.assert_not_called()
             app.ask.return_value = 'ADMIN alice@admin'
             g.apply_batch(app,c,session,target,commands,'super')
-            backup.assert_called_once()
-        session.db['admin'].command.assert_not_called()
+            backup.assert_not_called()
+        session.db['admin'].command.assert_any_call(commands[0][1])
 
     def test_all_excludes_internal_and_direct_grants(self):
         session = MagicMock()

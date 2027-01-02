@@ -360,8 +360,9 @@ point in time under concurrent writes. Test a restore on an isolated server
 with mongorestore --gzip pointing to the timestamped database folder.
 Use T then A for a single database archive created with K.
 
-Before changes, B starts a backup, VERIFIED confirms an existing backup,
-SKIP explicitly continues without one and Enter cancels. A failed backup
+Creating databases, granting access and editing individual records skip the backup prompt.
+For risky changes such as bulk imports, Y starts the guided backup.
+N or Enter continues without a backup. A failed or cancelled backup
 stops the pending operation. Storage relocation requires a verified backup
 before stopping the original service.
 
@@ -423,7 +424,7 @@ Select the machine running the client, then **U** in the MongoDB main menu.
 Choose a saved connection or enter a new one. No database browser is needed.
 **I** shows the authenticated identity. **R** checks listCollections on the
 destination and offers a scoped readWrite grant to the signed-in user
-administrator. Confirm the destination and type GRANT to see backup choices.
+administrator. Confirm the destination and type GRANT to add the role.
 The wizard preserves other roles and checks the saved grant and listing.
 Replacement requires a separate dropDatabase privilege.
 

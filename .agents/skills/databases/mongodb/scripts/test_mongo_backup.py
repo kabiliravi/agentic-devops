@@ -45,12 +45,16 @@ class BackupTests(unittest.TestCase):
 
     def test_backup_cancel(self):
         app = Mock()
-        app.ask.side_effect = ['','y','B','B','n']
-        with patch.object(db_tools,'backup_all',side_effect=[False,True]):
-            for _ in range(4):
-                self.assertFalse(db_tools.before_change(app))
+        app.ask.side_effect = ['','n','y','y','n','y','y']
+        with patch.object(db_tools,'backup_all',side_effect=[False,True,True]) as backup:
+            self.assertTrue(db_tools.before_change(app))
+            self.assertTrue(db_tools.before_change(app))
+            backup.assert_not_called()
+            self.assertFalse(db_tools.before_change(app))
+            self.assertFalse(db_tools.before_change(app))
+            self.assertTrue(db_tools.before_change(app))
 
-    def test_existing_admin_only_grants_after_backup_decision(self):
+    def test_existing_admin_grants_without_backup_prompt(self):
         class Denied(Exception):
             code = 13
         driver = MagicMock()
@@ -64,11 +68,11 @@ class BackupTests(unittest.TestCase):
               patch('db_listener.ensure_running',return_value=True),patch('mongo_tls.managed',return_value={}),
               patch.object(db_client,'drivers',return_value=True),patch.object(db_client,'receipt'),
               patch.object(db_client,'notice'),patch.object(db_access.subprocess,'run') as run):
-            for decision in ('','VERIFIED'):
+            for decision in ('','y'):
                 command.reset_mock()
                 command.side_effect = [Denied(),info,{},dict(users=[dict(roles=[grant])])]
                 app = Mock()
-                app.ask.side_effect = ['n','y','admin','dummy','d','test','y',decision]
+                app.ask.side_effect = ['n','y','admin','dummy','d','test',decision]
                 db_access.secure(app,'mongodb')
                 self.assertEqual(command.call_count,4 if decision else 2)
                 if decision:
@@ -90,7 +94,7 @@ class BackupTests(unittest.TestCase):
 
     def test_cancel_blocks_backup(self):
         app = Mock()
-        app.ask.return_value = 'B'
+        app.ask.return_value = 'y'
         with (patch.object(db_tools,'mongo_binary',return_value=None),
               patch.object(db_tools,'install_tools',return_value=False),
               patch('db_core.connect') as connect):

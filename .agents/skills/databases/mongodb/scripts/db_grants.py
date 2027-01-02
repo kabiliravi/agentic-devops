@@ -698,7 +698,6 @@ def admin_plan(app,c,session,mode,*,catalog_kind=None,preset=None):
 
 def apply_batch(app,c,session,target,commands,mode):
     from db_client import notice,receipt,safe
-    from db_tools import before_change
     sql = c['engine']=='mysql'
     warning = 'Review each command. A later failure can leave earlier changes applied.'
     if not sql and any(r['role']=='root' and r['db']=='admin' for r in commands[-1][1].get('roles',[])):
@@ -715,8 +714,6 @@ def apply_batch(app,c,session,target,commands,mode):
     notice('Review access changes | Q to decide','\n\n'.join(lines))
     token = ('ADMIN ' if mode=='super' else 'APPLY ')+target
     if app.ask('Type '+safe(token)+' to approve these grants')!=token:
-        return
-    if not sql and not before_change(app,c):
         return
     completed = 0
     try:

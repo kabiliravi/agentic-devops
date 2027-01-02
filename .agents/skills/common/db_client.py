@@ -401,9 +401,11 @@ def editor(app,c,password,name,obj=None,initial=None):
             continue
         try:
             if not sql:
-                reads = {'find','count','distinct','listCollections','listDatabases','listIndexes','ping',
-                         'serverStatus','connectionStatus','usersInfo','rolesInfo','dbStats','collStats','buildInfo'}
-                if any(next(iter(cmd)) not in reads for cmd in core.mongo_batch(source)) and not before_change(app,c):
+                routine = {'find','count','distinct','listCollections','listDatabases','listIndexes','ping',
+                           'serverStatus','connectionStatus','usersInfo','rolesInfo','dbStats','collStats','buildInfo',
+                           'create','createIndexes','createUser','createRole','grantRolesToUser','grantRolesToRole',
+                           'grantPrivilegesToRole','insert','explain','hello','getMore'}
+                if any(next(iter(cmd)) not in routine for cmd in core.mongo_batch(source)) and not before_change(app,c):
                     continue
             session = core.connect(c,password)
             with closing(session.db):
@@ -499,8 +501,6 @@ def create_mongo(app,session,name,existing,c=None):
         raise ValueError('Use distinct collection names with letters, digits, underscores or hyphens.')
     print('Create in',database,':',', '.join(names),'. MongoDB creates the database with its first collection.')
     if app.ask('Create these collections? [y/N]').lower()!='y':
-        return name
-    if not before_change(app,c):
         return name
     done = []
     for collection in names:

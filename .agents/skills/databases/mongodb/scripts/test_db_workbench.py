@@ -110,7 +110,7 @@ class Workbench(unittest.TestCase):
 
     def test_documents(self):
         self.c.update(engine='mongodb')
-        self.app.ask.side_effect = ['VERIFIED','VERIFIED','y','VERIFIED']
+        self.app.ask.side_effect = ['y']
         with patch.object(client,'notice'),patch.object(client,'receipt'), \
              patch.object(client.db_inline,'edit',return_value={'title':'new'}):
             for op in ('INSERT','UPDATE','DELETE'):
@@ -122,7 +122,7 @@ class Workbench(unittest.TestCase):
 
     def test_create_only(self):
         text = 'db.createUser({user: "demo", pwd: "ignored",\n roles: [{ role: "readWrite", db: "old" }] })\ndb.dropUser("demo")'
-        self.app.ask.side_effect = ['admin','new','y','VERIFIED','fresh','fresh']
+        self.app.ask.side_effect = ['admin','new','y','fresh','fresh']
         with patch.object(w.files,'choose',return_value='user.txt'),patch.object(w.files,'read',return_value=text), \
              patch.object(client,'notice') as notice,patch.object(client,'receipt'):
             w.create_from_file(self.app,self.c,self.session)

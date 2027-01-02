@@ -240,7 +240,7 @@ class DatabaseTests(unittest.TestCase):
             app.ask.side_effect = [site,'document_defs, forms','n']
             self.assertIsNone(client.create_mongo(app,session,None,[]))
             db.command.assert_not_called()
-            app.ask.side_effect = [site,'document_defs, forms','y','VERIFIED']
+            app.ask.side_effect = [site,'document_defs, forms','y']
             self.assertEqual(client.create_mongo(app,session,None,[]),site)
             self.assertEqual([call.args[0] for call in db.command.call_args_list],
                              [{'create':'document_defs'},{'create':'forms'}])

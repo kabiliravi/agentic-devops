@@ -240,13 +240,13 @@ def backup_all(app,c=None,password=None):
 
 
 def before_change(app,c=None):
-    print('Back up all MongoDB databases before proceeding. A configuration copy alone cannot recover records.')
-    choice = app.ask('B backup now | VERIFIED existing backup | SKIP without backup | Enter cancel').upper()
-    if choice=='B':
-        if not backup_all(app,c):
-            return False
-        return app.ask('Backup checked. Continue with the pending change? [y/N]').lower()=='y'
-    return choice in ('VERIFIED','SKIP')
+    while True:
+        choice = app.ask('Back up all MongoDB databases before this change? [y/N]').strip().lower()
+        if choice in ('','n','no'):
+            return True
+        if choice in ('y','yes'):
+            return backup_all(app,c) and app.ask('Backup checked. Continue with the pending change? [y/N]').lower()=='y'
+        print('Enter Y for guided backup or N to continue without one.')
 
 
 def transfer(app,c,password,name,restore):
@@ -499,8 +499,6 @@ def setup(app,engine):
         if app.ask('Run authentication wizard on this native server? [y/N]').lower()=='y':
             secure(app,engine)
     if action=='N':
-        if engine=='mongodb' and not before_change(app):
-            return
         if engine=='mongodb' and (sys.platform=='win32' or sys.platform.startswith('linux') and
                 platform.freedesktop_os_release().get('VERSION_ID')=='13' and platform.freedesktop_os_release().get('ID')=='debian'):
             from preflight import setup as mongo_setup
@@ -529,8 +527,6 @@ def setup(app,engine):
             args = ['brew','services','info' if verb=='status' else verb,service]
         else:
             args = (['sudo'] if verb!='status' and os.geteuid() else [])+['systemctl','--no-pager',verb,service]
-        if engine=='mongodb' and verb in ('stop','restart') and not before_change(app):
-            return
         reviewed(app,args,verb.upper())
     elif action in ('D','O'):
         name = resource(app.ask('New container and volume prefix',default=engine+'-dev'))

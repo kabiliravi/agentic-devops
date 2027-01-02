@@ -12,7 +12,6 @@ import db_inline
 from db_core import ident
 from skill_progress import busy
 
-from db_tools import before_change
 
 
 def sql_plan(action,name,obj,meta,row,changes):
@@ -68,8 +67,6 @@ def mutate(app,c,session,name,obj,action,row,*,context=None):
         notice('Review DELETE | Q returns to confirmation',json.dumps(preview,default=str,indent=2,ensure_ascii=False))
         if app.ask('DELETE one record in '+safe(name+'.'+obj)+' now? [y/N]').lower()!='y':
             return False
-    if not sql and not before_change(app,c):
-        return False
     with busy('Saving record'):
         if sql:
             with closing(session.db.cursor(binary=True) if session.maria else session.db.cursor(prepared=True)) as cur:
@@ -325,8 +322,6 @@ def create_from_file(app,c,session):
         {'server':c['host'],'port':c['port'],'authDB':auth,'createUser':user,'roles':grants},indent=2)+
         '\nAnyDatabase roles can affect all databases. Existing accounts are never replaced.')
     if app.ask('Create this account with these exact roles? [y/N]').lower()!='y':
-        return
-    if not before_change(app,c):
         return
     secret = password(app)
     target.command({'createUser':user,'pwd':secret,'roles':grants})

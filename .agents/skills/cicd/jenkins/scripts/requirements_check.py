@@ -587,7 +587,7 @@ def _guided_ssh(c, path, report, menu, local, build, scope):
     refs = references(report)
     if len(report.bindings)==1:
         key = next(iter(report.bindings))
-        if not refs.get(key) or (refs[key]=={"file"} and any(k==key for k,_ in discover(report))):
+        if not refs.get(key) or (refs[key] in ({"file"},{"sshUserPrivateKey"}) and any(k==key for k,_ in discover(report))):
             return wizard(c,path,report,menu,guided=True)
     return manage(c,path,report,menu)
 
@@ -644,7 +644,7 @@ def review(c, path, menu, xml=None, standalone=False, build="lastBuild", local=N
         options = {"R": "Recheck job and plugin inventory", "S": "Scan local repository checkout",
                    "T": "Test agent commands with a separate probe job"}
         if xml is None and not report.bindings:
-            options["E"] = "Deployment SSH wizard | authorize, test, create Secret file or rotate"
+            options["E"] = "Deployment SSH wizard | authorize, test, create SSH credential or rotate"
         if report.bindings or report.groovy:
             options["B"] = "Manage Pipeline credentials | inspect scope and provision missing IDs"
         if report.checkout.requests or report.groovy or report.remotes:

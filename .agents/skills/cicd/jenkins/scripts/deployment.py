@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Nasim Kabiliravi for his original contributions.
-"""Linux SSH deployment wizard for Secret file bindings."""
+"""Job-scoped SSH enrollment for file and SSH private-key bindings."""
 import hashlib
 import ssh_access as access
 from pathlib import Path
@@ -26,28 +26,68 @@ def location(target, key):
     return folder/("jenkins-deploy-" + suffix)
 
 
-def discover(report):
-    found = {}
+SSH_KINDS = ("file", "sshUserPrivateKey")
+VARIABLE = r'\$(?:\{(?:env\.)?[A-Za-z_]\w*\}|[A-Za-z_]\w*)'
+HOST = r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}'
+DEST = re.compile(r'(?<![\w.$/-])("?' + VARIABLE + r'"?|' + USER +
+                  r')@("?' + VARIABLE + r'"?|' + HOST + r')(?=[:\s\'"]|$)')
+
+
+def targets(report):
+    """Read literal Jenkins bindings and SSH arguments without evaluating Groovy or shell."""
     kinds = references(report)
     for name, text, _ in report.groovy:
-        for m in re.finditer(r"\bfile\s*\(([^()]{1,1500})\)", text):
-            cred = re.search(r"""credentialsId\s*:\s*['"]([\w.-]+)['"]""", m[1])
-            var = re.search(r"""variable\s*:\s*['"](\w+)['"]""", m[1])
-            if not cred or not var or not re.fullmatch(ID, cred[1]) or kinds.get(cred[1]) != {"file"}:
+        for m in re.finditer(r"\b(file|sshUserPrivateKey)\s*\(([^()]{1,1500})\)", text):
+            cred = re.search(r"""\bcredentialsId\s*:\s*['"]([\w.-]+)['"]""", m[2])
+            field = "variable" if m[1]=="file" else "keyFileVariable"
+            var = re.search(r"""\b"""+field+r"""\s*:\s*['"](\w+)['"]""", m[2])
+            if not cred or not var or not re.fullmatch(ID, cred[1]) or kinds.get(cred[1])!={m[1]}:
                 continue
-            for line in text[m.end():].splitlines():
+            for line in text[m.end():].replace("\\\n"," ").splitlines():
                 if "withCredentials" in line:
                     break
-                if not re.search(r'\b(?:ssh|scp)\s+-i\s+["]?\$\{?' + re.escape(var[1]) + r'\b', line):
+                command = re.search(r'\b(ssh|scp)\s+',line)
+                if not command or line.lstrip().startswith(("#","//")):
                     continue
-                dest = re.search(r"(?<![\w.-])(" + TARGET + r")(?=[:\s])", line)
-                # The RunSys pipelines load the account from a separate Groovy file.
-                # Keep it unresolved until an operator confirms the actual login.
-                if not dest:
-                    dest = re.search(r'("[$][{]RUNSYS_DEPLOY_USER[}]"@[A-Za-z0-9][A-Za-z0-9.-]{0,252})(?=[:\s])',line)
+                args = line[command.end():]
+                if not re.search(r'(?:^|\s)-i\s*"?\$(?:\{(?:env\.)?'+re.escape(var[1])+r'\}|'+re.escape(var[1])+r')(?=["\s]|$)',args):
+                    continue
+                dest = DEST.search(args)
                 if dest:
-                    found[(cred[1], dest[1])] = (name, text, m.start(1)+cred.start(1))
-    return found
+                    flag = "p" if command[1]=="ssh" else "P"
+                    port = re.search(r'(?:^|\s)(?:-'+flag+r'\s*|-o\s*"?Port=)"?([^\s"\']+)',args[:dest.start()])
+                    # Drop shell quotes around a whole destination, retaining individually quoted variables.
+                    account, host = dest.groups()
+                    if account.count('"')==1:
+                        account = account.strip('"')
+                    if host.count('"')==1:
+                        host = host.strip('"')
+                    yield (cred[1],account+"@"+host), (name,text,m.start(2)+cred.start(1)), port[1] if port else "22"
+
+
+def discover(report):
+    return {pair:source for pair,source,_ in targets(report)}
+
+
+def resolve_destination(target):
+    user,host = target.split("@")
+    if "$" in host:
+        host = ask("Hostname or IPv4 for "+host+" (Enter cancels) > ")
+        if not host:
+            return ""
+    if not re.fullmatch(HOST,host):
+        raise Problem("Invalid SSH hostname.")
+    if "$" in user:
+        from service_account import DEFAULT
+        suggestion = DEFAULT if user.strip('"') in ("$RUNSYS_DEPLOY_USER","${RUNSYS_DEPLOY_USER}") else ""
+        print("Check the value of",user,"at the build revision. Pipeline expressions are never executed.")
+        hint = "Tab suggests "+suggestion+", " if suggestion else ""
+        user = ask(f"SSH account for {host} ({hint}Enter cancels) > ", completion=suggestion)
+        if not user:
+            return ""
+        if not re.fullmatch(USER,user) or user=="root":
+            raise Problem("Expected a non-root deployment account.")
+    return user+"@"+host
 
 
 def confirm(verb, value):
@@ -68,9 +108,10 @@ def authorize(target,public,fingerprint,port="22",menu=None,operator_default=Non
     access.authorize(target,public,fingerprint,ask=ask,confirm=confirm,port=port,run_external=run_external,menu=menu,operator_default=operator_default)
 
 
-def publish(c, folder, key, data, fingerprint, target=""):
+def publish(c, folder, key, data, fingerprint, target="", kind="file"):
     print("Selected SSH fingerprint", fingerprint)
-    create(c, folder, key, "file", f"SSH deployment | {target} | {key} | {fingerprint}", confirm, data=data, lookup=inspect_ids)
+    create(c, folder, key, kind, f"SSH deployment | {target} | {key} | {fingerprint}", confirm,
+           data=data, lookup=inspect_ids, username=target.split("@")[0] if kind=="sshUserPrivateKey" else None)
 
 
 def review(text, report):
@@ -139,19 +180,46 @@ def resume_id(path,key):
     return hashlib.sha256((path+"|"+key).encode()).hexdigest()[:24]+" "
 
 
-def wizard(c, path, report, menu, guided=False):
+def enroll(c,path,menu):
+    """Set up access before the first application build."""
+    from credential_manager import secure
+    from requirements_check import Report, inspect, local_scan
+    secure(c)
+    choice = menu("Deployment SSH | "+path,{
+        "S":"Select a local Jenkinsfile at the intended revision",
+        "W":"Inspect job configuration and workspace Jenkinsfile",
+        "M":"Enter credential ID, binding type and destination manually",
+        "0":"Cancel"})
+    if choice not in ("S","W","M"):
+        return
+    report = Report()
+    if choice=="W":
+        report = inspect(c,path,local="workspace",build=None)
+    elif choice=="S":
+        raw = ask("Local Jenkinsfile (Enter cancels) > ").strip('"')
+        if not raw:
+            return
+        source = Path(raw).expanduser().resolve(strict=True)
+        if not source.is_file():
+            raise Problem("Select a Jenkinsfile.")
+        local_scan(report,source.name,source.parent)
+    wizard(c,path,report,menu,start_setup=True)
+
+
+def wizard(c, path, report, menu, guided=False, *, start_setup=False):
     from session import session
     manual_port = "22"
     print(context(path,report))
     print("Deployment destination = the machine this Pipeline connects to using SSH and SCP.")
+    refs = references(report)
+    manual_kind = "file"
     matches = discover(report)
     if guided:
         matches = {pair:value for pair,value in matches.items() if pair[0] in report.bindings}
     if not matches:
-        print("No SSH target detected. Check the exact revision with W or S. Enter an approved Secret file ID for manual setup.")
-        refs = references(report)
+        print("Manual setup | Verify the credential ID and type against the intended Jenkinsfile.")
         candidates = sorted(k for k in report.bindings if re.fullmatch(ID,k)
-                            and refs.get(k,set()) in (set(),{"file"}))
+                            and refs.get(k,set()) in (set(),{"file"},{"sshUserPrivateKey"}))
         if guided:
             if not candidates:
                 print("No compatible missing ID. Use B to inspect binding types.")
@@ -162,15 +230,19 @@ def wizard(c, path, report, menu, guided=False):
             if number not in {str(i+1) for i in range(len(candidates))}:
                 return
             manual = candidates[int(number)-1]
-            print("Verify",manual,"uses file(...) for an SSH private key in the selected revision.")
-            if ask("Confirmed Secret file for SSH? [y/N] > ").lower()!="y":
-                return
         else:
-            manual = ask("Secret file credential ID (Enter cancels) > ")
+            manual = ask("Deployment credential ID (Enter cancels) > ")
         if not manual:
             return
-        if not re.fullmatch(ID,manual) or references(report).get(manual,set()) not in (set(),{"file"}):
+        if not re.fullmatch(ID,manual) or refs.get(manual,set()) not in (set(),{"file"},{"sshUserPrivateKey"}):
             raise Problem("Invalid ID or incompatible binding.")
+        if not refs.get(manual):
+            answer = ask("Verify Jenkinsfile binding | Y Secret file | K SSH username with private key | Enter cancel > ").upper()
+            if answer not in ("Y","K"):
+                return
+            manual_kind = "file" if answer=="Y" else "sshUserPrivateKey"
+        elif ask("Confirm "+KINDS[next(iter(refs[manual]))][0]+" for deployment SSH? [y/N] > ").lower()!="y":
+            return
         saved = (session.scope or {}).get("deployment_target","")
         prefix = resume_id(path,manual)
         destination = ""
@@ -181,7 +253,11 @@ def wizard(c, path, report, menu, guided=False):
                 destination,manual_port = previous,previous_port
         if not destination:
             print("Use your existing deployment account. Only choose L if it needs setup.")
-            destination = ask("Deployment destination (SSH account@hostname or account@IPv4) > ")
+            destination = ask("Deployment destination (account@hostname or account@IPv4, optional :port) > ")
+            if not destination:
+                return
+            if ":" in destination:
+                destination, manual_port = destination.rsplit(":",1)
         if not re.fullmatch(TARGET,destination):
             raise Problem("Invalid destination.")
         matches[(manual,destination)] = ("manual configuration","",0)
@@ -193,40 +269,40 @@ def wizard(c, path, report, menu, guided=False):
         return
     original, target = pairs[int(choice)-1]
     name, text, offset = matches[(original,target)]
-    if target.startswith('"${RUNSYS_DEPLOY_USER}"@'):
-        from service_account import DEFAULT
-        host = target.split("@",1)[1]
-        print("Check RUNSYS_DEPLOY_USER in scripts/deploy-user.groovy at the build revision.")
-        user = ask(f"SSH account for {host} (Tab suggests {DEFAULT}, Enter cancels) > ", completion=DEFAULT)
-        if not user:
-            return
-        if not re.fullmatch(USER,user) or user=="root":
-            raise Problem("Expected the non-root deployment account.")
-        target = user+"@"+host
+    kind = next(iter(refs.get(original,())),manual_kind)
+    ports = {p for pair,_,p in targets(report) if pair==(original,target)}
+    target = resolve_destination(target)
+    if not target:
+        return
     key = original
-    ports = set(re.findall(r"\b(?:ssh\s+[^\n]*?-p|scp\s+[^\n]*?-P)\s+(\d{1,5})\b",text))
     port = next(iter(ports)) if len(ports)==1 else manual_port
-    if len(ports)>1:
-        port = ask("Multiple SSH ports found. Confirm destination port > ")
-    access.validate(target,port)
+    if len(ports)>1 or not port.isdecimal():
+        port = ask("Multiple or variable SSH ports. Confirm destination port (Enter cancels) > ")
+        if not port:
+            return
+    try:
+        access.validate(target,port)
+    except access.AccessError as exc:
+        raise Problem(str(exc)) from exc
+    print("Deployment plan |",KINDS[kind][0],key,"|",target,"port",port,"|",parent(path) or "controller-wide")
     folder = parent(path)
     selected = None
     if not guided:
         review(text, report)
     print("Check target against inventory.",target,"port",port,"| U changes account, host or port.")
     operator_default = None
-    pending = ""
+    pending = "W" if start_setup else ""
     result = ""
     while True:
         value = resume_id(path,key)+target+":"+port
         if (session.scope or {}).get("deployment_target")!=value:
             session.remember("deployment_target",value)
         action = pending or ("W" if guided else menu(result+context(path,report)+" | Deployment destination "+target+":"+port+" | "+key, {
-            "W":"Guided setup | key, authorization, SSH test and Secret file",
+            "W":"Guided setup | key, authorization, SSH test and credential",
             "L":"Create or verify deployment service account on Linux",
             "V":"Check visible Jenkins IDs", "G":"Generate dedicated key", "I":"Select existing key",
             "A":"Authorize selected public key", "T":"Test from this computer using a local key",
-            "C":"Test and create Jenkins Secret file", "R":"Stage rotation under a new ID",
+            "C":"Test and create Jenkins credential", "R":"Stage rotation under a new ID",
             "U":"Change SSH account, host or port", "N":"Test stored Jenkins credential from an agent | SSH and SCP",
             "P":"Review Pipeline risks", "0":"Back"}))
         guided, pending = pending in ("L","U","R"), ""
@@ -251,7 +327,7 @@ def wizard(c, path, report, menu, guided=False):
                 if app not in {"runsys-host-crud-api","runsys-host-web-server","runsys-security-api","runsys-react-ui","runsys-oidc-server"}:
                     app = ""
                 target,operator_default = provision(host,port,ask,confirm,menu,run_external,
-                    current if current.endswith("-sa") else DEFAULT,app)
+                    current if current!="root" else DEFAULT,app)
                 selected = None
                 guided = True
                 print("Confirm the Jenkinsfile uses",target,"before any deployment. Use a dedicated key for this account.")
@@ -269,7 +345,7 @@ def wizard(c, path, report, menu, guided=False):
             if action=="N":
                 result = ""
                 from ssh_probe import run
-                state = run(c,folder,key,target,port,report)
+                state = run(c,folder,key,target,port,report,**({"kind":kind} if kind!="file" else {}))
                 result = ("PASS | Jenkins SSH + SCP to "+target+" | " if state=="SUCCESS"
                           else "Jenkins SSH + SCP unverified | "+str(state or "cancelled")+" | ")
                 print(result,"Application Pipeline was not submitted.")
@@ -397,17 +473,22 @@ def wizard(c, path, report, menu, guided=False):
                 if next_step!="C":
                     pending = next_step if next_step in ("V","N") else ""
                     continue
+            if action in ("W","C","T","A"):
                 if identity(candidate)[2]!=actual:
                     result = "Key changed | Test again | "
                     raise Problem("Key changed after testing. Select it again.")
-            if action in ("W","C","T","A"):
                 print("Step 4 | Store the deployment private key in Jenkins. The operator login is excluded.")
-                publish(c,folder,key,data,actual,target)
+                publish(c,folder,key,data,actual,target,kind)
                 if key!=original:
                     print("Review binding change in", name, "line", text.count("\n",0,offset)+1, original,"->",key)
                     print("Keep old access until the new binding passes agent verification. Retire old access separately.")
                 result = "Jenkins credential stored | N tests agent access | "
-                print("Provisioning finished. N separately tests SSH and SCP. No deployment submitted.")
+                print("Provisioning finished. No deployment submitted.")
+                if action=="W":
+                    if menu(result+target,{"N":"Verify SSH and SCP from a Jenkins agent","0":"Finish without agent test"})=="N":
+                        pending = "N"
+                    else:
+                        return
         except (Problem,access.AccessError) as exc:
             print("Stopped |",exc)
         except (ValueError,OSError,subprocess.SubprocessError):

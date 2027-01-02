@@ -1,6 +1,6 @@
 ---
 name: jenkins
-description: Connect to self-hosted or managed Jenkins, troubleshoot controller health, or install a local Jenkins WAR. Use for interactive Pipeline creation, job scheduling, builds, queues, agents, plugin inventory and Remote Access API checks.
+description: Connect to self-hosted or managed Jenkins, troubleshoot controller health, or install a local Jenkins WAR. Use for interactive Pipeline creation, job scheduling, builds, queues, agents, SSH deployment credential setup and repair, plugin inventory and Remote Access API checks.
 ---
 
 # Jenkins
@@ -111,7 +111,7 @@ Jenkins resumes key selection for the new account. Choose **G** to create a dedi
 
 1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **B** for missing deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. The wizard checks the local key path for this account, host, port and credential ID. If you recognize the displayed fingerprint, **I** tests that key without changing server access. **F** selects another local private key. **G** generates a pair when both files are absent. If a file is unreadable or only a public key remains, review permissions or use **R** to rotate under a new ID. No files are overwritten.
-3. **TEST** checks SSH from this computer to the destination. Success skips installation. On failure check the account, connectivity and host trust before choosing **T** to retry or **A** to authorize the public key and retest. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
+3. **TEST** checks SSH from this computer to the destination. Success skips installation. On failure check the account, connectivity and host trust before choosing **T** to retry or **A** to authorize the public key and retest. **STORE** creates the selected Jenkins credential. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
 4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
 
 
@@ -123,6 +123,36 @@ See [the access guide](README.md#ssh-access-without-deployment). Keep private ke
 Use J diagnostics and B for job-scoped credential management. Inspect the relevant build and its trusted source revision. Never guess the type from an ID or environment name. Require explicit scoped approval before creating a credential. Keep provisioning independent of triggering builds, enabling jobs or deploying. Surface test failures even if the final failure concerns a missing credential.
 
 ## Deployment SSH
+
+### Set up deployment access before a build
+
+Choose **R Guided build**, select the job and press **H** at step 2. For a
+failed build, **J** diagnostics and **B** credential repair use the same wizard.
+Setup never submits the application job.
+
+1. Choose **S** for a local Jenkinsfile, **W** for the Jenkins workspace or
+   **M** for manual setup. Check the revision. A workspace can be stale.
+2. Select a binding. The wizard recognizes literal Jenkins credential IDs in
+   `file` and `sshUserPrivateKey` bindings used by SSH or SCP with `-i`.
+   Enter unresolved account, host and port values from trusted inventory.
+   For manual setup enter the ID, **Y** for Secret file or **K** for SSH
+   username with private key, then `account@hostname:port` (default port 22).
+   Use manual setup for computed IDs or unsupported command syntax.
+3. Verify the destination and job folder. For an existing login use **G**
+   to generate a dedicated Ed25519 pair, **I** to reuse a recognized key,
+   or **F** to select an existing key file. **L** is optional Linux account
+   setup with an existing administrator. For unrelated applications use
+   account-only mode. Keep keys outside Git.
+4. Verify the server fingerprint independently. **AUTHORIZE** installs only
+   the public key. **TEST** verifies the deployment login with that key.
+   **STORE** creates the matching credential after a successful test.
+   Confirm the scope carefully. Top-level jobs use the controller store.
+   Existing IDs are never overwritten. Use **R** in credential tools to rotate.
+5. Choose **N** to verify SSH and SCP from a trusted Linux agent using a
+   separate probe job. Review its host fingerprints and approvals. A failed
+   probe does not roll back account creation, key authorization or credential
+   storage. Review completed steps before retrying.
+
 
 Use connected J diagnostics, S or W source scan, then B to repair missing deployment credentials. Review the exact target, host trust, job scope and test failures. Never substitute a Git credential. See README for rotation and recovery.
 

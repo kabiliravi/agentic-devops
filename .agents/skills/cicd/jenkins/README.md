@@ -203,9 +203,39 @@ Jenkins resumes key selection for the new account. Choose **G** to create a dedi
 
 ## SSH access without deployment
 
+### Set up deployment access before a build
+
+Choose **R Guided build**, select the job and press **H** at step 2. For a
+failed build, **J** diagnostics and **B** credential repair use the same wizard.
+Setup never submits the application job.
+
+1. Choose **S** for a local Jenkinsfile, **W** for the Jenkins workspace or
+   **M** for manual setup. Check the revision. A workspace can be stale.
+2. Select a binding. The wizard recognizes literal Jenkins credential IDs in
+   `file` and `sshUserPrivateKey` bindings used by SSH or SCP with `-i`.
+   Enter unresolved account, host and port values from trusted inventory.
+   For manual setup enter the ID, **Y** for Secret file or **K** for SSH
+   username with private key, then `account@hostname:port` (default port 22).
+   Use manual setup for computed IDs or unsupported command syntax.
+3. Verify the destination and job folder. For an existing login use **G**
+   to generate a dedicated Ed25519 pair, **I** to reuse a recognized key,
+   or **F** to select an existing key file. **L** is optional Linux account
+   setup with an existing administrator. For unrelated applications use
+   account-only mode. Keep keys outside Git.
+4. Verify the server fingerprint independently. **AUTHORIZE** installs only
+   the public key. **TEST** verifies the deployment login with that key.
+   **STORE** creates the matching credential after a successful test.
+   Confirm the scope carefully. Top-level jobs use the controller store.
+   Existing IDs are never overwritten. Use **R** in credential tools to rotate.
+5. Choose **N** to verify SSH and SCP from a trusted Linux agent using a
+   separate probe job. Review its host fingerprints and approvals. A failed
+   probe does not roll back account creation, key authorization or credential
+   storage. Review completed steps before retrying.
+
+
 ![Account and key workflow](assets/ssh-access.png) | [Editable diagram](assets/ssh-access.drawio)
 
-If **J** reports a missing credential without Pipeline source, choose **B** directly if you have verified the SSH Secret file binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **B** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Choose **S** for HTTP-only Jenkins. Enter the SSH account on the machine running Jenkins and port, confirm the destination and verify the SSH fingerprint. Jenkins must listen on the Jenkins machine loopback interface at the original HTTP port. OpenSSH runs in this terminal. The CLI selects a free local port, verifies your current API login and rechecks the build. Enter at the username or N at confirmation cancels. The tunnel closes when repair ends. **H** requires a working HTTPS endpoint. A failed test gate still requires a separate application fix.
+If **J** reports a missing credential without Pipeline source, choose **B** directly if you have verified the SSH deployment binding. The wizard reuses the missing ID and asks for the destination account and host. Use **S** or **W** first when unsure. **B** handles other credential types. On remote HTTP, **B** offers HTTPS or a verified SSH tunnel for this repair and checks the job again. Choose **S** for HTTP-only Jenkins. Enter the SSH account on the machine running Jenkins and port, confirm the destination and verify the SSH fingerprint. Jenkins must listen on the Jenkins machine loopback interface at the original HTTP port. OpenSSH runs in this terminal. The CLI selects a free local port, verifies your current API login and rechecks the build. Enter at the username or N at confirmation cancels. The tunnel closes when repair ends. **H** requires a working HTTPS endpoint. A failed test gate still requires a separate application fix.
 
 **B** starts repair for the displayed Pipeline, build and missing ID. **W** and **S** in the missing credential menu inspect source only. On the secure connection menu, **S** opens SSH to the machine running Jenkins so the CLI can manage credentials. Later, the deployment destination prompt asks about the server the Pipeline will access with SSH and SCP.
 
@@ -223,7 +253,7 @@ No remote key paths are required. The new public key goes into the destination a
 
 1. Connect over HTTPS or an SSH tunnel. In **J**, choose the job and build. Select **S** for local source or **W** for workspace source, then **B** for missing deployment credentials.
 2. Confirm the file binding and destination. **U** changes the wizard account, hostname or port. Keep the Jenkinsfile in sync separately. Choose **W** for guided setup. The wizard checks the local key path for this account, host, port and credential ID. If you recognize the displayed fingerprint, **I** tests that key without changing server access. **F** selects another local private key. **G** generates a pair when both files are absent. If a file is unreadable or only a public key remains, review permissions or use **R** to rotate under a new ID. No files are overwritten.
-3. **TEST** checks SSH from this computer to the destination. Success skips installation. On failure check the account, connectivity and host trust before choosing **T** to retry or **A** to authorize the public key and retest. **STORE** creates the Jenkins Secret file. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
+3. **TEST** checks SSH from this computer to the destination. Success skips installation. On failure check the account, connectivity and host trust before choosing **T** to retry or **A** to authorize the public key and retest. **STORE** creates the selected Jenkins credential. Use **V** to check visible IDs and **R** to rotate under a fresh ID.
 4. Choose **N** for an independent probe in the same Jenkins folder. Select a trusted Linux agent label and optionally the deployment container image. Verify each host fingerprint against trusted inventory before TRUST. Approve the separate probe job and build. It checks the account, transfers a temporary marker with SCP, reads it back and attempts cleanup. Inspect the result and remove temporary files after interruption.
 
 ### Example for a separate, gated release
@@ -256,9 +286,9 @@ Credential repair ends a pending build confirmation. It does not disable schedul
 
 When a guided build reports a missing credential, closing the log opens diagnostics. Choose W for workspace or S for local source. A matching Secret file and SSH target brings up B to start guided repair immediately. Esc skips the offer. Port 22 is assumed.
 
-Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal Secret file ID, Linux SSH account, host and port 22 against your inventory. Dynamic bindings require manual review.
+Connect through HTTPS or a verified SSH loopback tunnel and sign in. Open **J** in the connected menu, choose the job and failed build, then **S** for the local checkout and relative Jenkinsfile or **W** for workspace source. Under Prerequisites choose **E → W**. Review the literal SSH credential ID, Linux SSH account, host and port against your inventory. Dynamic bindings require manual review.
 
-Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key as a Secret file to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
+Choose **I** for an existing dedicated unencrypted key or **G** for a new Ed25519 pair under the current user's ~/.ssh. Keep that directory private and outside source control. Only authorize a new public key if needed. An existing login to the deployment account or an operator with sudo on the destination is required. Verify the server fingerprint independently. AUTHORIZE appends persistent shell access. TEST checks the exact key from this machine with strict host verification. STORE uploads the private key using the selected binding type to the job folder or controller-wide for top-level jobs. Check the trust of every job in scope first.
 
 **V** checks visible IDs. **A**, **T** and **C** perform individual steps. **P** reviews risks. **R** stages a new ID. Finish W, update the reported Jenkinsfile binding in source control and verify the agent before retiring the old ID and public key. No automatic revocation or deployment. If interrupted, check V and use I to resume. A failed upload can leave the public key authorized. Remove only the matching entry if abandoning setup. Metadata verification does not test a Jenkins build.
 

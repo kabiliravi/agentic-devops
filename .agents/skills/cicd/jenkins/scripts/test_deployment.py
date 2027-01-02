@@ -105,6 +105,53 @@ class Deployment(unittest.TestCase):
             d.wizard(self.c,"job/demo/",self.report,menu)
             self.assertIn("deploy-sa@qa.example",menu.call_args.args[0])
 
+    def test_generic_ssh_binding_end_to_end(self):
+        from credential_manager import KINDS
+        from ssh_probe import pipeline
+        script = """withCredentials([sshUserPrivateKey(credentialsId: 'blue-east.7',
+                  keyFileVariable: 'PEM', usernameVariable: 'LOGIN')]) {
+            sh 'scp -P 2244 -o BatchMode=yes -i "$PEM" artifact "$LOGIN@$SERVER:/release"'
+        }"""
+        self.report.groovy = [("Jenkinsfile",script,None)]
+        self.report.bindings = {"blue-east.7"}
+        self.assertEqual(list(d.discover(self.report)),[("blue-east.7","$LOGIN@$SERVER")])
+        kind = "sshUserPrivateKey"
+        self.c.read.return_value = {"credentials":[{"id":"blue-east.7","_class":KINDS[kind][1],
+            "description":"SSH deployment | publisher@east.example | blue-east.7 | fp"}]}
+        self.path.unlink()
+        menu = Mock(side_effect=["G","N","0"])
+        with patch.object(d,"ask",side_effect=["east.example","publisher"]),patch.object(
+                d,"generate") as generate, patch.object(d,"authorize") as authorize,patch(
+                "ssh_probe.run",return_value="SUCCESS") as probe:
+            d.wizard(self.c,"job/team/job/demo/",self.report,menu,guided=True)
+        generate.assert_called_once_with(self.path)
+        self.assertEqual(authorize.call_args.args[:4],("publisher@east.example","public","fp","2244"))
+        self.assertEqual(self.connect.call_args.args[3],"2244")
+        xml = ET.fromstring(self.c.request.call_args.kwargs["body"])
+        self.assertEqual(xml.tag,KINDS[kind][1])
+        self.assertEqual(xml.findtext("username"),"publisher")
+        self.assertEqual(xml.findtext("privateKeySource/privateKey"),"fixture")
+        probe.assert_called_once_with(self.c,"job/team/","blue-east.7","publisher@east.example","2244",self.report,kind=kind)
+        code = pipeline("linux","","publisher@east.example","2244","blue-east.7","host keys",kind)
+        self.assertIn("sshUserPrivateKey(credentialsId: 'blue-east.7', keyFileVariable:",code)
+        self.assertNotIn("fixture",code)
+
+    def test_port_is_scoped_to_destination(self):
+        self.report.groovy=[("ci", """file(credentialsId:'qa_key', variable:'KEY')
+ssh -p 2022 -i "$KEY" deploy@blue.example date
+ssh -p 3022 -i "$KEY" deploy@green.example date
+ssh -i "$OTHER" deploy@ignore.example date""",None)]
+        self.assertEqual([(pair[1],port) for pair,_,port in d.targets(self.report)],
+                         [("deploy@blue.example","2022"),("deploy@green.example","3022")])
+
+    def test_manual_preflight_checks_visible_key_without_writing(self):
+        self.ids.return_value={"release_file"}
+        with patch.object(d,"ask",side_effect=["release_file","Y","ship@stage.example:2345"]),patch(
+                "ssh_probe.run",return_value="SUCCESS") as probe:
+            d.enroll(self.c,"job/demo/",Mock(side_effect=["M","N","0"]))
+        self.assertEqual(probe.call_args.args[2:5],("release_file","ship@stage.example","2345"))
+        self.c.request.assert_not_called()
+
     def test_key_discovery(self):
         choices,fp = d.key_choices(self.path)
         self.assertEqual((next(iter(choices)),fp),("I","fp"))
@@ -201,6 +248,14 @@ class Deployment(unittest.TestCase):
         self.assertEqual(xml.tag,d.KIND)
         self.assertEqual(base64.b64decode(xml.findtext("secretBytes")),b"fixture")
         self.c.read.assert_called_once()
+
+    def test_change_during_test_blocks_upload(self):
+        def changed(*args):
+            d.identity.return_value=(b"changed","public","new-fingerprint")
+        self.connect.side_effect=changed
+        self.guided()
+        self.connect.assert_called_once()
+        self.c.request.assert_not_called()
 
     def test_failed_ssh(self):
         self.connect.side_effect=d.Problem("denied")

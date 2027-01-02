@@ -32,7 +32,7 @@ def pin(target, port):
     return "\n".join(lines)
 
 
-def pipeline(label, image, target, port, key, hosts):
+def pipeline(label, image, target, port, key, hosts, kind="file"):
     ssh_access.validate(target,port)
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}",label) or not re.fullmatch(r"[\w.-]{1,128}",key):
         raise Problem("Invalid label or credential ID.")
@@ -67,6 +67,10 @@ test "$(runssh "cat $remote/probe")" = ok
 echo "Verified SSH account and SCP transfer"
 '''
 }"""
+    if kind=="sshUserPrivateKey":
+        body = body.replace("file(credentialsId: 'KEY_ID', variable:", "sshUserPrivateKey(credentialsId: 'KEY_ID', keyFileVariable:")
+    elif kind!="file":
+        raise Problem("Unsupported deployment credential type.")
     values = dict(KEY_ID=key,DESTINATION=target,PORT_NUMBER=port,HOST_KEYS=encoded,ACCOUNT=target.split("@")[0])
     body = re.sub("|".join(values),lambda m:values[m[0]],body)
     if image:
@@ -74,7 +78,7 @@ echo "Verified SSH account and SCP transfer"
     return "timeout(time: 3, unit: 'MINUTES') {\nnode('"+label+"') {\n"+body+"\n}\n}"
 
 
-def run(c,folder,key,target,port,report=None):
+def run(c,folder,key,target,port,report=None,*,kind="file"):
     import probe
     from deployment import confirm
     from credential_manager import secure
@@ -90,5 +94,5 @@ def run(c,folder,key,target,port,report=None):
     print("Credential",key,"|",target,port,"| agent",label,"| image",image or "none")
     print("Writes a temporary SCP marker and removes it. Interrupted probes may leave temporary files.")
     confirm("TRUST",target+":"+port)
-    script = pipeline(label,image,target,port,key,hosts)
+    script = pipeline(label,image,target,port,key,hosts,kind)
     return probe.submit(c,label,script,["SSH","SCP",key,target],required_folder=folder)

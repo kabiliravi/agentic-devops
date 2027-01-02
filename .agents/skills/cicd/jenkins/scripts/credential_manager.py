@@ -67,7 +67,7 @@ def secret(label):
     return value
 
 
-def payload(kind, key, description, *, data=None, filename="deploy_key"):
+def payload(kind, key, description, *, data=None, filename="deploy_key", username=None):
     root = ET.Element(KINDS[kind][1])
     for tag, value in (("scope","GLOBAL"),("id",key),("description",description)):
         ET.SubElement(root,tag).text = value
@@ -79,13 +79,18 @@ def payload(kind, key, description, *, data=None, filename="deploy_key"):
     elif kind=="string":
         ET.SubElement(root,"secret").text = secret("Secret text")
     else:
-        ET.SubElement(root,"username").text = secret("Username")
+        ET.SubElement(root,"username").text = username or secret("Username")
         if kind=="usernamePassword":
             ET.SubElement(root,"password").text = secret("Password or access token")
         else:
             from deployment import identity
-            private, _, fingerprint = identity(select_file())
-            print("SSH fingerprint", fingerprint)
+            if data is None:
+                private, _, fingerprint = identity(select_file())
+                print("SSH fingerprint", fingerprint)
+            else:
+                if not username or not data:
+                    raise Problem("Expected a tested SSH login and key.")
+                private = data
             source = ET.SubElement(root,"privateKeySource",{"class":root.tag+"$DirectEntryPrivateKeySource"})
             ET.SubElement(source,"privateKey").text = private.decode("ascii")
     return root
@@ -100,7 +105,7 @@ def select_file():
     return path
 
 
-def create(c, folder, key, kind, description, confirm, *, data=None, lookup=None):
+def create(c, folder, key, kind, description, confirm, *, data=None, lookup=None, username=None):
     secure(c)
     validate(folder,key)
     lookup = lookup or inspect_ids
@@ -113,7 +118,7 @@ def create(c, folder, key, kind, description, confirm, *, data=None, lookup=None
     if kind=="file" and data is None:
         path = select_file()
         filename, data = path.name, path.read_bytes()
-    root = payload(kind,key,description,data=data,filename=filename)
+    root = payload(kind,key,description,data=data,filename=filename,username=username)
     confirm("STORE",key+" IN "+(folder or "controller-wide"))
     if key in lookup(c,folder):
         raise Problem("ID appeared during review. No changes submitted.")
@@ -128,7 +133,7 @@ def create(c, folder, key, kind, description, confirm, *, data=None, lookup=None
 
 
 def manage(c,path,report,menu):
-    from deployment import confirm, discover, wizard
+    from deployment import SSH_KINDS, confirm, discover, wizard
     secure(c)
     if not path.startswith("job/") or not path.endswith("/"):
         raise Problem("Select a job first.")
@@ -168,15 +173,15 @@ def manage(c,path,report,menu):
         print("Unknown or conflicting binding type. Review the exact revision with S or W before provisioning.")
         return
     kind = next(iter(refs[key]))
-    if kind=="file" and key in report.bindings and not any(k==key for k,_ in discover(report)):
-        mode = menu("Secret file | "+key,{"S":"SSH deployment key | specify destination",
-                                         "F":"Upload another type of Secret file","0":"Cancel"})
+    if kind in SSH_KINDS and key in report.bindings and not any(k==key for k,_ in discover(report)):
+        mode = menu(KINDS[kind][0]+" | "+key,{"S":"SSH deployment key | specify destination",
+                                         "F":"Configure credential manually","0":"Cancel"})
         if mode=="0":
             return
         if mode=="S":
             from dataclasses import replace
             return wizard(c,path,replace(report,bindings={key}),menu,guided=True)
-    if kind=="file" and any(k==key for k,_ in discover(report)):
+    if kind in SSH_KINDS and any(k==key for k,_ in discover(report)):
         from dataclasses import replace
         wizard(c,path,replace(report,bindings={key}),menu,guided=True)
         return

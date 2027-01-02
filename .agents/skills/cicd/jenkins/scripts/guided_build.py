@@ -187,6 +187,7 @@ def run(c, menu, change, *, existing_build=None):
             actions.update(B="Browse jobs and folders", T="Type full Jenkins job name")
         elif step == 1 and queue is None:
             actions.update(B="Review build | detect parameters", P="Review parameters and defaults",
+                           H="Set up deployment SSH credentials | no application build",
                            E="Examine a build by number or latest (read only)",
                            D="Delete selected job | review first, no build")
         elif step == 2 and not number:
@@ -223,6 +224,9 @@ def run(c, menu, change, *, existing_build=None):
                     job, path = selected, monitor.route_for(selected)
                     session.remember("job", job)
                     step = reached = 1
+            elif key=="H" and step==1 and queue is None:
+                from deployment import enroll
+                enroll(c,path,menu)
             elif key == "E" and step == 1:
                 value = terminal.ask("Existing build number or latest (Enter cancels) > ", completion="latest").strip()
                 if not value:

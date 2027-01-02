@@ -142,6 +142,17 @@ Finished: FAILURE"""
         for private in ("hidden-command","hidden-token","hidden-material"):
             self.assertNotIn(private, "\n".join(local)+saved+auto+selected)
 
+    def test_ssh_setup_before_build(self):
+        import guided_build
+        session.begin(self.c.url, "R", True)
+        change = Mock()
+        with patch("builtins.input",return_value="team/demo"), patch("deployment.enroll") as enroll:
+            menu = Mock(side_effect=["T","H","0"])
+            guided_build.run(self.c,menu,change)
+            enroll.assert_called_once_with(self.c,PATH,menu)
+            self.assertIn("H",menu.call_args_list[1].args[1])
+        change.assert_not_called()
+
     def test_latest_pins_build_without_submitting(self):
         import guided_build
         session.begin(self.c.url, "R", True)

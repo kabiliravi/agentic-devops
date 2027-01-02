@@ -147,6 +147,22 @@ def ask(label, *, secret=False, single=False, record=False, completion=None):
             if answer in (":logs", ":back", ":home", ":jobs", ":api"):
                 command(answer[1:])
                 continue
+        elif not single:
+            from ui import input_line
+
+            def read():
+                k = key()
+                if k in SHORTCUTS or k == "esc" or len(k) == 1:
+                    return k
+                return "DEL" if k == "delete" else k.upper()
+
+            answer = ""
+            while True:
+                answer, hit = input_line(paint(label, "1;33"), read, completion, answer,
+                                         secret, (*SHORTCUTS, "esc"))
+                if hit == "ENTER":
+                    break
+                command(SHORTCUTS.get(hit, "back"))
         else:
             answer = ""
             while True:
@@ -162,16 +178,10 @@ def ask(label, *, secret=False, single=False, record=False, completion=None):
                 if char == "enter":
                     print()
                     break
-                if char == "tab" and completion and completion.startswith(answer):
-                    answer = completion
-                    continue
-                if char == "bs":
-                    answer = answer[:-1]
-                elif len(char) == 1 and char.isprintable():
-                    answer += char
-                    if single:
-                        print(char)
-                        break
+                if len(char) == 1 and char.isprintable():
+                    answer = char
+                    print("" if secret else char)
+                    break
         if record and not secret:
             history.append((label, answer))
         return answer
